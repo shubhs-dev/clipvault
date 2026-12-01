@@ -6,6 +6,22 @@ import { endpoints } from './endpoints'
 import { keys } from './keys'
 import type { State } from './models'
 
+const mergesDone = (state: State) => state.pipeline?.merges.filter((m) => m.state === 'done').length ?? 0
+const lastResult = (state: State) => state.pipeline?.recent[0]?.at
+
+/** The pipeline filing a video, a merge finishing or a file parked for review changes what
+ * the Library and Review screens list: refetch what is on screen (and mark the rest stale). */
+function refreshLibraryOnChange(queryClient: QueryClient, before: State | undefined, after: State): void {
+  if (!before) return
+  if (mergesDone(before) !== mergesDone(after) || lastResult(before) !== lastResult(after)) {
+    void queryClient.invalidateQueries({ queryKey: keys.libraryAll })
+  }
+  if (before.review_count !== after.review_count) {
+    void queryClient.invalidateQueries({ queryKey: keys.review })
+    void queryClient.invalidateQueries({ queryKey: keys.libraryAll })
+  }
+}
+
 /**
  * Write one `/api/events` message into the Query cache.
  *
@@ -15,6 +31,7 @@ import type { State } from './models'
  * mousedown and mouseup gets no click).
  */
 export function applyState(queryClient: QueryClient, state: State): void {
+  refreshLibraryOnChange(queryClient, queryClient.getQueryData<State>(keys.state), state)
   queryClient.setQueryData(keys.state, state)
   queryClient.setQueryData(
     keys.downloadIds,

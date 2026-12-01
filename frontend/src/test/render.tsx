@@ -29,3 +29,17 @@ export function stubApi(routes: Record<string, (request: Request) => Response | 
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
+
+/** The JSON bodies a test's stubbed API has been sent, by the name given to `record`. */
+export const posted: Record<string, unknown[]> = {}
+
+/** A stub handler that remembers the request's JSON body under `name` (in `posted`) before
+ * answering. `resetPosted()` at the start of a test. */
+export const record = (name: string, answer: () => Response) => async (request: Request) => {
+  ;(posted[name] ??= []).push(await request.json())
+  return answer()
+}
+
+export function resetPosted() {
+  for (const key of Object.keys(posted)) delete posted[key]
+}

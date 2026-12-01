@@ -1,4 +1,4 @@
-import { queryOptions, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { endpoints } from './endpoints'
 import { keys } from './keys'
 import type { DownloadRow, LibraryQuery, Overall, Pipeline, State } from './models'
@@ -43,7 +43,25 @@ export const useReviewCount = () => useLive<number>(keys.reviewCount)
  * router checks it before every page; a 401 from any call or the event stream resets it. */
 export const meQuery = queryOptions({ queryKey: keys.me, queryFn: endpoints.me, staleTime: Infinity })
 
+/** The library list, a page at a time: `fetchNextPage` appends the API's next `offset`. The
+ * filters are part of the key, so a change starts again from the first page (the old list
+ * stays on screen until the new one arrives). */
 export const useLibrary = (query: LibraryQuery) =>
-  useQuery({ queryKey: keys.library(query), queryFn: () => endpoints.library(query) })
+  useInfiniteQuery({
+    queryKey: keys.library(query),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => endpoints.library({ ...query, offset: String(pageParam) }),
+    getNextPageParam: (last) => {
+      const next = last.offset + last.videos.length
+      return last.videos.length > 0 && next < last.total ? next : undefined
+    },
+    placeholderData: keepPreviousData,
+  })
+
+export const useLibraryVideo = (id: number) =>
+  useQuery({ queryKey: keys.libraryVideo(id), queryFn: () => endpoints.video(id) })
+
+export const usePartGroups = (enabled = true) =>
+  useQuery({ queryKey: keys.parts, queryFn: endpoints.parts, enabled })
 
 export const useReviewItems = () => useQuery({ queryKey: keys.review, queryFn: endpoints.review })

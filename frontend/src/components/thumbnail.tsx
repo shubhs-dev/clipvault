@@ -27,6 +27,8 @@ export function Thumbnail({ video, className, still = false }: ThumbnailProps) {
   const [strip, setStrip] = useState<{ url: string; ratio: number } | null>(null)
   const [frame, setFrame] = useState<number | null>(null)
   const wrap = useRef<HTMLSpanElement>(null)
+  // A touch that scrubbed the strip must not also count as a tap on whatever holds the thumbnail.
+  const touch = useRef<{ x: number; moved: boolean } | null>(null)
   const timers = useRef<{ delay?: ReturnType<typeof setTimeout>; play?: ReturnType<typeof setInterval> }>({})
 
   useEffect(() => {
@@ -75,12 +77,15 @@ export function Thumbnail({ video, className, still = false }: ThumbnailProps) {
     )
   }
   const onPointerMove = (event: PointerEvent) => {
+    if (touch.current && Math.abs(event.clientX - touch.current.x) > 8) touch.current.moved = true
     if (frame === null) return
     clearInterval(timers.current.play)
     scrub(event)
   }
   const onPointerDown = (event: PointerEvent) => {
-    if (still || broken || event.pointerType === 'mouse') return
+    if (event.pointerType === 'mouse') return
+    touch.current = { x: event.clientX, moved: false }
+    if (still || broken) return
     withStrip(() => scrub(event))
   }
 
@@ -88,7 +93,7 @@ export function Thumbnail({ video, className, still = false }: ThumbnailProps) {
     <span
       ref={wrap}
       className={cn(
-        'bg-muted relative block aspect-video touch-pan-y overflow-hidden rounded-md select-none [container-type:size]',
+        'bg-muted relative block aspect-video shrink-0 touch-pan-y overflow-hidden rounded-md select-none [container-type:size]',
         className,
       )}
       onPointerEnter={onPointerEnter}
@@ -96,6 +101,10 @@ export function Thumbnail({ video, className, still = false }: ThumbnailProps) {
       onPointerMove={onPointerMove}
       onPointerDown={onPointerDown}
       onPointerUp={(e) => e.pointerType !== 'mouse' && stop()}
+      onClickCapture={(event) => {
+        if (touch.current?.moved) event.stopPropagation()
+        touch.current = null
+      }}
       onPointerCancel={stop}
     >
       {broken ? (

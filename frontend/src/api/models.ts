@@ -29,4 +29,12 @@ export type LibraryPage = Schemas['LibraryPage']
 export type ReviewItem = Schemas['ReviewItem']
 
 export type LibraryQuery = NonNullable<operations['library_api_library_get']['parameters']['query']>
+export type VideoDetail = Schemas['VideoDetail']
+export type PartGroup = Schemas['PartGroup']
+export type PartMember = Schemas['PartMember']
+export type MergePlan = Schemas['MergePlan']
+export type MergeNote = Schemas['MergeNote']
+/** The views the server lists (`/api/library?view=`). */
 export type LibraryView = 'all' | 'unnamed' | 'duplicates' | 'review'
+/** What the Library page can show: those, plus the parts-of-one sets. */
+export type LibraryScreen = LibraryView | 'parts'

@@ -1,9 +1,10 @@
 import { useMutation } from '@tanstack/react-query'
 import { HardDrive } from 'lucide-react'
 import { endpoints } from '@/api/endpoints'
-import type { MergeJob, Pipeline, RecentFile } from '@/api/models'
+import type { Pipeline, RecentFile } from '@/api/models'
 import { usePipeline } from '@/api/queries'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { MergeJobs } from '@/components/merge-jobs'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -31,16 +32,6 @@ const RESULT_TEXT: Record<string, string> = {
   stopped: 'stopped',
   'dry-run': 'dry run',
 }
-const MERGE_TEXT: Record<MergeJob['state'], string> = {
-  queued: 'waiting',
-  running: 'merging',
-  done: 'merged',
-  failed: 'failed',
-  unverified: 'not confirmed',
-  stopped: 'stopped',
-  discarded: 'discarded',
-}
-
 function nextLine(p: Pipeline): string {
   if (p.waiting.length) {
     const more = p.waiting.length > 3 ? ` and ${p.waiting.length - 3} more` : ''
@@ -135,13 +126,7 @@ export function PipelinePanel() {
           </div>
         )}
         {line && <p className="text-muted-foreground">{line}</p>}
-        {p.merges.length > 0 && (
-          <ul className="divide-y">
-            {p.merges.map((m) => (
-              <MergeRow key={m.id} merge={m} />
-            ))}
-          </ul>
-        )}
+        <MergeJobs merges={p.merges} />
         {p.recent.length > 0 && (
           <ul className="flex flex-col gap-1" aria-label="Recent results">
             {p.recent.slice(0, 8).map((r) => (
@@ -161,40 +146,6 @@ function RecentRow({ result: r }: { result: RecentFile }) {
       <Badge variant={r.status === 'failed' ? 'destructive' : 'outline'}>{RESULT_TEXT[r.status] ?? r.status}</Badge>
       <span className="min-w-0 flex-1 truncate">{r.path || r.file}</span>
       <span className="text-muted-foreground tabular-nums">{clockTime(r.at)}</span>
-    </li>
-  )
-}
-
-function MergeRow({ merge: m }: { merge: MergeJob }) {
-  const act = useMutation({ mutationFn: (call: () => Promise<unknown>) => call() })
-  return (
-    <li className="flex flex-col gap-1 py-2">
-      <div className="flex items-start justify-between gap-2">
-        <span className="min-w-0 font-medium break-words">
-          Merge {m.paths.length} parts → {m.name}
-        </span>
-        <Badge variant={m.state === 'failed' ? 'destructive' : 'secondary'}>{MERGE_TEXT[m.state]}</Badge>
-      </div>
-      {m.detail && <div className="text-muted-foreground text-xs break-words">{m.detail}</div>}
-      <div className="flex justify-end gap-1.5">
-        {m.state === 'unverified' && (
-          <ConfirmDialog
-            trigger={<Button size="sm" variant="outline">Discard the join</Button>}
-            title="Discard the joined file?"
-            description="Its length couldn't be confirmed, so the parts were kept. The joined file goes to the Trash; the parts stay where they are."
-            confirmLabel="Discard"
-            destructive
-            onConfirm={() => endpoints.merge.discard(m.id)}
-          >
-            {m.output && <p className="text-sm break-all">{m.output}</p>}
-          </ConfirmDialog>
-        )}
-        {m.state !== 'queued' && m.state !== 'running' && (
-          <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.merge.forget(m.id))}>
-            Dismiss
-          </Button>
-        )}
-      </div>
     </li>
   )
 }
