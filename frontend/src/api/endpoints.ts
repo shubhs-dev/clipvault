@@ -1,0 +1,54 @@
+// One function per API call the page makes, each returning the server's typed answer or
+// throwing an ApiError. Writes with nothing to say send `{}` (the server takes JSON only).
+import { client, unwrap } from './client'
+import type { LibraryQuery, Role } from './models'
+
+const empty = { body: {} }
+
+export const endpoints = {
+  me: () => unwrap(client.GET('/api/me')),
+  login: (password: string) => unwrap(client.POST('/api/login', { body: { password } })),
+  logout: () => unwrap(client.POST('/api/logout', empty)),
+  state: () => unwrap(client.GET('/api/state')),
+
+  name: (title: string, roles: Role[] | null) =>
+    unwrap(client.POST('/api/name', { body: { title, roles } })),
+  nameFields: (fields: { people: string; title: string; collection: string }) =>
+    unwrap(client.POST('/api/name/fields', { body: fields })),
+  suggest: (kind: 'people' | 'collections', q: string) =>
+    unwrap(client.GET('/api/suggest', { params: { query: { kind, q } } })).then((r) => r.suggestions),
+
+  downloads: {
+    seen: (url: string) =>
+      unwrap(client.GET('/api/downloads/seen', { params: { query: { url } } })).then((r) => r.seen),
+    add: (body: { url: string; name: string; page_title: string; roles: Role[] | null }) =>
+      unwrap(client.POST('/api/downloads', { body })),
+    bulk: (urls: string[]) => unwrap(client.POST('/api/downloads/bulk', { body: { urls } })),
+    name: (id: number, body: { name: string; page_title: string; roles: Role[] | null }) =>
+      unwrap(client.POST('/api/downloads/{download_id}/name', { params: { path: { download_id: id } }, body })),
+    cancel: (id: number) =>
+      unwrap(client.POST('/api/downloads/{download_id}/cancel', { params: { path: { download_id: id } }, ...empty })),
+    retry: (id: number) =>
+      unwrap(client.POST('/api/downloads/{download_id}/retry', { params: { path: { download_id: id } }, ...empty })),
+    remove: (id: number) =>
+      unwrap(client.DELETE('/api/downloads/{download_id}', { params: { path: { download_id: id } } })),
+    clear: () => unwrap(client.POST('/api/downloads/clear', empty)),
+    importWaiting: () => unwrap(client.POST('/api/downloads/import', empty)),
+  },
+
+  pipeline: {
+    pause: () => unwrap(client.POST('/api/pipeline/pause', empty)),
+    stop: () => unwrap(client.POST('/api/pipeline/stop', empty)),
+    resume: () => unwrap(client.POST('/api/pipeline/resume', empty)),
+  },
+
+  merge: {
+    discard: (id: number) =>
+      unwrap(client.POST('/api/library/merge/{job_id}/discard', { params: { path: { job_id: id } }, ...empty })),
+    forget: (id: number) =>
+      unwrap(client.POST('/api/library/merge/{job_id}/forget', { params: { path: { job_id: id } }, ...empty })),
+  },
+
+  library: (query: LibraryQuery = {}) => unwrap(client.GET('/api/library', { params: { query } })),
+  review: () => unwrap(client.GET('/api/library/review')).then((r) => r.items),
+}

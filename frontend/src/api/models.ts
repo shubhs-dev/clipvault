@@ -1,0 +1,32 @@
+// Short names for the generated schema's types (`schema.d.ts`, from the backend's Pydantic
+// models). Nothing here is written by hand beyond the names.
+import type { components, operations } from './schema'
+
+type Schemas = components['schemas']
+
+export type State = Schemas['State']
+export type DownloadRow = Schemas['DownloadRow']
+export type DownloadStatus = DownloadRow['status']
+export type Overall = Schemas['Overall']
+export type Pipeline = Schemas['Pipeline']
+export type CurrentFile = Schemas['CurrentFile']
+export type RecentFile = Schemas['RecentFile']
+export type MergeJob = Schemas['MergeJob']
+export type IndexProgress = Schemas['IndexProgress']
+export type Me = Schemas['Me']
+
+export type NamedPart = Schemas['NamedPart']
+export type Found = Schemas['Found']
+export type Draft = Schemas['Draft']
+export type Segment = Schemas['Segment']
+export type Role = Segment['role']
+export type NameOut = Schemas['NameOut']
+export type Seen = Schemas['Seen']
+
+export type Video = Schemas['Video']
+export type LibraryVideo = Schemas['LibraryVideo']
+export type LibraryPage = Schemas['LibraryPage']
+export type ReviewItem = Schemas['ReviewItem']
+
+export type LibraryQuery = NonNullable<operations['library_api_library_get']['parameters']['query']>
+export type LibraryView = 'all' | 'unnamed' | 'duplicates' | 'review'

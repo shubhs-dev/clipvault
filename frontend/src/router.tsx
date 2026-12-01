@@ -1,15 +1,10 @@
 import type { QueryClient } from '@tanstack/react-query'
-import {
-  createRootRouteWithContext,
-  createRoute,
-  createRouter,
-  Outlet,
-  redirect,
-  useRouterState,
-} from '@tanstack/react-router'
+import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router'
 import { setUnauthorizedHandler } from '@/api/client'
-import type { LibraryView } from '@/api/types'
+import type { LibraryView } from '@/api/models'
+import { meQuery } from '@/api/queries'
 import { AppShell } from '@/components/app-shell'
+import { endSession } from '@/lib/session'
 import { DownloadsPage } from '@/routes/downloads'
 import { LibraryPage } from '@/routes/library'
 import { LoginPage } from '@/routes/login'
@@ -19,24 +14,29 @@ interface RouterContext {
   queryClient: QueryClient
 }
 
-// /login is bare; every other page sits in the shell (which also owns the event stream, so
-// it is not opened before signing in).
-function Root() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
-  return pathname === '/login' ? <Outlet /> : <AppShell />
-}
+const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet })
 
-const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Root })
+// Every page but /login sits in the shell, which also owns the event stream, so the stream is
+// never opened before logging in. /api/me answers whether this browser is logged in.
+const appRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: '_app',
+  beforeLoad: async ({ context }) => {
+    const me = await context.queryClient.ensureQueryData(meQuery)
+    if (!me.logged_in) throw redirect({ to: '/login' })
+  },
+  component: AppShell,
+})
 
 const indexRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appRoute,
   path: '/',
   beforeLoad: () => {
     throw redirect({ to: '/downloads' })
   },
 })
 const downloadsRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appRoute,
   path: '/downloads',
   component: DownloadsPage,
 })
@@ -45,7 +45,7 @@ const VIEWS: readonly LibraryView[] = ['all', 'unnamed', 'duplicates', 'review']
 const text = (v: unknown) => (typeof v === 'string' && v ? v : undefined)
 
 const libraryRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appRoute,
   path: '/library',
   validateSearch: (search: Record<string, unknown>) => ({
     view: VIEWS.find((v) => v === search.view),
@@ -59,22 +59,29 @@ const libraryRoute = createRoute({
   component: LibraryPage,
 })
 const reviewRoute = createRoute({
-  getParentRoute: () => rootRoute,
+  getParentRoute: () => appRoute,
   path: '/review',
   component: ReviewPage,
 })
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
+  beforeLoad: async ({ context }) => {
+    const me = await context.queryClient.ensureQueryData(meQuery)
+    if (me.logged_in) throw redirect({ to: '/downloads' })
+  },
   component: LoginPage,
 })
 
-const routeTree = rootRoute.addChildren([indexRoute, downloadsRoute, libraryRoute, reviewRoute, loginRoute])
+const routeTree = rootRoute.addChildren([
+  appRoute.addChildren([indexRoute, downloadsRoute, libraryRoute, reviewRoute]),
+  loginRoute,
+])
 
 export function createAppRouter(queryClient: QueryClient) {
   const router = createRouter({ routeTree, context: { queryClient }, defaultPreload: 'intent' })
   setUnauthorizedHandler(() => {
-    if (router.state.location.pathname !== '/login') void router.navigate({ to: '/login' })
+    if (router.state.location.pathname !== '/login') endSession(queryClient, router)
   })
   return router
 }

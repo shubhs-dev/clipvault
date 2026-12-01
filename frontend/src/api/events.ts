@@ -2,8 +2,9 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { handleUnauthorized } from './client'
+import { endpoints } from './endpoints'
 import { keys } from './keys'
-import type { AppState } from './types'
+import type { State } from './models'
 
 /**
  * Write one `/api/events` message into the Query cache.
@@ -13,7 +14,7 @@ import type { AppState } from './types'
  * when its own row did ("update in place, never rebuild": a button replaced between
  * mousedown and mouseup gets no click).
  */
-export function applyState(queryClient: QueryClient, state: AppState): void {
+export function applyState(queryClient: QueryClient, state: State): void {
   queryClient.setQueryData(keys.state, state)
   queryClient.setQueryData(
     keys.downloadIds,
@@ -32,6 +33,7 @@ export function applyState(queryClient: QueryClient, state: AppState): void {
   queryClient.setQueryData(keys.overall, state.overall)
   queryClient.setQueryData(keys.pipeline, state.pipeline)
   queryClient.setQueryData(keys.reviewCount, state.review_count)
+  queryClient.setQueryData(keys.connected, true)
 }
 
 export interface EventSourceLike {
@@ -44,8 +46,8 @@ export interface EventSourceLike {
 export interface ConnectOptions {
   url?: string
   createSource?: (url: string) => EventSourceLike
-  /** Called when the stream drops, to find out whether the session ended (EventSource
-   * can't see a 401 itself). Resolves true when the server answers 401. */
+  /** Called when the stream drops, to find out whether the session ended (an EventSource
+   * can't see a 401): asks /api/me. */
   probeUnauthorized?: () => Promise<boolean>
   onUnauthorized?: () => void
   minDelay?: number
@@ -54,9 +56,9 @@ export interface ConnectOptions {
 
 async function defaultProbe(): Promise<boolean> {
   try {
-    return (await fetch('/api/state', { credentials: 'same-origin' })).status === 401
+    return !(await endpoints.me()).logged_in
   } catch {
-    return false
+    return false // the server is down or restarting: keep retrying
   }
 }
 
@@ -85,12 +87,13 @@ export function connectEvents(queryClient: QueryClient, options: ConnectOptions 
     current.onmessage = (event) => {
       delay = minDelay
       try {
-        applyState(queryClient, JSON.parse(event.data) as AppState)
+        applyState(queryClient, JSON.parse(event.data) as State)
       } catch {
         // A malformed message is skipped; the next one is a full state anyway.
       }
     }
     current.onerror = () => {
+      queryClient.setQueryData(keys.connected, false)
       current.close()
       if (source === current) source = null
       void probeUnauthorized().then((unauthorized) => {

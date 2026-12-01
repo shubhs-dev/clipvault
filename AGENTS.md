@@ -113,7 +113,12 @@ site-packages once installed.
 React 19 + Vite + TypeScript + Tailwind v4 + shadcn/ui (`base-nova` style, Base UI), TanStack
 Query and Router. Being rebuilt from `src/clipvault/data/web/` (the page served today); the switch
 happens in one release. `npm run dev` proxies `/api` to a local clipvault on 8642; `npm run
-typecheck`, `lint`, `test`, `build` must pass before merging.
+typecheck`, `lint`, `test`, `build` must pass before merging. `frontend/README.md` has the rest.
+
+- The API types are generated: `src/api/schema.d.ts` comes from the backend's OpenAPI
+  description (`npm run api`, no server needed; `scripts/openapi.py`). A change to
+  `schemas.py` or a route regenerates it in the same PR; `npm run check-api` (local, not CI)
+  fails when it is stale. Calls go through openapi-fetch (`src/api/endpoints.ts`).
 
 Rules (shadcn was misused in an earlier project):
 
