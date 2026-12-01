@@ -326,3 +326,49 @@ def test_me_says_whether_logged_in_and_on_the_mac(server):
     remote = client(server, TS)
     remote.headers["Cookie"] = local.headers["Cookie"]
     assert remote.get("/api/me").json() == {"logged_in": True, "local": False}
+
+
+def test_a_forwarded_request_is_never_local(server, monkeypatch):
+    """`tailscale serve` routes by the TLS name and passes on the client's own Host, so a
+    device on the tailnet can write `Host: localhost:<port>`. The forwarding headers it always
+    adds still give it away: no Open or Reveal from there."""
+    opened: list[str] = []
+    monkeypatch.setattr(server.library, "open", lambda path, reveal=False: opened.append(path))
+    c = client(server)
+    c.headers["Cookie"] = f"{COOKIE}={token_of(login(c))}"
+    proxied = {"X-Forwarded-Host": f"localhost:{server.port}", "X-Forwarded-For": "100.64.0.9",
+               "X-Forwarded-Proto": "https"}
+    assert c.get("/api/me", headers=proxied).json()["local"] is False
+    for route in ("/api/library/open", "/api/library/reveal"):
+        assert c.post(route, json={"path": "Lakes/Alice - Day 1 - Lakes.mp4"},
+                      headers=proxied).status_code == 403
+        assert c.post(route, json={"path": "Lakes/Alice - Day 1 - Lakes.mp4"}).status_code == 200
+    assert opened == ["Lakes/Alice - Day 1 - Lakes.mp4"] * 2
+    # A forwarded request's page is https, whatever Host it names.
+    res = c.post("/api/downloads/clear", json={}, headers={
+        **proxied, "Origin": f"http://localhost:{server.port}"})
+    assert res.status_code == 403
+
+
+def test_tailscale_funnel_is_refused(server):
+    """Funnel would put the page on the internet; tailscale serve strips a client's own copy
+    of this header, so only a real Funnel request carries it."""
+    funnel = {"Tailscale-Funnel-Request": "?1"}
+    assert client(server, TS, **funnel).get("/").status_code == 403
+    assert login(client(server, TS, **funnel)).status_code == 403
+    assert login(client(server, TS)).status_code == 200
+
+
+def test_a_chunked_body_is_held_to_the_size_limit(server):
+    from clipvault.server import MAX_BODY
+
+    def chunks():
+        yield b'{"password": "'
+        for _ in range(MAX_BODY // 65536 + 2):
+            yield b"x" * 65536
+        yield b'"}'
+
+    res = client(server).post("/api/login", content=chunks(),
+                              headers={"Content-Type": "application/json"})
+    assert res.status_code == 413
+    assert login(client(server)).status_code == 200        # and it counted as no attempt

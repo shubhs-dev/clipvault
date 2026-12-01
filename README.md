@@ -21,8 +21,11 @@ fetched from GitHub) and these tools on `PATH`:
 The first install names the wheel of a [release](https://github.com/shubhs-dev/clipvault/releases):
 
 ```bash
-uv tool install --managed-python https://github.com/shubhs-dev/clipvault/releases/download/v0.1.0/clipvault-0.1.0-py3-none-any.whl
+uv tool install --managed-python https://github.com/shubhs-dev/clipvault/releases/download/v0.1.1/clipvault-0.1.1-py3-none-any.whl
 ```
+
+Before the first run, set the web page's password: `clipvault -k` (asked twice; clipvault won't
+serve the page without one). Then start it on the library: `clipvault /Volumes/Media/Library`.
 
 After that, `clipvault -u` installs the latest release (`clipvault -u 0.1.0` a given one, which
 is also how you roll back), and `clipvault -V` shows what is installed. Updating changes the
@@ -261,12 +264,17 @@ in a browser that's logged in.
 3. On the Mac: `tailscale serve --bg 8642`. It publishes clipvault at
    `https://<mac>.<tailnet>.ts.net` with a real certificate, and keeps doing so across reboots
    (while clipvault isn't running, that address answers with an error). `tailscale serve
-   status` shows the name.
+   status` shows the name. ⚠️ `serve`, never `tailscale funnel`: Funnel would put the page on
+   the internet (clipvault refuses Funnel requests, but don't rely on that). If 8642 is taken
+   when clipvault starts, it moves to the next free port and says so, while `tailscale serve`
+   keeps pointing at 8642: free that port and restart clipvault.
 4. Tell clipvault to answer to that name, in the config folder's `config.json`:
    `{"hosts": ["<mac>.<tailnet>.ts.net"]}` (keep the `"password"` entry `-k` wrote), or with
    `CLIPVAULT_HOSTS` or `-E` per run.
 
-Then open `https://<mac>.<tailnet>.ts.net` on any device in the tailnet, the Mac included.
+Then restart clipvault and open `https://<mac>.<tailnet>.ts.net` on any device in the
+tailnet, the Mac included (Open and Show in Finder only work at `http://127.0.0.1:8642`;
+elsewhere it's Download).
 Nothing is exposed to the LAN or the internet: there's no plain-HTTP address to reach, and
 when devices share a Wi-Fi, Tailscale connects them directly. A Mac that idle-sleeps takes the
 page with it: clipvault holds it awake only while something downloads or encodes, so check the

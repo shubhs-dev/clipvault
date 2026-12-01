@@ -27,7 +27,8 @@ any route, static files included):
 |---|---|
 |Host header must be `127.0.0.1:<port>`/`localhost:<port>`, or a configured name (any port)|DNS rebinding|
 |A request with an Origin must carry this server's own: `http://` + Host on the Mac, `https://` + Host under a configured name|Cross-site requests|
-|Every POST takes a JSON body (`application/json`, ≤ `MAX_BODY`)|Cross-site form posts: a cross-site JSON POST needs a CORS preflight nothing answers|
+|Every POST takes a JSON body (`application/json`, ≤ `MAX_BODY`: the Content-Length here, a chunked body by FastAPI's `max_body_size`)|Cross-site form posts: a cross-site JSON POST needs a CORS preflight nothing answers; an unauthenticated memory hog|
+|No `Tailscale-Funnel-Request` header (Funnel sets it; `tailscale serve` strips a client's own)|The page reaching the internet if Funnel is turned on by mistake|
 
 Don't loosen any of them. ⚠️ Testing off-the-Mac behaviour with a plain-http stand-in name
 (`mac.localhost`) works only for GETs: its POSTs carry an `http://` Origin and

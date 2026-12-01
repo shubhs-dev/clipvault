@@ -1,12 +1,15 @@
 """`clipvault -u/--update [VERSION]`: install a release's wheel from GitHub.
 
 Releases are built by CI (`.github/workflows/release.yml`) with the web app inside the wheel,
-so an install needs no Node. The repository is public: the releases API takes no token.
+so an install needs no Node. The repository is public: the releases API takes no token. Only a
+wheel attached to one of this repository's releases is ever installed, whatever the API's
+answer names.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -18,6 +21,9 @@ from toolboxcli._common.tooling import require_tool
 REPO = "shubhs-dev/clipvault"
 API = f"https://api.github.com/repos/{REPO}/releases"
 TIMEOUT = 20
+# Where a release's attached files are served from; a wheel anywhere else is refused.
+DOWNLOADS = f"https://github.com/{REPO}/releases/download/"
+_VERSION = re.compile(r"v\d+\.\d+\.\d+[0-9A-Za-z.+-]*")
 
 
 def current_version() -> str:
@@ -28,18 +34,28 @@ def current_version() -> str:
 
 
 def tag_for(requested: str) -> str:
-    """`0.1.0` and `v0.1.0` both name the tag `v0.1.0`; `latest` stays `latest`."""
+    """`0.1.0` and `v0.1.0` both name the tag `v0.1.0`; `latest` stays `latest`. Anything
+    that isn't a version is an error."""
     requested = requested.strip()
     if requested.lower() == "latest":
         return "latest"
-    return requested if requested.startswith("v") else f"v{requested}"
+    tag = requested if requested.startswith("v") else f"v{requested}"
+    if not _VERSION.fullmatch(tag):
+        die(f"Not a version: {requested!r} (e.g. 0.1.0)")
+    return tag
 
 
 def find_wheel(release: dict) -> str | None:
-    """The browser download URL of the release's wheel."""
-    for asset in release.get("assets", []):
-        if str(asset.get("name", "")).endswith(".whl"):
-            return str(asset["browser_download_url"])
+    """The download URL of the release's wheel: a file attached to one of this repository's
+    releases, never a URL elsewhere."""
+    assets = release.get("assets")
+    for asset in assets if isinstance(assets, list) else []:
+        if not isinstance(asset, dict):
+            continue
+        url = str(asset.get("browser_download_url", ""))
+        if (str(asset.get("name", "")).endswith(".whl") and url.startswith(DOWNLOADS)
+                and url.endswith(".whl") and ".." not in url):
+            return url
     return None
 
 
@@ -49,13 +65,16 @@ def fetch_release(tag: str) -> dict:
                                                    "User-Agent": "clipvault-update"})
     try:
         with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-            return json.load(response)
+            release = json.load(response)
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
             die("No such release" if tag == "latest" else f"No release {tag}")
         die(f"GitHub answered {exc.code} for {url}")
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         die(f"Can't reach GitHub: {exc}")
+    if not isinstance(release, dict):
+        die(f"GitHub's answer for {url} isn't a release")
+    return release
 
 
 def update(requested: str = "latest") -> None:
