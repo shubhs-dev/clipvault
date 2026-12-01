@@ -40,11 +40,14 @@ A clipvault holding only `.clipvault.lock` can't see an old vidlib, which holds 
 takes both, all or nothing. Don't "simplify" it to one file until no old vidlib can be running.
 → `web.md`
 
-## 6. Old names are renamed only when the new one is absent, and never on a dry run
+## 6. Old names are renamed only under the lock, and only when the new one is absent
 
-`.vidlib.db` (+ `-wal`/`-shm`), `.vidlib-cache/` and the partial-copy suffix are adopted on open.
-With both names present nothing is merged or overwritten; a dry run (`-n`) opens an in-memory
-copy and leaves every file alone. → `db.md`
+`.vidlib.db` (+ `-wal`/`-shm`) and `.vidlib-cache/` are renamed on open only by a run holding the
+library's lock (`LibraryDB.open(..., rename_old=True)`): a dry run, report, query or `-A` takes no
+lock, so an old vidlib may have the database open, and renaming it from under that process would
+split its connections across two names. Those runs use the old-named file where it is. The
+`-wal` moves before the main file, so an interrupted rename leaves the old name as the database.
+With both names present nothing is merged or overwritten. → `db.md`
 
 ## 7. ffmpeg's concat demuxer exits 0 on a bad part
 

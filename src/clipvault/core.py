@@ -1,7 +1,7 @@
 """Filename parsing, encoder selection and duplicate verdicts for clipvault (no filesystem I/O).
 
 Every function here is pure so the dry-run output and the real run are driven by exactly the
-same logic. They're covered by tests/test_clipvault_core.py; `clipvault -n` shows them
+same logic. They're covered by tests/test_core.py; `clipvault -n` shows them
 applied to a real library.
 """
 

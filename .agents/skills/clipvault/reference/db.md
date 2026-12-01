@@ -39,10 +39,10 @@ The v2 step rewrites rows through today's columns, so it adds the fingerprint co
 
 |Old|New|Handled by|
 |---|---|---|
-|`.vidlib.db` (+ `-wal`/`-shm`)|`.clipvault.db`|`adopt_legacy_db`, in `LibraryDB.open`|
-|`.vidlib-cache/`|`.clipvault-cache/`|`adopt_legacy_cache`, in `LibraryDB.open`|
+|`.vidlib.db` (+ `-wal`/`-shm`)|`.clipvault.db`|`adopt_legacy_db`, in `LibraryDB.open(rename_old=True)` (lock holders only)|
+|`.vidlib-cache/`|`.clipvault-cache/`|`adopt_legacy_cache`, likewise|
 |`.vidlib-ignore`|`.clipvault-ignore`|Both honoured everywhere (`is_ignored`)|
-|`.name.vidlib-partial`|`.name.clipvault-partial`|`downloads.remove_old_partials` (under the lock) and `move_file`|
+|`.name.vidlib-partial`|`.name.clipvault-partial`|`downloads.remove_old_partials` (under the lock; only ones untouched for 15 min, since an old vidlib's `-A` copies without the lock) and `move_file`|
 |`.vidlib.lock`|`.clipvault.lock`|`LibraryLock` takes both (`web.md`)|
 |`VIDLIB_GPU`, `VIDLIB_LIBRARY`|`CLIPVAULT_*`|`cli.env_setting`: the old name still works, with a warning|
 

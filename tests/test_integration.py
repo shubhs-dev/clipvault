@@ -1,7 +1,7 @@
 """End-to-end runs of real commands on throwaway folders.
 
 clipvault runs against tiny videos generated with ffmpeg; anything needing a tool that
-isn't installed is skipped. Its web page and downloads are tested in test_clipvault_web.py.
+isn't installed is skipped. Its web page and downloads are tested in test_web.py.
 """
 
 from __future__ import annotations
@@ -589,8 +589,41 @@ def test_leftover_old_partial_copies_are_cleaned_up_on_a_run(tmp_path, run_cli):
     root = tmp_path / "lib"
     root.mkdir()
     (root / ".x.mp4.vidlib-partial").write_bytes(b"half")
+    os.utime(root / ".x.mp4.vidlib-partial", (1_000_000_000, 1_000_000_000))
+    # Still being written, maybe by an old vidlib's -A (which takes no lock): left alone.
+    (root / ".w.mp4.vidlib-partial").write_bytes(b"half")
     (root / ".y.mp4.clipvault-partial").write_bytes(b"half")     # not this run's business
     result = run_cli("clipvault", [str(root), "-O", "-S"])
     assert result.returncode == 0, result.stderr
     assert not (root / ".x.mp4.vidlib-partial").exists()
+    assert (root / ".w.mp4.vidlib-partial").exists()
     assert (root / ".y.mp4.clipvault-partial").exists()
+
+
+def test_queries_beside_an_old_vidlib_rename_nothing(tmp_path, run_cli):
+    """An old vidlib running on the library holds .vidlib.lock and has .vidlib.db open. A
+    query takes no lock, so it reads the old database where it is, renaming nothing."""
+    from clipvault import instance
+
+    root = tmp_path / "lib"
+    root.mkdir()
+    (root / "C").mkdir()
+    (root / "C" / "A - B - C.mp4").write_bytes(b"x")
+    _db(root).close()
+    (root / DB_NAME).rename(root / ".vidlib.db")
+    (root / ".vidlib-cache").mkdir()
+    fd = os.open(root / ".vidlib.lock", os.O_RDWR | os.O_CREAT, 0o644)
+    instance._lock(fd)
+    try:
+        for args in (["-l"], ["-r"], ["-D"]):
+            result = run_cli("clipvault", [str(root), *args])
+            assert result.returncode == 0, result.stderr
+            assert (root / ".vidlib.db").is_file() and not (root / DB_NAME).exists()
+            assert (root / ".vidlib-cache").is_dir()
+        assert "A - B - C.mp4" in run_cli("clipvault", [str(root), "-l"]).stdout
+        busy = run_cli("clipvault", [str(root), "-O", "-S"])
+        assert busy.returncode != 0
+        assert (root / ".vidlib.db").is_file() and not (root / DB_NAME).exists()
+    finally:
+        instance._unlock(fd)
+        os.close(fd)

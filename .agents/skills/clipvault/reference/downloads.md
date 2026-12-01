@@ -38,7 +38,8 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
 - **`move_file` never overwrites:** a clash leaves the file where it is, `downloaded` with the
   reason in `error`. Across disks it copies to a hidden `.name.clipvault-partial`, checks the size,
   then renames and removes the source. A `.name.vidlib-partial` left by an old run is removed
-  (`remove_old_partials` also sweeps the root at startup, under the lock).
+  (`remove_old_partials` also sweeps the root at startup, under the lock, skipping any written
+  to in the last 15 minutes: an old vidlib's `-A` copies into the root without the lock).
 - It has its own `LibraryDB(shared=True)` connection, used only under its lock, alongside the
   pipeline's on the main thread (WAL).
 - On shutdown the running rows keep `downloading` (`_closing` stops `_on_done` from marking them

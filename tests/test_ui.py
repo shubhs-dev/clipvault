@@ -1,7 +1,7 @@
 """A smoke test of clipvault's web page in a real browser. Skipped where Playwright isn't
 installed (CI doesn't install it); run it locally after changing the page's script:
 
-    uv run --with playwright pytest tests/test_clipvault_ui.py
+    uv run --with playwright pytest tests/test_ui.py
 
 CHROMIUM_PATH points it at a Chromium binary other than the one Playwright downloads.
 """
