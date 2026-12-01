@@ -119,6 +119,9 @@ typecheck`, `lint`, `test`, `build` must pass before merging. `frontend/README.m
   description (`npm run api`, no server needed; `scripts/openapi.py`). A change to
   `schemas.py` or a route regenerates it in the same PR; `npm run check-api` (local, not CI)
   fails when it is stale. Calls go through openapi-fetch (`src/api/endpoints.ts`).
+- Develop and check screens against `uv run scripts/dev-library FOLDER`: a fake library with
+  every case the screens show, a fake `yt-dlp` and a throwaway config folder with a password;
+  it prints how to start clipvault on it. Check every screen at 375 px wide and on desktop.
 
 Rules (shadcn was misused in an earlier project):
 

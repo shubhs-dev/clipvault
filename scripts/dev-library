@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Make a small fake clipvault library to develop the web page against.
+
+    uv run scripts/dev-library FOLDER [-f/--fresh]
+
+FOLDER gets:
+
+  library/   ffmpeg-generated clips with People - Title - Collection [tags] names in a few
+             collection folders, recorded in the library database: a duplicate pair, a
+             picture match under another name, a two-part set, a badly named clip, a Review
+             item, one new file in the root for the pipeline to encode, and downloads in
+             several states (finished, failed, cancelled, waiting to be named, waiting to go
+             into the library)
+  downloads/ where download-only mode (-X) saves
+  config/    a throwaway CLIPVAULT_CONFIG_DIR with the password set (never the real one)
+  bin/       a fake yt-dlp: titles and "downloads" come from here, never the network
+  samples/   the clip the fake yt-dlp hands out
+
+Then it prints how to start clipvault on it and the Vite dev server. Needs ffmpeg.
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from clipvault import config
+from clipvault.db import Download, LibraryDB, Video
+
+PASSWORD = "dev-library"
+MARKER = ".clipvault-dev-library"
+
+# (path in the library, lavfi source, size, seconds, row fields). The source picks the picture:
+# two files with the same source and length fingerprint as the same video.
+VIDEOS: list[tuple[str, str, str, int, dict[str, Any]]] = [
+    ("Lakes/Alice, Bob - Day 1 - Lakes [1080p].mp4", "testsrc2", "1920x1080", 12, {}),
+    ("Lakes/Bob and Alice - Day 1 - Lakes [720p].mp4", "testsrc2", "1280x720", 12, {}),
+    ("Lakes/Alice - Sunset Paddle - Lakes [1080p].mp4", "smptehdbars,hue=h=40", "1920x1080", 10, {}),
+    ("Lakes/Bob - Boathouse Tour - Lakes [720p 10bit].mp4", "rgbtestsrc", "1280x720", 9, {"bit_depth": 10}),
+    ("Peaks/Carol - Summit - Peaks [720p Restored].mp4", "mandelbrot", "1280x720", 10, {}),
+    ("Peaks/Carol - Ridge Walk Part 1 - Peaks [720p].mp4", "life=ratio=0.3:seed=4", "1280x720", 8, {}),
+    ("Peaks/Carol - Ridge Walk Part 2 - Peaks [720p].mp4", "life=ratio=0.3:seed=9", "1280x720", 8, {}),
+    ("Peaks/Dave, Carol - Base Camp Q&A - Peaks [480p].mp4", "cellauto=rule=110:seed=5", "854x480", 11, {}),
+    ("City Walks/Erin - Night Market - City Walks [1080p HDR].mp4", "testsrc,hue=h=200", "1920x1080", 14, {}),
+    ("City Walks/Erin & Dave - Harbour at Dawn - City Walks [1080p].mp4", "smptebars", "1920x1080", 12, {}),
+    ("Clips/Unknown - Street Musician - Clips [480p].mp4", "cellauto=rule=90:seed=3", "854x480", 16, {}),
+    # Badly named (no People - Title - Collection), and the same picture as Carol's Summit.
+    ("Clips/random clip 0042.mp4", "mandelbrot", "1280x720", 10, {}),
+    # The Review item: parked against the 1080p library copy as a possible downgrade.
+    ("_review/Alice - Sunset Paddle - Lakes.mp4", "smptehdbars,hue=h=40", "854x480", 10,
+     {"status": "review", "reason": "downgrade",
+      "compared_with": "Lakes/Alice - Sunset Paddle - Lakes [1080p].mp4"}),
+]
+# New in the root: the pipeline encodes and files it a few seconds after clipvault starts.
+ROOT_FILE = ("Frank - Rooftop Timelapse - City Walks.mp4", "testsrc2,hue=h=120", "1920x1080", 40)
+SAMPLE = ("sample.mp4", "testsrc,hue=h=300", "1280x720", 12)
+
+FAKE_YTDLP = """\
+#!{python}
+# A stand-in for yt-dlp (made by scripts/dev-library): titles from TITLES, a "download" is
+# a copy of the sample clip, with progress lines a few seconds long. A URL containing
+# "fail" fails; "slow" takes about a minute.
+import pathlib, shutil, sys, time
+TITLES = {titles!r}
+args = sys.argv[1:]
+url = args[-1]
+slug = url.rstrip("/").rsplit("/", 1)[-1]
+if "--print" in args:
+    if "notitle" in url:
+        print("ERROR: no title here", file=sys.stderr)
+        sys.exit(1)
+    time.sleep(0.5)
+    print(TITLES.get(slug) or slug.replace("-", " ").title() + " | DevTube")
+    sys.exit(0)
+if "fail" in url:
+    time.sleep(1)
+    print("ERROR: [generic] Unable to download webpage: HTTP Error 404: Not Found", flush=True)
+    sys.exit(1)
+template = args[args.index("-o") + 1]
+title = (TITLES.get(slug) or slug).split(" | ")[0].replace("/", "-")
+out = pathlib.Path(template.replace("%(title)s", title).replace("%(ext)s", "mp4").replace("%%", "%"))
+partial = out.with_name(out.name + ".part")
+steps = 60 if "slow" in url else 12
+for i in range(1, steps + 1):
+    pct = 100 * i / steps
+    left = (steps - i) // 2
+    print(f"[download] {{pct:5.1f}}% of   12.40MiB at  2.48MiB/s ETA 00:{{left:02d}}", flush=True)
+    partial.write_bytes(b"")
+    time.sleep(0.5)
+shutil.copyfile({sample!r}, partial)
+partial.rename(out)
+"""
+
+# Links whose titles show the naming form's cases; paste them on the Downloads page.
+TITLES = {
+    "alice-bob-lakes-day-2": "Alice & Bob - Day 2 - Lakes | DevTube",
+    "carol-ridge-walk-3": "Carol - Ridge Walk Part 3 - Peaks | DevTube",
+    "erin-night-market": "Night Market Revisited with Erin - City Walks | DevTube",
+    "new-person": "Grace Hopper - Compilers Explained - Lectures | DevTube",
+    "skip-channel": "TravelChannel42 - Erin - Tokyo Alleys - City Walks | DevTube",
+    "lemonade": "LemonadeStand - Lemonade Stand Opening Day | DevTube",
+    "day-1-again": "Alice, Bob - Day 1 - Lakes | DevTube",
+}
+
+
+def make_clip(path: Path, source: str, size: str, seconds: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    name, _, rest = source.partition(",")
+    base, _, opts = name.partition("=")
+    lavfi = f"{base}=s={size}" + (f":{opts}" if opts else "")
+    if base in ("mandelbrot", "life", "cellauto"):   # endless sources: cut them
+        lavfi += f",trim=duration={seconds}"
+    else:
+        lavfi += f":d={seconds}"
+    if rest:
+        lavfi += f",{rest}"
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-y",
+         "-f", "lavfi", "-i", lavfi + ",format=yuv420p",
+         "-f", "lavfi", "-i", "anoisesrc=a=0.02",
+         "-c:v", "libx264", "-preset", "ultrafast", "-r", "25",
+         "-c:a", "aac", "-b:a", "64k",
+         "-t", str(seconds), "-shortest", str(path)],
+        check=True)
+
+
+def record(db: LibraryDB, root: Path, rel: str, fields: dict[str, Any]) -> None:
+    """Record a clip as the pipeline would have: filed (`sorted`), probed, encoded."""
+    stat = (root / rel).stat()
+    height, duration = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+         "stream=height:format=duration", "-of", "default=nw=1:nk=1", str(root / rel)],
+        capture_output=True, text=True, check=True).stdout.split()
+    values: dict[str, Any] = {"status": "sorted", "height": int(height), "duration": float(duration),
+                              "size": stat.st_size, "mtime": stat.st_mtime, "backend": "x265", **fields}
+    db.upsert(Video(path=rel, **values))
+
+
+def add_downloads(db: LibraryDB, root: Path, samples: Path) -> None:
+    def save(**kw: Any) -> Download:
+        return db.save_download(Download(**kw))
+
+    # Finished: pasting this link again says "already downloaded".
+    save(url="https://devtube.example/watch/day-1", name="Alice, Bob - Day 1 - Lakes",
+         page_title="Alice, Bob - Day 1 - Lakes | DevTube", status="imported",
+         library_path="Lakes/Alice, Bob - Day 1 - Lakes [1080p].mp4")
+    save(url="https://devtube.example/watch/fail-geo-blocked", name="Erin - Lost Clip - City Walks",
+         status="failed", error="ERROR: [generic] Unable to download webpage: HTTP Error 404: Not Found")
+    save(url="https://devtube.example/watch/cancelled-one", name="Dave - Kayak Lessons - Lakes",
+         status="cancelled", error="cancelled")
+    # Bulk-pasted, title fetched, waiting for a name.
+    save(url="https://devtube.example/watch/skip-channel", status="naming",
+         page_title=TITLES["skip-channel"])
+    save(url="https://devtube.example/watch/carol-ridge-walk-3", status="naming",
+         page_title=TITLES["carol-ridge-walk-3"])
+    # Downloaded, but couldn't go into the library root: "Move into library" moves it.
+    dl = save(url="https://devtube.example/watch/harbour-again", name="Erin & Dave - Harbour at Dawn - City Walks",
+              status="downloaded")
+    job = root / "_incoming" / str(dl.id)
+    job.mkdir(parents=True, exist_ok=True)
+    file = job / f"{dl.name}.mp4"
+    shutil.copyfile(samples / SAMPLE[0], file)
+    dl.file = str(file)
+    dl.error = f"{file.name} is already in the library root"
+    db.save_download(dl)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("folder", type=Path, help="where to make it (created if missing)")
+    ap.add_argument("-f", "--fresh", action="store_true",
+                    help="replace a dev library this script made in FOLDER before")
+    args = ap.parse_args()
+    if shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None:
+        sys.exit("dev-library needs ffmpeg and ffprobe (brew install ffmpeg)")
+
+    folder: Path = args.folder.expanduser().resolve()
+    if folder.exists() and any(folder.iterdir()):
+        if not (folder / MARKER).is_file():
+            sys.exit(f"{folder} isn't empty and wasn't made by dev-library; pick another folder")
+        if not args.fresh:
+            sys.exit(f"{folder} already has a dev library; add -f/--fresh to make it again")
+        for name in ("library", "config", "bin", "samples", "downloads"):
+            shutil.rmtree(folder / name, ignore_errors=True)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / MARKER).write_text("made by clipvault's scripts/dev-library\n", encoding="utf-8")
+    root, conf, bin_dir, samples = (folder / n for n in ("library", "config", "bin", "samples"))
+    root.mkdir()
+    (folder / "downloads").mkdir()
+
+    started = time.monotonic()
+    print("Making clips with ffmpeg…")
+    make_clip(samples / SAMPLE[0], *SAMPLE[1:])
+    for rel, source, size, seconds, _ in VIDEOS:
+        make_clip(root / rel, source, size, seconds)
+    make_clip(root / ROOT_FILE[0], *ROOT_FILE[1:])
+
+    with LibraryDB.open(root) as db:
+        for rel, _, _, _, fields in VIDEOS:
+            record(db, root, rel, fields)
+        add_downloads(db, root, samples)
+
+    bin_dir.mkdir()
+    script = bin_dir / "yt-dlp"
+    script.write_text(FAKE_YTDLP.format(python=sys.executable, titles=TITLES,
+                                        sample=str(samples / SAMPLE[0])), encoding="utf-8")
+    script.chmod(0o755)
+    config.set_password(PASSWORD, conf)
+
+    env = f"CLIPVAULT_CONFIG_DIR='{conf}' PATH='{bin_dir}':\"$PATH\""
+    links = "\n".join(f"  https://devtube.example/watch/{slug}" for slug in TITLES)
+    print(f"""
+Made a dev library in {folder} ({time.monotonic() - started:.0f} s).
+
+Start clipvault on it (in the repo; the fake yt-dlp comes first on PATH):
+
+  {env} uv run clipvault -b '{root}'
+
+  Download-only mode instead:  … uv run clipvault -b -X '{folder / "downloads"}' '{root}'
+
+Then the React app:  cd frontend && npm run dev   →  http://localhost:5173
+Password: {PASSWORD}
+
+Links the fake yt-dlp knows (paste them on Downloads; "fail" or "slow" in a link fails or
+takes a minute):
+{links}
+""")
+
+
+if __name__ == "__main__":
+    main()
