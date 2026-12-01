@@ -76,10 +76,10 @@ class LibraryError(Exception):
     """A request the library can't carry out; the message says why, for the page."""
 
 
-def _video_json(v: Video) -> dict[str, Any]:
+def _video_json(v: Video, video_id: int | None) -> dict[str, Any]:
     name = v.name
     return {
-        "path": v.path, "filename": v.filename, "folder": str(PurePosixPath(v.path).parent),
+        "id": video_id, "path": v.path, "filename": v.filename, "folder": str(PurePosixPath(v.path).parent),
         "people": list(name.people), "title": name.title, "collection": name.collection,
         "tags": list(name.tags), "complete": name.complete, "status": v.status,
         "resolution": v.resolution, "height": v.height, "bit_depth": v.bit_depth,
@@ -136,8 +136,8 @@ class Library:
             videos = sort_videos(videos, sort, desc)
         page = videos[offset:offset + limit]
         with self.lock:
-            ids = {path: i for i, path in self.db.conn.execute("SELECT id, path FROM videos")}
-        rows = [_video_json(v) | {"id": ids.get(v.path)}
+            ids = self.db.all_video_ids()
+        rows = [_video_json(v, ids.get(v.path))
                 | ({"group": group_of[v.path], "why": why_of[v.path],
                     "why_text": DUPLICATE_WHY[why_of[v.path]],
                     # the whole set's ids, though a page may show only some of it
@@ -167,6 +167,21 @@ class Library:
         }
 
     # ── one video ──
+
+    def _id(self, path: str) -> int | None:
+        with self.lock:
+            return self.db.video_id(path)
+
+    def resolve(self, path: str = "", video_id: int | None = None) -> str:
+        """The root-relative path a request names, by the video's `id` (its identity, kept
+        through renames) or by its `path`, as the old page sends."""
+        if video_id is None:
+            return path
+        with self.lock:
+            found = self.db.path_of(video_id)
+        if found is None:
+            raise LibraryError("the library doesn't know that video")
+        return found
 
     def _known(self, path: str) -> tuple[Video, Path]:
         """The row and file for a root-relative path the database knows, or LibraryError."""
@@ -226,6 +241,15 @@ class Library:
             raise LibraryError("ffmpeg couldn't read a frame from it")
         return wanted.read_bytes()
 
+    def file(self, path: str) -> tuple[Path, str]:
+        """The file to send for Download, and its name. Only a path the database knows,
+        and never one that climbs out of the library."""
+        parts = PurePosixPath(path).parts
+        if not parts or ".." in parts or PurePosixPath(path).is_absolute():
+            raise LibraryError("the library doesn't know that file")
+        row, file = self._known(path)
+        return file, row.filename
+
     def thumbnail(self, path: str) -> bytes:
         """A JPEG frame from a tenth of the way in, made once and cached."""
         return self._image(path, strip=False)
@@ -276,7 +300,7 @@ class Library:
                                    "of the library, so nothing is filed into it")
         dest = folder / f"{stem}{file.suffix}"
         if dest == file:
-            return _video_json(row)
+            return _video_json(row, self._id(row.path))
         if dest.exists() and not _same_file(dest, file):
             raise LibraryError(f"{dest.relative_to(self.root).as_posix()} already exists")
         folder.mkdir(exist_ok=True)   # only ever a folder directly under the library root
@@ -287,7 +311,7 @@ class Library:
             self.db.log_event(new_path, "renamed", f"from {row.path} (web page)")
             moved = self.db.get(new_path)
         assert moved is not None
-        return _video_json(moved)
+        return _video_json(moved, self._id(new_path))
 
     def trash(self, path: str) -> None:
         """Move the file to the Trash (never deleted outright) and forget its row."""
@@ -325,8 +349,8 @@ class Library:
                 "ids": sorted(g.ids),
                 "name": {"people": ", ".join(g.people), "title": g.title,
                          "collection": g.collection},
-                "members": [_video_json(by_id[m.video.id]) | {
-                    "id": m.video.id, "first": m.part.marker.first,
+                "members": [_video_json(by_id[m.video.id], m.video.id) | {
+                    "first": m.part.marker.first,
                     "last": m.part.marker.last, "total": m.part.marker.total,
                 } for m in g.members],
             })
@@ -408,7 +432,7 @@ class Library:
         suffixes = {Path(v.path).suffix.lower() for _, v in rows}
         return {
             "ids": [i for i, _ in rows],
-            "members": [_video_json(v) | {"id": i} for i, v in rows],
+            "members": [_video_json(v, i) for i, v in rows],
             "name": {"people": ", ".join(people), "title": title, "collection": collection},
             "ext": suffixes.pop() if len(suffixes) == 1 else ".mkv",
             "notes": notes, "blocking": blocking,
@@ -462,11 +486,13 @@ class Library:
         with self.lock:
             rows = [v for v in self.db.all() if v.status == "review"]
             copies = {v.path: self.db.get(v.compared_with) for v in rows if v.compared_with}
+            ids = self.db.all_video_ids()
         items: list[dict[str, Any]] = []
         for row in sorted(rows, key=lambda v: v.filename.casefold()):
             copy = copies.get(row.path)
-            items.append(_video_json(row) | {
-                "library_copy": _video_json(copy) if copy and copy.status != "missing" else None,
+            items.append(_video_json(row, ids.get(row.path)) | {
+                "library_copy": (_video_json(copy, ids.get(copy.path))
+                                 if copy and copy.status != "missing" else None),
             })
         return items
 
@@ -539,11 +565,11 @@ class Library:
 
     def video(self, path: str) -> dict[str, Any]:
         row, _ = self._known(path)
-        info = _video_json(row)
+        info = _video_json(row, self._id(row.path))
         if row.status == "review" and row.compared_with:
             with self.lock:
                 other = self.db.get(row.compared_with)
-            info["library_copy"] = _video_json(other) if other else None
+            info["library_copy"] = _video_json(other, self._id(other.path)) if other else None
         return info
 
 

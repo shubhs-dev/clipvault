@@ -469,3 +469,15 @@ def test_a_dismissed_picture_match_stays_hidden_until_another_video_joins(tmp_pa
         db.upsert(Video(path="c.mp4", duration=600.0, fingerprint=SAME))
         assert [[v.path for v in g] for _why, g in db.duplicate_sets()] == [
             ["a.mp4", "b.mp4", "c.mp4"]]
+
+
+def test_a_moved_row_keeps_its_id(tmp_path):
+    with LibraryDB.open(tmp_path) as db:
+        db.upsert(Video(path="A - B - C.mp4"))
+        db.upsert(Video(path="C/X - Y - C.mp4"))
+        before = db.video_id("A - B - C.mp4")
+        db.move("A - B - C.mp4", "C/A - B - C.mp4")
+        assert db.video_id("C/A - B - C.mp4") == before
+        assert db.path_of(before) == "C/A - B - C.mp4"
+        assert db.get("C/A - B - C.mp4").name.people == ("A",)
+        assert db.video_id("A - B - C.mp4") is None

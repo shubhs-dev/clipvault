@@ -4,6 +4,18 @@
 
 - **⚠️ Path safety:** every action takes a root-relative path and first checks the *database*
   knows it (`_known`), so a crafted path (`../x`) can never reach a file outside the library.
+  Download (`Library.file`) also refuses any path with `..` or an absolute one before that.
+- **Identity:** a video's `id` (the `videos` row id) is its identity across the API. Every video
+  answer carries it and every route that takes a `path` also takes an `id` (`Library.resolve`;
+  the old page sends paths). `db.move` updates the row in place, so a rename or a hand move
+  keeps the id, and with it the dismissed duplicate and part sets.
+- **Play / Download / Show in Finder:** Open and Reveal run `open` on the Mac, so the server
+  refuses them unless the Host is `localhost`/`127.0.0.1` (a phone would start the video on the
+  Mac's screen). Anywhere else Play becomes Download: `GET /api/library/download` streams the
+  file with HTTP Range (`FileResponse`, `inline`), so a browser plays what it can and seeks;
+  HEVC in MKV mostly won't play, and is saved instead. The page learns which from `/api/me`'s
+  `local` and hides Show in Finder off the Mac. The Host only *chooses* here; it's behind the
+  login (gotchas §13).
 - **Filters:** person and collection match *exactly* (`db.search(exact=True)`): the page only
   sends values picked from its lists, and picking "Ali" mustn't show Alice. The search box (`q`)
   and the CLI's `-a`/`-c` stay partial.

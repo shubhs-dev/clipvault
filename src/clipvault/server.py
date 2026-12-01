@@ -40,9 +40,9 @@ from urllib.parse import urlsplit
 
 import anyio
 import uvicorn
-from fastapi import APIRouter, Depends, FastAPI, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.routing import APIRoute
 from fastapi.security import APIKeyCookie
 from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
@@ -51,7 +51,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from toolboxcli._common.console import warn
 
-from clipvault import naming
+from clipvault import naming, schemas
 from clipvault.auth import COOKIE, SESSION_TTL, Auth, LoginRefused
 from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager
@@ -87,6 +87,16 @@ _SECURITY_HEADERS = [
 _cookie_scheme = APIKeyCookie(name=COOKIE, auto_error=False,
                               description="The session token POST /api/login sets.")
 Token = Annotated[str | None, Depends(_cookie_scheme)]
+VideoId = Annotated[int | None, Query(alias="id", description="The video's id; or give its path")]
+
+
+def _errors(*codes: int) -> dict[int | str, dict[str, Any]]:
+    return {code: {"model": schemas.ErrorOut, "description": HTTPStatus(code).phrase}
+            for code in codes}
+
+
+_JPEG: dict[int | str, dict[str, Any]] = {
+    200: {"content": {"image/jpeg": {}}, "description": "A JPEG"}}
 
 
 class ApiError(Exception):
@@ -209,7 +219,10 @@ class MergeIn(IdsIn):
 
 
 class PathIn(Body):
+    """A library video, by `id` (preferred: it survives renames) or by `path`."""
+
     path: str = ""
+    id: int | None = None
 
 
 class RenameIn(PathIn):
@@ -396,7 +409,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
             return RedirectResponse("/", status_code=HTTPStatus.SEE_OTHER)
         return _static("login.html", _HTML)()
 
-    @app.post("/api/login")
+    @app.post("/api/login", response_model=schemas.OkOut, responses=_errors(401, 429, 503))
     def login(body: LoginIn, request: Request) -> Response:
         try:
             token = srv.auth.login(body.password)
@@ -407,7 +420,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         set_session_cookie(response, request, token)
         return response
 
-    @app.post("/api/logout")
+    @app.post("/api/logout", response_model=schemas.OkOut)
     def logout(_: Empty, request: Request, token: Token) -> Response:
         srv.auth.sessions.drop(token)
         response = JSONResponse({"ok": True})
@@ -415,7 +428,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                                secure=srv.over_https(request))
         return response
 
-    @app.get("/api/me")
+    @app.get("/api/me", response_model=schemas.Me)
     def me(request: Request, response: Response, token: Token) -> dict[str, Any]:
         """Whether this browser is logged in (an EventSource can't see a 401), and whether
         it's on the Mac itself (Open and Reveal work only there)."""
@@ -423,29 +436,32 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                 "local": srv.is_local(request.headers.get("host", ""))}
 
     # Everything else needs a session.
-    api = APIRouter(route_class=_Route, dependencies=[Depends(session)])
+    api = APIRouter(route_class=_Route, dependencies=[Depends(session)],
+                    responses=_errors(400, 401, 403, 404, 409, 415, 500))
 
     # ── state ──
 
-    @api.get("/api/state")
+    @api.get("/api/state", response_model=schemas.State, response_model_exclude_unset=True)
     def state() -> dict[str, Any]:
         return srv.state()
 
-    @api.get("/api/events")
+    @api.get("/api/events", response_class=StreamingResponse, responses={
+        200: {"content": {"text/event-stream": {}},
+              "description": "`data:` messages, each a State, whenever it changes"}})
     def events() -> StreamingResponse:
         return StreamingResponse(srv.event_stream(), media_type="text/event-stream",
                                  headers={"X-Accel-Buffering": "no"})
 
     # ── naming ──
 
-    @api.get("/api/suggest")
+    @api.get("/api/suggest", response_model=schemas.Suggestions)
     def suggest(kind: str = "people", q: str = "") -> dict[str, Any]:
         if kind not in ("people", "collections"):
             raise ApiError(HTTPStatus.BAD_REQUEST, "kind is people or collections")
         return {"suggestions": mgr.vocabulary().suggest(
             "people" if kind == "people" else "collections", q)}
 
-    @api.post("/api/name")
+    @api.post("/api/name", response_model=schemas.NameOut)
     def name(body: NameIn) -> dict[str, Any]:
         vocab = mgr.vocabulary()
         data = name_from_title(body.title, body.roles, vocab)
@@ -454,7 +470,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                                data["collection"]["text"] if data["collection"] else "")
         return data
 
-    @api.post("/api/name/fields")
+    @api.post("/api/name/fields", response_model=schemas.Draft)
     def name_fields(body: FieldsIn) -> dict[str, Any]:
         vocab = mgr.vocabulary()
         fields = (body.people, body.title, body.collection)
@@ -477,45 +493,46 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         if page_title and page_title.strip() and roles is not None:
             mgr.learn_skips(page_title, roles)
 
-    @api.get("/api/downloads/seen")
+    @api.get("/api/downloads/seen", response_model=schemas.SeenOut)
     def seen(url: str = "") -> dict[str, Any]:
         return {"seen": mgr.seen(url)}
 
-    @api.post("/api/downloads", status_code=HTTPStatus.CREATED)
+    @api.post("/api/downloads", status_code=HTTPStatus.CREATED, response_model=schemas.Created)
     def add_download(body: DownloadIn) -> dict[str, Any]:
         dl = mgr.add(body.url, body.name, body.page_title)
         learn_skips(body.page_title, body.roles)
         return {"id": dl.id}
 
-    @api.post("/api/downloads/bulk", status_code=HTTPStatus.CREATED)
+    @api.post("/api/downloads/bulk", status_code=HTTPStatus.CREATED,
+              response_model=schemas.Added)
     def add_bulk(body: BulkIn) -> dict[str, Any]:
         return {"added": len(mgr.add_bulk(body.urls))}
 
-    @api.post("/api/downloads/clear")
+    @api.post("/api/downloads/clear", response_model=schemas.Removed)
     def clear(_: Empty) -> dict[str, Any]:
         return {"removed": mgr.clear_finished()}
 
-    @api.post("/api/downloads/import")
+    @api.post("/api/downloads/import", response_model=schemas.Imported)
     def import_waiting(_: Empty) -> dict[str, Any]:
         moved, problems = mgr.import_waiting()
         return {"moved": moved, "problems": problems}
 
-    @api.delete("/api/downloads/{download_id}")
+    @api.delete("/api/downloads/{download_id}", response_model=schemas.OkOut)
     def remove(download_id: int) -> dict[str, Any]:
         mgr.remove(download_id)
         return {"ok": True}
 
-    @api.post("/api/downloads/{download_id}/retry")
+    @api.post("/api/downloads/{download_id}/retry", response_model=schemas.OkOut)
     def retry(download_id: int, _: Empty) -> dict[str, Any]:
         mgr.retry(download_id)
         return {"ok": True}
 
-    @api.post("/api/downloads/{download_id}/cancel")
+    @api.post("/api/downloads/{download_id}/cancel", response_model=schemas.OkOut)
     def cancel(download_id: int, _: Empty) -> dict[str, Any]:
         mgr.cancel(download_id)
         return {"ok": True}
 
-    @api.post("/api/downloads/{download_id}/name")
+    @api.post("/api/downloads/{download_id}/name", response_model=schemas.OkOut)
     def name_item(download_id: int, body: NameItemIn) -> dict[str, Any]:
         mgr.name_item(download_id, body.name, body.page_title)
         learn_skips(body.page_title, body.roles)
@@ -528,24 +545,25 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
             raise ApiError(HTTPStatus.CONFLICT, "nothing is encoded in download-only mode")
         return srv.pipeline
 
-    @api.post("/api/pipeline/pause")
+    @api.post("/api/pipeline/pause", response_model=schemas.OkOut)
     def pause(_: Empty) -> dict[str, Any]:
         pipeline().pause()
         return {"ok": True}
 
-    @api.post("/api/pipeline/stop")
+    @api.post("/api/pipeline/stop", response_model=schemas.OkOut)
     def stop_now(_: Empty) -> dict[str, Any]:
         pipeline().stop_now()
         return {"ok": True}
 
-    @api.post("/api/pipeline/resume")
+    @api.post("/api/pipeline/resume", response_model=schemas.OkOut)
     def resume(_: Empty) -> dict[str, Any]:
         pipeline().resume()
         return {"ok": True}
 
     # ── the library ──
 
-    @api.get("/api/library")
+    @api.get("/api/library", response_model=schemas.LibraryPage,
+             response_model_exclude_unset=True)
     def library(view: str = "all", q: str = "", person: str = "", collection: str = "",
                 resolution: str = "", tag: str = "", offset: str = "", sort: str = "",
                 order: str = "") -> dict[str, Any]:
@@ -558,84 +576,111 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         return lib.query(view or "all", q, person, collection, resolution, tag, start,
                          sort=sort or "name", desc=None if not order else order == "desc")
 
-    @api.get("/api/library/video")
-    def video(path: str = "") -> dict[str, Any]:
-        return lib.video(path)
+    @api.get("/api/library/video", response_model=schemas.VideoDetail,
+             response_model_exclude_unset=True)
+    def video(path: str = "", video_id: VideoId = None) -> dict[str, Any]:
+        return lib.video(lib.resolve(path, video_id))
 
-    def image(path: str, strip: bool) -> Response:
+    def image(path: str, video_id: int | None, strip: bool) -> Response:
         try:
-            data = (lib.filmstrip if strip else lib.thumbnail)(path)
+            target = lib.resolve(path, video_id)
+            data = (lib.filmstrip if strip else lib.thumbnail)(target)
         except LibraryError as exc:
             raise ApiError(HTTPStatus.NOT_FOUND, str(exc)) from exc
         return Response(data, media_type="image/jpeg")
 
-    @api.get("/api/thumb")
-    def thumb(path: str = "") -> Response:
-        return image(path, strip=False)
+    @api.get("/api/thumb", response_class=Response, responses=_JPEG)
+    def thumb(path: str = "", video_id: VideoId = None) -> Response:
+        return image(path, video_id, strip=False)
 
-    @api.get("/api/strip")
-    def strip(path: str = "") -> Response:
-        return image(path, strip=True)
+    @api.get("/api/strip", response_class=Response, responses=_JPEG)
+    def strip(path: str = "", video_id: VideoId = None) -> Response:
+        return image(path, video_id, strip=True)
 
-    @api.get("/api/library/parts")
+    @api.get("/api/library/download", response_class=FileResponse, responses={
+        200: {"content": {"video/*": {}}, "description": "The whole file"},
+        206: {"content": {"video/*": {}}, "description": "The byte range asked for"}})
+    def download(path: str = "", video_id: VideoId = None) -> FileResponse:
+        """The video file itself, streamed with HTTP Range so a browser can play it and
+        seek: what Play becomes off the Mac. Only files the library knows."""
+        try:
+            file, filename = lib.file(lib.resolve(path, video_id))
+        except LibraryError as exc:
+            raise ApiError(HTTPStatus.NOT_FOUND, str(exc)) from exc
+        return FileResponse(file, filename=filename, content_disposition_type="inline")
+
+    @api.get("/api/library/parts", response_model=schemas.PartsOut)
     def part_groups() -> dict[str, Any]:
         return {"groups": lib.part_groups()}
 
-    @api.post("/api/library/duplicates/dismiss")
+    @api.post("/api/library/duplicates/dismiss", response_model=schemas.OkOut)
     def dismiss_duplicates(body: IdsIn) -> dict[str, Any]:
         lib.dismiss_duplicates(body.ids)
         return {"ok": True}
 
-    @api.post("/api/library/parts/dismiss")
+    @api.post("/api/library/parts/dismiss", response_model=schemas.OkOut)
     def dismiss_parts(body: IdsIn) -> dict[str, Any]:
         lib.dismiss_parts(body.ids)
         return {"ok": True}
 
-    @api.post("/api/library/merge/plan")
+    @api.post("/api/library/merge/plan", response_model=schemas.MergePlan)
     def merge_plan(body: IdsIn) -> dict[str, Any]:
         return lib.merge_plan(body.ids)
 
-    @api.post("/api/library/merge", status_code=HTTPStatus.CREATED)
+    @api.post("/api/library/merge", status_code=HTTPStatus.CREATED,
+              response_model=schemas.MergeJob)
     def merge(body: MergeIn) -> dict[str, Any]:
         return lib.queue_merge(body.ids, body.people, body.title, body.collection)
 
-    @api.post("/api/library/merge/{job_id}/discard")
+    @api.post("/api/library/merge/{job_id}/discard", response_model=schemas.OkOut)
     def discard_merge(job_id: int, _: Empty) -> dict[str, Any]:
         lib.discard_merge(job_id)
         return {"ok": True}
 
-    @api.post("/api/library/merge/{job_id}/forget")
+    @api.post("/api/library/merge/{job_id}/forget", response_model=schemas.OkOut)
     def forget_merge(job_id: int, _: Empty) -> dict[str, Any]:
         if srv.pipeline is not None:
             srv.pipeline.forget_merge(job_id)
         return {"ok": True}
 
-    @api.get("/api/library/review")
+    @api.get("/api/library/review", response_model=schemas.ReviewOut)
     def review() -> dict[str, Any]:
         return {"items": lib.review_items()}
 
-    @api.post("/api/library/decide")
+    @api.post("/api/library/decide", response_model=schemas.OkOut)
     def decide(body: DecideIn) -> dict[str, Any]:
-        lib.decide(body.path, body.keep, body.people, body.title, body.collection)
+        lib.decide(lib.resolve(body.path, body.id), body.keep, body.people, body.title,
+                   body.collection)
         return {"ok": True}
 
-    @api.post("/api/library/open")
-    def open_file(body: PathIn) -> dict[str, Any]:
-        lib.open(body.path)
+    def on_the_mac(request: Request) -> None:
+        """Open and Reveal run `open` on the Mac: from a phone, the video would start playing
+        on the Mac's screen. The Host chooses (it's behind the login); Download is the way
+        from anywhere else."""
+        if not srv.is_local(request.headers.get("host", "")):
+            raise ApiError(HTTPStatus.FORBIDDEN,
+                           "Open and Show in Finder work only on the Mac itself — use Download")
+
+    @api.post("/api/library/open", response_model=schemas.OkOut)
+    def open_file(body: PathIn, request: Request) -> dict[str, Any]:
+        on_the_mac(request)
+        lib.open(lib.resolve(body.path, body.id))
         return {"ok": True}
 
-    @api.post("/api/library/reveal")
-    def reveal(body: PathIn) -> dict[str, Any]:
-        lib.open(body.path, reveal=True)
+    @api.post("/api/library/reveal", response_model=schemas.OkOut)
+    def reveal(body: PathIn, request: Request) -> dict[str, Any]:
+        on_the_mac(request)
+        lib.open(lib.resolve(body.path, body.id), reveal=True)
         return {"ok": True}
 
-    @api.post("/api/library/rename")
+    @api.post("/api/library/rename", response_model=schemas.Video)
     def rename(body: RenameIn) -> dict[str, Any]:
-        return lib.rename(body.path, body.people, body.title, body.collection)
+        return lib.rename(lib.resolve(body.path, body.id), body.people, body.title,
+                          body.collection)
 
-    @api.post("/api/library/trash")
+    @api.post("/api/library/trash", response_model=schemas.OkOut)
     def trash(body: PathIn) -> dict[str, Any]:
-        lib.trash(body.path)
+        lib.trash(lib.resolve(body.path, body.id))
         return {"ok": True}
 
     app.include_router(api)

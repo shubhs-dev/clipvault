@@ -1,0 +1,321 @@
+"""The web API's answers as Pydantic models, so `/openapi.json` describes them and a typed
+client can be generated from it (the React page, step 3).
+
+They describe the dicts the manager, the pipeline status and the library already build; the
+routes return those dicts and FastAPI checks them against these. `extra="allow"` keeps any key
+a model doesn't name yet, so adding a field to a dict never silently drops it from the page.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+
+class Model(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+
+class ErrorOut(BaseModel):
+    """Every refusal: the status code says what kind, `error` says why, for the page."""
+
+    error: str
+
+
+class OkOut(Model):
+    ok: bool
+
+
+# ── state (GET /api/state, and every /api/events message) ────────────
+
+
+class DownloadRow(Model):
+    id: int
+    url: str
+    name: str
+    page_title: str
+    status: Literal["naming", "queued", "downloading", "downloaded", "imported", "failed",
+                    "cancelled"]
+    error: str
+    file: str
+    library_path: str
+    added_at: str
+    fetching: bool
+    percent: float
+    speed: str
+    eta: str
+
+
+class Overall(Model):
+    total: int
+    done: int
+    running: int
+    queued: int
+    failed: int
+    naming: int
+    percent: float
+    speed: float
+
+
+class CurrentFile(Model):
+    file: str
+    step: str
+    preset: str
+    encoder: str
+    percent: float
+    eta: float | None
+    started: float
+
+
+class RecentFile(Model):
+    file: str
+    status: str
+    reason: str
+    path: str
+    original_size: int
+    compressed_size: int
+    at: float
+
+
+class MergeJob(Model):
+    id: int
+    paths: list[str]
+    name: str
+    state: Literal["queued", "running", "done", "failed", "unverified", "stopped", "discarded"]
+    detail: str
+    output: str
+
+
+class PipelineSettings(Model):
+    """The flags the page shows (it can't change them); empty when the pipeline was started
+    without them."""
+
+    interval: int | None = None
+    hours: str | None = None
+    max_load: float | None = None
+    gpu: str | None = None
+    on_duplicate: str | None = None
+    bit_depth: str | None = None
+
+
+class Pipeline(Model):
+    state: str
+    detail: str
+    paused: bool
+    batch_total: int
+    batch_done: int
+    current: CurrentFile | None
+    waiting: list[str]
+    recent: list[RecentFile]
+    next_poll: float | None
+    settings: PipelineSettings
+    merges: list[MergeJob]
+
+
+class IndexProgress(Model):
+    total: int
+    done: int
+    current: str
+
+
+class State(Model):
+    version: int
+    mode: Literal["library", "download-only"]
+    library: str
+    library_name: str
+    target: str
+    downloads: list[DownloadRow]
+    overall: Overall
+    pipeline: Pipeline | None
+    review_count: int
+    index: IndexProgress | None
+
+
+# ── the login ────────────────────────────────────────────────────────
+
+
+class Me(Model):
+    logged_in: bool
+    local: bool
+
+
+# ── naming ───────────────────────────────────────────────────────────
+
+
+class NamedPart(Model):
+    text: str
+    match: Literal["exact", "loose", "new"]
+    suggestion: str
+
+
+class Found(Model):
+    kind: Literal["people", "collection"]
+    name: str
+    title_without: str
+
+
+class Draft(Model):
+    people: list[NamedPart]
+    title: str
+    collection: NamedPart | None
+    stem: str
+    problems: list[str]
+    complete: bool
+    same_as: list[str]
+    found: list[Found]
+
+
+class Segment(Model):
+    text: str
+    site: bool
+    role: Literal["people", "title", "collection", "skip"]
+
+
+class NameOut(Draft):
+    segments: list[Segment]
+
+
+class Suggestions(Model):
+    suggestions: list[str]
+
+
+# ── downloads ────────────────────────────────────────────────────────
+
+
+class Seen(Model):
+    added_at: str
+    name: str
+    status: str
+    where: str
+    present: bool
+
+
+class SeenOut(Model):
+    seen: list[Seen]
+
+
+class Created(Model):
+    id: int
+
+
+class Added(Model):
+    added: int
+
+
+class Removed(Model):
+    removed: int
+
+
+class Imported(Model):
+    moved: int
+    problems: list[str]
+
+
+# ── the library ──────────────────────────────────────────────────────
+
+
+class Video(Model):
+    """A library video. `id` is its identity across routes: it stays the same when the
+    video is renamed or moved, and every route that takes a `path` takes an `id` too."""
+
+    id: int | None
+    path: str
+    filename: str
+    folder: str
+    people: list[str]
+    title: str
+    collection: str
+    tags: list[str]
+    complete: bool
+    status: str
+    resolution: str
+    height: int
+    bit_depth: int
+    duration: float
+    size: int
+    has_sub: bool
+    reason: str
+    compared_with: str
+    updated_at: str
+
+
+class LibraryVideo(Video):
+    # The Duplicates view only: which set, why, and every id in it.
+    group: int | None = None
+    why: str | None = None
+    why_text: str | None = None
+    group_ids: list[int] | None = None
+
+
+class Facet(Model):
+    name: str
+    count: int
+
+
+class LibrarySize(Model):
+    videos: int
+    size: int
+
+
+class LibraryPage(Model):
+    total: int
+    offset: int
+    videos: list[LibraryVideo]
+    sort: str
+    desc: bool
+    people: list[Facet]
+    collections: list[Facet]
+    library: LibrarySize
+
+
+class VideoDetail(Video):
+    # A parked (review) video only: the library copy it was compared with.
+    library_copy: Video | None = None
+
+
+class ReviewItem(Video):
+    library_copy: Video | None
+
+
+class ReviewOut(Model):
+    items: list[ReviewItem]
+
+
+class MergeName(Model):
+    people: str
+    title: str
+    collection: str
+
+
+class PartMember(Video):
+    first: int
+    last: int
+    total: int | None
+
+
+class PartGroup(Model):
+    sure: bool
+    gaps: list[int]
+    doubled: list[int]
+    ids: list[int]
+    name: MergeName
+    members: list[PartMember]
+
+
+class PartsOut(Model):
+    groups: list[PartGroup]
+
+
+class MergeNote(Model):
+    level: Literal["ok", "info", "warn", "block"]
+    text: str
+
+
+class MergePlan(Model):
+    ids: list[int]
+    members: list[Video]
+    name: MergeName
+    ext: str
+    notes: list[MergeNote]
+    blocking: bool

@@ -11,6 +11,7 @@ A FastAPI app served by uvicorn on `127.0.0.1` only. The page is package data in
 |Handlers|plain `def`, run in FastAPI's thread pool|the manager's and library's locks work as they do; no async rewrite|
 |uvicorn|its own thread (`ClipvaultServer.start`), `lifespan="off"`, `proxy_headers=False`|the pipeline keeps the main thread; forwarded headers are never trusted|
 |Socket|bound by `ClipvaultServer.__init__` and handed to uvicorn|a busy port shows at construction, which is what `bind_server`'s fallback needs|
+|Answers|Pydantic models in `schemas.py` (`response_model=`), `extra="allow"` so an unnamed key still reaches the page; errors declared as `ErrorOut` (`{error}`); thumbnails/strips declared `image/jpeg`, Download `video/*` with 206|`/openapi.json` is the contract the React page's client is generated from. ⚠️ A dict that no longer fits its model is a 500: change the model with the dict. `/api/state`, `/api/library` and `/api/library/video` use `response_model_exclude_unset` so optional keys stay absent rather than `null`|
 |Errors|`_Route` maps `LibraryError`/`ValueError` → 409, `KeyError` → 404, a bad body → 400, anything else → 500 plus one `warn` line|the page reads `{"error": ...}`; no traceback over the pipeline's display|
 |Logging|uvicorn's loggers are silenced below ERROR, and errors are one `warn` line|the terminal belongs to the rich `Live` display|
 |SSE|an async generator waiting in `EVENT_SLICE` (0.5 s) slices in the thread pool|⚠️ `stop()` must not hang on an open stream: it ends within a slice; `timeout_graceful_shutdown=2` is the backstop|
@@ -26,7 +27,9 @@ any route, static files included):
 |A request with an Origin must carry this server's own: `http://` + Host on the Mac, `https://` + Host under a configured name|Cross-site requests|
 |Every POST takes a JSON body (`application/json`, ≤ `MAX_BODY`)|Cross-site form posts: a cross-site JSON POST needs a CORS preflight nothing answers|
 
-Don't loosen any of them. Configured names come from `-E/--host` → `CLIPVAULT_HOSTS` →
+Don't loosen any of them. ⚠️ Testing off-the-Mac behaviour with a plain-http stand-in name
+(`mac.localhost` in `test_ui.py`) works only for GETs: its POSTs carry an `http://` Origin and
+are refused, as they should be. Configured names come from `-E/--host` → `CLIPVAULT_HOSTS` →
 `"hosts"` in `config.json` (`config.allowed_hosts`); `localhost` and `127.0.0.1` are always
 allowed. The middleware also adds `Cache-Control: no-store`, `nosniff` and
 `X-Frame-Options: DENY` to every answer.

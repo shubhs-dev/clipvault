@@ -70,6 +70,7 @@ def client(library):
         return res.status, (json.loads(raw) if "json" in ctype else raw)
 
     call.status = status
+    call.server = server
     yield call
     server.stop()
     manager.shutdown()
@@ -410,3 +411,102 @@ def test_sort_orders_put_videos_with_nothing_to_sort_by_last():
     assert order("collection") == ["Alice - Swim - Lakes.mp4", "Carol - Hike - Peaks.mp4", "a.mp4", "b.mp4"]
     assert order("collection", True) == ["Carol - Hike - Peaks.mp4", "Alice - Swim - Lakes.mp4", "a.mp4", "b.mp4"]
     assert order("people") == ["Alice - Swim - Lakes.mp4", "Carol - Hike - Peaks.mp4", "a.mp4", "b.mp4"]
+
+
+# ── Download, and Open/Reveal only on the Mac ──────────────────────────
+
+LAKE = "Lakes/Alice, Bob - Day 1 - Lakes [1080p].mp4"
+
+
+def _http(client, host: str | None = None):
+    from fastapi.testclient import TestClient
+    server = client.server
+    base = f"https://{host}" if host else f"http://127.0.0.1:{server.port}"
+    if host:
+        server.hosts = frozenset({host})
+    return TestClient(server.app, base_url=base, headers=session_cookie(server),
+                      follow_redirects=False)
+
+
+def test_download_streams_a_known_file_with_ranges(client, library):
+    (library / LAKE).write_bytes(bytes(range(256)) * 4)
+    http = _http(client, "mac.tail1.ts.net")              # from a phone, through Tailscale
+    res = http.get("/api/library/download", params={"path": LAKE})
+    assert res.status_code == 200 and res.content == bytes(range(256)) * 4
+    assert res.headers["accept-ranges"] == "bytes"
+    assert res.headers["content-disposition"].startswith("inline;")
+    assert res.headers["content-type"] == "video/mp4"
+    res = http.get("/api/library/download", params={"path": LAKE},
+                   headers={"Range": "bytes=10-19"})
+    assert res.status_code == 206 and res.content == bytes(range(10, 20))
+    assert res.headers["content-range"] == "bytes 10-19/1024"
+    video_id = client("GET", "/api/library/video?path=" + quote(LAKE))[1]["id"]
+    assert http.get("/api/library/download", params={"id": video_id}).status_code == 200
+
+
+@pytest.mark.parametrize("path", [
+    "../outside.mp4", "Lakes/../../outside.mp4", "/etc/hosts", "Lakes/Not known.mp4",
+    "Lakes/Gone - Away - Lakes.mp4", "",
+])
+def test_download_refuses_anything_the_library_doesnt_know(client, library, tmp_path, path):
+    (tmp_path / "outside.mp4").write_bytes(b"secret")
+    (library / "Lakes" / "Not known.mp4").write_bytes(b"x")
+    res = _http(client).get("/api/library/download", params={"path": path})
+    assert res.status_code == 404 and "error" in res.json()
+    assert _http(client).get("/api/library/download", params={"id": 99999}).status_code == 404
+
+
+def test_open_and_reveal_only_on_the_mac(client, library, monkeypatch):
+    from clipvault.library import Library
+    opened = []
+    monkeypatch.setattr(Library, "open", lambda self, path, reveal=False: opened.append(
+        (path, reveal)))
+    remote = _http(client, "mac.tail1.ts.net")
+    for action in ("open", "reveal"):
+        res = remote.post(f"/api/library/{action}", json={"path": LAKE})
+        assert res.status_code == 403 and "Download" in res.json()["error"]
+    assert opened == []
+    local = _http(client)
+    assert local.post("/api/library/open", json={"path": LAKE}).status_code == 200
+    assert local.post("/api/library/reveal", json={"path": LAKE}).status_code == 200
+    assert opened == [(LAKE, False), (LAKE, True)]
+
+
+# ── one identity for a video ───────────────────────────────────────────
+
+
+def test_every_video_answer_carries_its_id_and_routes_take_it(client, library):
+    _, page = client("GET", "/api/library")
+    assert all(isinstance(v["id"], int) for v in page["videos"])
+    by_path = {v["path"]: v["id"] for v in page["videos"]}
+    _, items = client("GET", "/api/library/review")
+    assert all(isinstance(i["id"], int) and i["library_copy"]["id"] == by_path[LAKE]
+               for i in items["items"])
+    _, video = client("GET", f"/api/library/video?id={by_path[LAKE]}")
+    assert video["path"] == LAKE and video["id"] == by_path[LAKE]
+    status, data = client("GET", "/api/library/video?id=99999")
+    assert status == 409 and "doesn't know" in data["error"]
+
+
+def test_a_video_keeps_its_id_when_renamed(client, library):
+    video_id = client("GET", "/api/library/video?path=" + quote(LAKE))[1]["id"]
+    status, moved = client("POST", "/api/library/rename", {
+        "id": video_id, "people": "Alice, Bob", "title": "Day One", "collection": "Peaks"})
+    assert status == 200 and moved["id"] == video_id
+    assert moved["path"] == "Peaks/Alice, Bob - Day One - Peaks [1080p].mp4"
+    assert client("GET", f"/api/library/video?id={video_id}")[1]["path"] == moved["path"]
+    assert client("POST", "/api/library/trash", {"id": video_id})[0] == 200
+    assert not (library / moved["path"]).exists()
+
+
+def test_the_api_schema_is_typed(client):
+    schema = client.server.app.openapi()
+    paths = schema["paths"]
+    ok = paths["/api/state"]["get"]["responses"]["200"]["content"]["application/json"]
+    assert ok["schema"]["$ref"].endswith("/State")
+    assert "image/jpeg" in paths["/api/thumb"]["get"]["responses"]["200"]["content"]
+    assert "206" in paths["/api/library/download"]["get"]["responses"]
+    rename = paths["/api/library/rename"]["post"]["responses"]
+    assert rename["409"]["content"]["application/json"]["schema"]["$ref"].endswith("/ErrorOut")
+    assert {"Video", "LibraryPage", "Pipeline", "MergePlan", "Me"} <= set(
+        schema["components"]["schemas"])

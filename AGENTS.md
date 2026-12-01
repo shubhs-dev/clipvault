@@ -96,6 +96,7 @@ src/clipvault/
 ├── index.py       # thumbnails, filmstrips, content fingerprints; the background Indexer
 ├── library.py     # the Library and Review tabs' backend
 ├── server.py      # FastAPI + uvicorn (in a thread) + Server-Sent Events on 127.0.0.1
+├── schemas.py     # the API's answers as Pydantic models (/openapi.json)
 ├── config.py      # the config folder (~/Library/Application Support/clipvault): password hash, hosts
 ├── auth.py        # the web page's login: sessions, the wait after wrong passwords
 ├── status.py      # PipelineStatus, KeepAwake, merge queue

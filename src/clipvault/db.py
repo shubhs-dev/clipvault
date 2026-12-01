@@ -462,13 +462,16 @@ class LibraryDB:
             )
 
     def move(self, old_path: str, new_path: str) -> None:
-        """A file was renamed or moved: carry its row (and history) to the new path."""
+        """A file was renamed or moved: carry its row (and history) to the new path. The row
+        keeps its id, the video's identity for the web API and the dismissed sets."""
         video = self.get(old_path)
         if video is None:
             return
         with self.conn:
-            self.conn.execute("DELETE FROM videos WHERE path = ?", (new_path,))
-            self.conn.execute("DELETE FROM videos WHERE path = ?", (old_path,))
+            if new_path != old_path:
+                self.conn.execute("DELETE FROM videos WHERE path = ?", (new_path,))
+                self.conn.execute("UPDATE videos SET path = ? WHERE path = ?",
+                                  (new_path, old_path))
             # What else points at the file: a parked copy's "compared with", and the
             # download it came from.
             self.conn.execute("UPDATE videos SET compared_with = ? WHERE compared_with = ?",
@@ -506,6 +509,18 @@ class LibraryDB:
             params,
         ).fetchall()
         return [Video(**{**dict(row), "has_sub": bool(row["has_sub"])}) for row in rows]
+
+    def video_id(self, path: str) -> int | None:
+        row = self.conn.execute("SELECT id FROM videos WHERE path = ?", (path,)).fetchone()
+        return row[0] if row else None
+
+    def path_of(self, video_id: int) -> str | None:
+        row = self.conn.execute("SELECT path FROM videos WHERE id = ?", (video_id,)).fetchone()
+        return row[0] if row else None
+
+    def all_video_ids(self) -> dict[str, int]:
+        """Every row's id by its path."""
+        return {path: i for i, path in self.conn.execute("SELECT id, path FROM videos")}
 
     def get(self, path: str) -> Video | None:
         found = self._rows("WHERE path = ?", (path,))
