@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import sys
+from typing import Any
 
 import pytest
 
@@ -21,11 +22,11 @@ from clipvault.server import ClipvaultServer
 sync_api = pytest.importorskip("playwright.sync_api")
 
 # The running test's server and a session on it: every page opens logged in.
-_session: dict[str, str] = {}
+_session: dict[str, Any] = {}
 
 
 def _logged_in(server: ClipvaultServer) -> str:
-    _session.update(url=server.url, token=server.auth.sessions.create())
+    _session.update(url=server.url, token=server.auth.sessions.create(), server=server)
     return server.url
 
 
@@ -403,3 +404,34 @@ def test_logging_in_and_out_on_the_page(tmp_path):
         server.stop()
         manager.shutdown()
         db.close()
+
+
+def test_off_the_mac_play_becomes_download(library_url):
+    url, root = library_url
+    port = url.rsplit(":", 1)[1].strip("/")
+    # Chromium resolves *.localhost to the loopback, so mac.localhost stands in for the
+    # Mac's ts.net name. Only GETs are made from it: the real name is HTTPS, and a POST from
+    # this plain-http stand-in is (rightly) refused for its http:// Origin.
+    remote = f"http://mac.localhost:{port}/"
+    _session["server"].hosts = frozenset({"mac.localhost"})
+    path = "Lakes/Bob - Swim - Lakes.mp4"
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+        except Exception as exc:  # noqa: BLE001
+            pytest.skip(f"no Chromium for Playwright: {exc}")
+        context = browser.new_context()
+        context.add_cookies([{"name": COOKIE, "value": _session["token"], "url": remote}])
+        page = context.new_page()
+        page.goto(remote + "#library")
+        sync_api.expect(page.locator("#detail-play")).to_have_text("Download")
+        sync_api.expect(page.locator("#detail-reveal")).to_be_hidden()
+        with context.expect_page() as opened:
+            page.evaluate(f"detail.path = {path!r}; document.getElementById('detail-play').click()")
+        assert "/api/library/download?" in opened.value.url
+        local = new_page(browser)
+        local.goto(url + "#library")
+        local.locator(".card").first.click()
+        sync_api.expect(local.locator("#detail-play")).to_have_text("Play")
+        sync_api.expect(local.locator("#detail-reveal")).to_be_visible()
+        browser.close()

@@ -267,7 +267,9 @@ being encoded again (the parts already were). To merge videos the Parts view did
 in the grid (a checkbox appears on hover) and choose **Merge selected…**. Each video has a thumbnail (one frame,
 made ahead in the background — see *Fingerprints* — or the first time it's shown, and cached
 in `.clipvault-cache/` at the library root). Rest the pointer on one for a moment and it steps through twelve frames from across the
-video (moving across the picture scrubs them). Click one to **Play** it, **Show in Finder**,
+video (moving across the picture scrubs them). Click one to **Play** it, **Show in Finder** (both only on the Mac itself; on any other device
+Play becomes **Download**, which streams the file so the browser plays it if it can — HEVC in
+MKV mostly won't — and seeks, or saves it),
 **Rename** it — the same People / Title /
 Collection fields and suggestions as a download, keeping its `[tags]`, and moved into the new
 collection's folder with its history — or **Move to Trash** (after a confirmation; never

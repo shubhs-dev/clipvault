@@ -101,7 +101,8 @@ each further one makes the next attempt wait longer, up to five minutes.
 The page listens on 127.0.0.1 only. Other devices reach it through Tailscale:
 `tailscale serve --bg 8642` publishes it at https://<mac>.<tailnet>.ts.net, and -E (or
 CLIPVAULT_HOSTS, or "hosts" in the config folder's config.json) tells clipvault to answer to
-that name. Requests from other websites are refused either way.
+that name. Requests from other websites are refused either way. Off the Mac, the Library's
+Play becomes Download (the file streams to that device) and Show in Finder is hidden.
 
 FINGERPRINTS
 

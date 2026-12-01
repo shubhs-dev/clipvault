@@ -1697,7 +1697,19 @@ $("merge-form").addEventListener("submit", async (e) => {
   } catch (err) { mergeMsg(err.message, true); }
 });
 $("logout").addEventListener("click", () => api("POST", "/api/logout", {}).then(toLogin, showError));
-$("detail-play").addEventListener("click", () => detailAction("open"));
+// On the Mac, Play opens the file there and Show in Finder works; from any other device the
+// server refuses both, so Play becomes Download: the file streams to this device (a browser
+// plays what it can, seeking with Range requests, and saves the rest).
+let onMac = true;
+api("GET", "/api/me").then((me) => {
+  onMac = me.local;
+  $("detail-play").textContent = onMac ? "Play" : "Download";
+  $("detail-reveal").hidden = !onMac;
+}).catch(() => {});
+$("detail-play").addEventListener("click", () => {
+  if (onMac) detailAction("open");
+  else window.open(`/api/library/download?${new URLSearchParams({ path: detail.path })}`, "_blank");
+});
 $("detail-reveal").addEventListener("click", () => detailAction("reveal"));
 $("detail-trash").addEventListener("click", () => {
   $("detail-confirm-text").textContent = "Move this video to the Trash?";   // named in the title
