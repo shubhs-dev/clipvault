@@ -84,3 +84,18 @@ bumped in the same sitting. → root `AGENTS.md`
 
 The page (`data/web/*`) is package data: read it with `importlib.resources.files(...)` and keep
 it in `[tool.setuptools.package-data]`.
+
+## 13. Behind `tailscale serve`, every request comes from 127.0.0.1
+
+`tailscale serve` forwards the tailnet's HTTPS to `127.0.0.1:8642`, so the peer address is
+always the Mac and `X-Forwarded-*` is whatever the client (or anything local) wrote. Never skip
+the login for "local" requests, never key anything on `request.client` or `X-Forwarded-For`,
+and keep uvicorn's `proxy_headers=False`. The Host header is fine for *choosing* (Open vs
+Download) behind the login, never for *allowing*. → `web.md`
+
+## 14. Tests never touch the real config folder
+
+The password and sessions live in `~/Library/Application Support/clipvault`. An autouse
+fixture points `CLIPVAULT_CONFIG_DIR` into each test's tmp dir; a subprocess run inherits it
+through `sandbox_env`. Code that resolves the folder must go through `config.config_dir()`.
+→ `web.md`

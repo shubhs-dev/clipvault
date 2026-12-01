@@ -31,12 +31,50 @@ Don't loosen any of them. Configured names come from `-E/--host` → `CLIPVAULT_
 allowed. The middleware also adds `Cache-Control: no-store`, `nosniff` and
 `X-Frame-Options: DENY` to every answer.
 
+## The login (`auth.py`)
+
+Single user: one password, no accounts. Required **everywhere, the Mac included**.
+
+|Piece|How|
+|---|---|
+|Password|`clipvault -k` asks twice; `config.json` holds `scrypt$N$r$p$salt$hash` (`hashlib.scrypt`, N=2¹⁵, r=8, p=1; the parameters travel with the hash)|
+|No password yet|`clipvault` refuses to start the page (exit, "run `clipvault -k`"); `/api/login` answers 503 if the file loses it while running|
+|Session|`secrets.token_urlsafe(32)` in cookie `clipvault_session`: `HttpOnly`, `SameSite=Strict`, `Path=/`, `Max-Age` 30 days|
+|Stored|only the token's SHA-256 → expiry, in `sessions.json` (0600), re-read whenever its mtime/size changes|
+|Sliding expiry|30 days from last use; a use renews it (and re-sends the cookie) at most once an hour (`RENEW_EVERY`)|
+|New password|`Auth.set_password` empties `sessions.json`; a running clipvault sees the change and every device logs in again|
+|Wrong passwords|`FREE_TRIES` (5) free, then each failure makes the next attempt wait 1, 2, 4 … s (cap `MAX_WAIT`, 300 s): 429 with `Retry-After`, the password not even checked. One check at a time (a lock), so the count is exact and scrypt's memory bounded|
+|`Secure`|set when the request came over HTTPS: `X-Forwarded-Proto: https`, or a configured (ts.net) Host. Never on `http://localhost`, where some browsers would drop it|
+
+Public routes: `/login` (+ `/login.js`), `/app.js`, `/app.css`, `/openapi.json` (a static
+description, no data), `POST /api/login`, `POST /api/logout`, `GET /api/me`
+(`{"logged_in", "local"}`; an `EventSource` can't see a 401, so the page asks this). Everything
+else sits on an `APIRouter` whose dependency answers 401 `{"error": "log in first"}`; `/`
+redirects to `/login` instead. `tests/test_auth.py` walks the OpenAPI paths and checks each
+one refuses without a session.
+
+⚠️ Behind `tailscale serve` every request arrives from `127.0.0.1` (gotchas §13): no decision
+may rest on the peer address or `X-Forwarded-For`. That's why the login applies to localhost,
+why the wrong-password wait is global rather than per client, and why uvicorn runs with
+`proxy_headers=False`. `X-Forwarded-Proto` is read for one thing only, the `Secure` flag,
+because a forged one can only restrict the forger's own cookie.
+
+Cookies aren't per port: clipvaults on different libraries share the `127.0.0.1` cookie, and
+also the config folder, so a session from one works on the other.
+
+The page: `app.js`'s `api()` sends a 401 to `/login`; the event stream's `onerror` asks
+`/api/me` and does the same; **Log out** posts `/api/logout`. `login.html`/`login.js` post the
+password and go to `/`.
+
 ## `config.py`: the config folder
 
 `CLIPVAULT_CONFIG_DIR`, else `~/Library/Application Support/clipvault` on macOS. Not on the
-library disk: the page must work while the disk is unplugged. `config.json` is written
+library disk: logging in must work while the disk is unplugged, and the library's files
+shouldn't hold credentials. `config.json` holds `"password"` and `"hosts"`. `config.json` is written
 atomically and `0600`, the folder `0700`. ⚠️ Tests never touch the real folder: an autouse
-fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir.
+fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir. Tests that
+start the page through `clipvault` take the `web_password` fixture; tests driving a
+`ClipvaultServer` send `session_cookie(server)`.
 
 ### The page
 
@@ -59,7 +97,7 @@ port that's already listening; a busy port is `EADDRINUSE`, or `WSAEADDRINUSE` o
 
 `tests/test_web.py` drives the API through FastAPI's `TestClient` (no socket) with a fake
 `yt-dlp` (POSIX only); the event stream, shutdown and a garbled request use a real socket.
-`tests/test_ui.py` is a Playwright smoke test that skips unless run with
+`tests/test_auth.py` covers the login. `tests/test_ui.py` is a Playwright smoke test (its pages open with a session cookie) that skips unless run with
 `uv run --with playwright pytest tests/test_ui.py` (CI doesn't install it);
 `CHROMIUM_PATH` picks the browser binary.
 

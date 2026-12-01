@@ -4,13 +4,18 @@ hold anything about who may open the page.
 
 The folder is `CLIPVAULT_CONFIG_DIR` when set, else `~/Library/Application Support/clipvault`
 on macOS (`%APPDATA%\\clipvault` on Windows, `$XDG_CONFIG_HOME/clipvault` elsewhere). It
-holds `config.json`, written only by clipvault and readable only by its owner.
+holds `config.json` (the web page's password hash and extra host names) and `sessions.json`
+(`auth.py`), both written only by clipvault and readable only by its owner.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import os
+import secrets
 import sys
 import tempfile
 from pathlib import Path
@@ -19,6 +24,12 @@ from typing import Any
 CONFIG_DIR_ENV = "CLIPVAULT_CONFIG_DIR"
 HOSTS_ENV = "CLIPVAULT_HOSTS"
 CONFIG_FILE = "config.json"
+MIN_PASSWORD = 8
+
+# scrypt's cost: 32 MiB and about a tenth of a second per check on an M-series Mac. Kept in
+# each stored hash, so raising it later leaves older hashes readable.
+SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**15, 8, 1
+_SCRYPT_MAXMEM = 64 * 1024 * 1024
 
 # Always allowed: the Mac itself. Any other name the page answers to (the Mac's Tailscale
 # name, `<mac>.<tailnet>.ts.net`) comes from configuration.
@@ -104,3 +115,45 @@ def allowed_hosts(flag: list[str] | None = None, folder: Path | None = None) -> 
             raise ConfigError(f'"hosts" in {CONFIG_FILE} must be a list of host names')
         names = configured  # pyright: ignore[reportUnknownVariableType]
     return sorted({normalize_host(n) for n in names} - LOCAL_HOSTS)  # pyright: ignore[reportUnknownArgumentType]
+
+
+# ── the web page's password ──────────────────────────────────────────
+
+
+def _b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
+def hash_password(password: str) -> str:
+    """`scrypt$N$r$p$salt$hash`, salt and hash in base64."""
+    salt = secrets.token_bytes(16)
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=SCRYPT_N, r=SCRYPT_R, p=SCRYPT_P,
+                            maxmem=_SCRYPT_MAXMEM, dklen=32)
+    return f"scrypt${SCRYPT_N}${SCRYPT_R}${SCRYPT_P}${_b64(salt)}${_b64(digest)}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        kind, n, r, p, salt, digest = stored.split("$")
+        if kind != "scrypt":
+            return False
+        expected = base64.b64decode(digest)
+        got = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), n=int(n),
+                             r=int(r), p=int(p), maxmem=_SCRYPT_MAXMEM, dklen=len(expected))
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(got, expected)
+
+
+def password_hash(folder: Path | None = None) -> str | None:
+    stored: Any = load(folder).get("password")
+    return stored if isinstance(stored, str) and stored else None
+
+
+def set_password(password: str, folder: Path | None = None) -> Path:
+    """Store *password*'s hash, keeping the other settings."""
+    if len(password) < MIN_PASSWORD:
+        raise ConfigError(f"use at least {MIN_PASSWORD} characters")
+    data = load(folder)
+    data["password"] = hash_password(password)
+    return save(data, folder)

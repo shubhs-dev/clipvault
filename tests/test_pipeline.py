@@ -9,7 +9,7 @@ import threading
 import time
 
 import pytest
-from conftest import needs
+from conftest import needs, session_cookie
 from toolboxcli._common import handbrake
 
 from clipvault import cli as clipvault
@@ -90,7 +90,7 @@ def _call(srv, method, path, body=None):
     import http.client
     import json
     conn = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
-    headers = {"Host": f"127.0.0.1:{srv.server_address[1]}"}
+    headers = {"Host": f"127.0.0.1:{srv.server_address[1]}", **session_cookie(srv)}
     data = None
     if body is not None:
         data = json.dumps(body).encode()

@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+from conftest import session_cookie
 from fastapi.testclient import TestClient
 
 from clipvault.db import Download, LibraryDB, Video
@@ -60,9 +61,12 @@ def fake_ytdlp(tmp_path, monkeypatch):
 class Client:
     """The API through FastAPI's TestClient (no socket), as the page on 127.0.0.1 asks."""
 
-    def __init__(self, server: ClipvaultServer) -> None:
+    def __init__(self, server: ClipvaultServer, logged_in: bool = True) -> None:
+        self.server = server
         self.port = server.server_address[1]
-        self.http = TestClient(server.app, base_url=f"http://127.0.0.1:{self.port}")
+        self.http = TestClient(server.app, base_url=f"http://127.0.0.1:{self.port}",
+                               headers=session_cookie(server) if logged_in else {},
+                               follow_redirects=False)
 
     def request(self, method: str, path: str, body=None, headers=None):
         hdrs = dict(headers or {})
@@ -135,7 +139,8 @@ def serve(library):
 
 def test_the_page_and_its_files_are_served(serve):
     client, _ = serve()
-    for path, needle in (("/", b"clipvault"), ("/app.js", b"EventSource"), ("/app.css", b":root")):
+    for path, needle in (("/", b"clipvault"), ("/app.js", b"EventSource"), ("/app.css", b":root"),
+                         ("/login.js", b"/api/login")):
         status, body = client.get(path)
         assert status == 200 and needle in body
 
@@ -261,9 +266,11 @@ def test_the_api_describes_itself(serve):
     assert status == 200 and "/api/library/rename" in schema["paths"]
 
 
-def _read_events(port: int, count: int) -> list[dict]:
+def _read_events(server: ClipvaultServer, count: int) -> list[dict]:
+    port = server.port
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
-    conn.request("GET", "/api/events", headers={"Host": f"127.0.0.1:{port}"})
+    conn.request("GET", "/api/events",
+                 headers={"Host": f"127.0.0.1:{port}", **session_cookie(server)})
     res = conn.getresponse()
     assert res.status == 200 and res.getheader("Content-Type").startswith("text/event-stream")
     events = []
@@ -278,7 +285,7 @@ def _read_events(port: int, count: int) -> list[dict]:
 def test_the_event_stream_sends_the_state_and_each_change(serve):
     client, manager = serve(listen=True)
     got: list[dict] = []
-    reader = threading.Thread(target=lambda: got.extend(_read_events(client.port, 2)))
+    reader = threading.Thread(target=lambda: got.extend(_read_events(client.server, 2)))
     reader.start()
     time.sleep(0.5)
     manager.notify()
@@ -293,7 +300,8 @@ def test_stopping_with_an_open_event_stream_is_prompt(library):
     server = ClipvaultServer(manager, port=0)
     server.start()
     conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
-    conn.request("GET", "/api/events", headers={"Host": f"127.0.0.1:{server.port}"})
+    conn.request("GET", "/api/events",
+                 headers={"Host": f"127.0.0.1:{server.port}", **session_cookie(server)})
     assert conn.getresponse().status == 200
     began = time.monotonic()
     server.stop()
@@ -494,7 +502,7 @@ def test_a_garbled_request_or_hang_up_prints_no_traceback(serve, capsys):
         sock.close()
     time.sleep(0.3)
     conn = http.client.HTTPConnection("127.0.0.1", client.port, timeout=5)
-    conn.request("GET", "/api/state", headers={"Host": f"127.0.0.1:{client.port}"})
+    conn.request("GET", "/api/me", headers={"Host": f"127.0.0.1:{client.port}"})
     assert conn.getresponse().status == 200              # still serving
     conn.close()
     assert "Traceback" not in capsys.readouterr().err

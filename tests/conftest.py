@@ -33,6 +33,21 @@ def private_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder
 
 
+@pytest.fixture
+def web_password(private_config: Path) -> str:
+    """A password for the web page, so a `clipvault` run in a test may start it."""
+    from clipvault import config
+    password = "test password"
+    config.set_password(password, private_config)
+    return password
+
+
+def session_cookie(server) -> dict[str, str]:
+    """A logged-in session on a ClipvaultServer, as the Cookie header a browser sends."""
+    from clipvault.auth import COOKIE
+    return {"Cookie": f"{COOKIE}={server.auth.sessions.create()}"}
+
+
 def needs(*tools: str):
     """Skip a test when an external binary it shells out to isn't installed."""
     missing = [t for t in tools if shutil.which(t) is None]

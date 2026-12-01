@@ -13,6 +13,10 @@ to localhost — so every request passes `RequestChecks` first:
 - every POST takes a JSON body, and a cross-site JSON POST needs a CORS preflight this
   server never answers.
 
+Every route needs a session (auth.py) except the login page and its script, the page's
+static files, /api/login, /api/logout and /api/me; that includes localhost, because behind
+`tailscale serve` every request arrives from 127.0.0.1.
+
 Live updates are Server-Sent Events on /api/events: the manager's state, sent whenever its
 version changes (at most every EVENT_INTERVAL seconds, since progress lines arrive far
 faster than anyone reads them), with a comment every few seconds to keep the line open.
@@ -31,15 +35,16 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from http import HTTPStatus
 from importlib.resources import files
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 
 import anyio
 import uvicorn
-from fastapi import FastAPI, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.routing import APIRoute
+from fastapi.security import APIKeyCookie
 from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -47,6 +52,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from toolboxcli._common.console import warn
 
 from clipvault import naming
+from clipvault.auth import COOKIE, SESSION_TTL, Auth, LoginRefused
 from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager
 from clipvault.index import Indexer
@@ -63,17 +69,24 @@ KEEPALIVE = 10.0
 EVENT_SLICE = 0.5
 MAX_BODY = 1_000_000
 
+# Served without a session: the login page needs them, and they hold nothing but code.
 _STATIC = {
-    "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/app.css": ("app.css", "text/css; charset=utf-8"),
+    "/login.js": ("login.js", "text/javascript; charset=utf-8"),
 }
+_HTML = "text/html; charset=utf-8"
 
 _SECURITY_HEADERS = [
     (b"cache-control", b"no-store"),
     (b"x-content-type-options", b"nosniff"),
     (b"x-frame-options", b"DENY"),
 ]
+
+
+_cookie_scheme = APIKeyCookie(name=COOKIE, auto_error=False,
+                              description="The session token POST /api/login sets.")
+Token = Annotated[str | None, Depends(_cookie_scheme)]
 
 
 class ApiError(Exception):
@@ -149,6 +162,10 @@ class Body(BaseModel):
 
 class Empty(Body):
     pass
+
+
+class LoginIn(Body):
+    password: str = ""
 
 
 class NameIn(Body):
@@ -349,27 +366,86 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         app.add_api_route(path, _static(file_name, content_type), methods=["GET"],
                           include_in_schema=False)
 
+    # ── the login ──
+
+    def set_session_cookie(response: Response, request: Request, token: str) -> None:
+        response.set_cookie(COOKIE, token, max_age=SESSION_TTL, path="/", httponly=True,
+                            samesite="strict", secure=srv.over_https(request))
+
+    def logged_in(request: Request, response: Response, token: str | None) -> bool:
+        """Whether *token* is a live session; a use that renews it sends the cookie again."""
+        valid, renewed = srv.auth.sessions.check(token)
+        if renewed:
+            assert token is not None
+            set_session_cookie(response, request, token)
+        return valid
+
+    def session(request: Request, response: Response, token: Token) -> None:
+        if not logged_in(request, response, token):
+            raise ApiError(HTTPStatus.UNAUTHORIZED, "log in first")
+
+    @app.get("/", include_in_schema=False)
+    def index(request: Request, response: Response, token: Token) -> Response:
+        if not logged_in(request, response, token):
+            return RedirectResponse("/login", status_code=HTTPStatus.SEE_OTHER)
+        return _static("index.html", _HTML)()
+
+    @app.get("/login", include_in_schema=False)
+    def login_page(request: Request, response: Response, token: Token) -> Response:
+        if logged_in(request, response, token):
+            return RedirectResponse("/", status_code=HTTPStatus.SEE_OTHER)
+        return _static("login.html", _HTML)()
+
+    @app.post("/api/login")
+    def login(body: LoginIn, request: Request) -> Response:
+        try:
+            token = srv.auth.login(body.password)
+        except LoginRefused as exc:
+            return error(exc.status, str(exc),
+                         {"Retry-After": str(exc.retry_after)} if exc.retry_after else None)
+        response = JSONResponse({"ok": True})
+        set_session_cookie(response, request, token)
+        return response
+
+    @app.post("/api/logout")
+    def logout(_: Empty, request: Request, token: Token) -> Response:
+        srv.auth.sessions.drop(token)
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(COOKIE, path="/", httponly=True, samesite="strict",
+                               secure=srv.over_https(request))
+        return response
+
+    @app.get("/api/me")
+    def me(request: Request, response: Response, token: Token) -> dict[str, Any]:
+        """Whether this browser is logged in (an EventSource can't see a 401), and whether
+        it's on the Mac itself (Open and Reveal work only there)."""
+        return {"logged_in": logged_in(request, response, token),
+                "local": srv.is_local(request.headers.get("host", ""))}
+
+    # Everything else needs a session.
+    api = APIRouter(route_class=_Route, dependencies=[Depends(session)])
+
     # ── state ──
 
-    @app.get("/api/state")
+    @api.get("/api/state")
     def state() -> dict[str, Any]:
         return srv.state()
 
-    @app.get("/api/events")
+    @api.get("/api/events")
     def events() -> StreamingResponse:
         return StreamingResponse(srv.event_stream(), media_type="text/event-stream",
                                  headers={"X-Accel-Buffering": "no"})
 
     # ── naming ──
 
-    @app.get("/api/suggest")
+    @api.get("/api/suggest")
     def suggest(kind: str = "people", q: str = "") -> dict[str, Any]:
         if kind not in ("people", "collections"):
             raise ApiError(HTTPStatus.BAD_REQUEST, "kind is people or collections")
         return {"suggestions": mgr.vocabulary().suggest(
             "people" if kind == "people" else "collections", q)}
 
-    @app.post("/api/name")
+    @api.post("/api/name")
     def name(body: NameIn) -> dict[str, Any]:
         vocab = mgr.vocabulary()
         data = name_from_title(body.title, body.roles, vocab)
@@ -378,7 +454,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                                data["collection"]["text"] if data["collection"] else "")
         return data
 
-    @app.post("/api/name/fields")
+    @api.post("/api/name/fields")
     def name_fields(body: FieldsIn) -> dict[str, Any]:
         vocab = mgr.vocabulary()
         fields = (body.people, body.title, body.collection)
@@ -401,45 +477,45 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         if page_title and page_title.strip() and roles is not None:
             mgr.learn_skips(page_title, roles)
 
-    @app.get("/api/downloads/seen")
+    @api.get("/api/downloads/seen")
     def seen(url: str = "") -> dict[str, Any]:
         return {"seen": mgr.seen(url)}
 
-    @app.post("/api/downloads", status_code=HTTPStatus.CREATED)
+    @api.post("/api/downloads", status_code=HTTPStatus.CREATED)
     def add_download(body: DownloadIn) -> dict[str, Any]:
         dl = mgr.add(body.url, body.name, body.page_title)
         learn_skips(body.page_title, body.roles)
         return {"id": dl.id}
 
-    @app.post("/api/downloads/bulk", status_code=HTTPStatus.CREATED)
+    @api.post("/api/downloads/bulk", status_code=HTTPStatus.CREATED)
     def add_bulk(body: BulkIn) -> dict[str, Any]:
         return {"added": len(mgr.add_bulk(body.urls))}
 
-    @app.post("/api/downloads/clear")
+    @api.post("/api/downloads/clear")
     def clear(_: Empty) -> dict[str, Any]:
         return {"removed": mgr.clear_finished()}
 
-    @app.post("/api/downloads/import")
+    @api.post("/api/downloads/import")
     def import_waiting(_: Empty) -> dict[str, Any]:
         moved, problems = mgr.import_waiting()
         return {"moved": moved, "problems": problems}
 
-    @app.delete("/api/downloads/{download_id}")
+    @api.delete("/api/downloads/{download_id}")
     def remove(download_id: int) -> dict[str, Any]:
         mgr.remove(download_id)
         return {"ok": True}
 
-    @app.post("/api/downloads/{download_id}/retry")
+    @api.post("/api/downloads/{download_id}/retry")
     def retry(download_id: int, _: Empty) -> dict[str, Any]:
         mgr.retry(download_id)
         return {"ok": True}
 
-    @app.post("/api/downloads/{download_id}/cancel")
+    @api.post("/api/downloads/{download_id}/cancel")
     def cancel(download_id: int, _: Empty) -> dict[str, Any]:
         mgr.cancel(download_id)
         return {"ok": True}
 
-    @app.post("/api/downloads/{download_id}/name")
+    @api.post("/api/downloads/{download_id}/name")
     def name_item(download_id: int, body: NameItemIn) -> dict[str, Any]:
         mgr.name_item(download_id, body.name, body.page_title)
         learn_skips(body.page_title, body.roles)
@@ -452,24 +528,24 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
             raise ApiError(HTTPStatus.CONFLICT, "nothing is encoded in download-only mode")
         return srv.pipeline
 
-    @app.post("/api/pipeline/pause")
+    @api.post("/api/pipeline/pause")
     def pause(_: Empty) -> dict[str, Any]:
         pipeline().pause()
         return {"ok": True}
 
-    @app.post("/api/pipeline/stop")
+    @api.post("/api/pipeline/stop")
     def stop_now(_: Empty) -> dict[str, Any]:
         pipeline().stop_now()
         return {"ok": True}
 
-    @app.post("/api/pipeline/resume")
+    @api.post("/api/pipeline/resume")
     def resume(_: Empty) -> dict[str, Any]:
         pipeline().resume()
         return {"ok": True}
 
     # ── the library ──
 
-    @app.get("/api/library")
+    @api.get("/api/library")
     def library(view: str = "all", q: str = "", person: str = "", collection: str = "",
                 resolution: str = "", tag: str = "", offset: str = "", sort: str = "",
                 order: str = "") -> dict[str, Any]:
@@ -482,7 +558,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         return lib.query(view or "all", q, person, collection, resolution, tag, start,
                          sort=sort or "name", desc=None if not order else order == "desc")
 
-    @app.get("/api/library/video")
+    @api.get("/api/library/video")
     def video(path: str = "") -> dict[str, Any]:
         return lib.video(path)
 
@@ -493,75 +569,76 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
             raise ApiError(HTTPStatus.NOT_FOUND, str(exc)) from exc
         return Response(data, media_type="image/jpeg")
 
-    @app.get("/api/thumb")
+    @api.get("/api/thumb")
     def thumb(path: str = "") -> Response:
         return image(path, strip=False)
 
-    @app.get("/api/strip")
+    @api.get("/api/strip")
     def strip(path: str = "") -> Response:
         return image(path, strip=True)
 
-    @app.get("/api/library/parts")
+    @api.get("/api/library/parts")
     def part_groups() -> dict[str, Any]:
         return {"groups": lib.part_groups()}
 
-    @app.post("/api/library/duplicates/dismiss")
+    @api.post("/api/library/duplicates/dismiss")
     def dismiss_duplicates(body: IdsIn) -> dict[str, Any]:
         lib.dismiss_duplicates(body.ids)
         return {"ok": True}
 
-    @app.post("/api/library/parts/dismiss")
+    @api.post("/api/library/parts/dismiss")
     def dismiss_parts(body: IdsIn) -> dict[str, Any]:
         lib.dismiss_parts(body.ids)
         return {"ok": True}
 
-    @app.post("/api/library/merge/plan")
+    @api.post("/api/library/merge/plan")
     def merge_plan(body: IdsIn) -> dict[str, Any]:
         return lib.merge_plan(body.ids)
 
-    @app.post("/api/library/merge", status_code=HTTPStatus.CREATED)
+    @api.post("/api/library/merge", status_code=HTTPStatus.CREATED)
     def merge(body: MergeIn) -> dict[str, Any]:
         return lib.queue_merge(body.ids, body.people, body.title, body.collection)
 
-    @app.post("/api/library/merge/{job_id}/discard")
+    @api.post("/api/library/merge/{job_id}/discard")
     def discard_merge(job_id: int, _: Empty) -> dict[str, Any]:
         lib.discard_merge(job_id)
         return {"ok": True}
 
-    @app.post("/api/library/merge/{job_id}/forget")
+    @api.post("/api/library/merge/{job_id}/forget")
     def forget_merge(job_id: int, _: Empty) -> dict[str, Any]:
         if srv.pipeline is not None:
             srv.pipeline.forget_merge(job_id)
         return {"ok": True}
 
-    @app.get("/api/library/review")
+    @api.get("/api/library/review")
     def review() -> dict[str, Any]:
         return {"items": lib.review_items()}
 
-    @app.post("/api/library/decide")
+    @api.post("/api/library/decide")
     def decide(body: DecideIn) -> dict[str, Any]:
         lib.decide(body.path, body.keep, body.people, body.title, body.collection)
         return {"ok": True}
 
-    @app.post("/api/library/open")
+    @api.post("/api/library/open")
     def open_file(body: PathIn) -> dict[str, Any]:
         lib.open(body.path)
         return {"ok": True}
 
-    @app.post("/api/library/reveal")
+    @api.post("/api/library/reveal")
     def reveal(body: PathIn) -> dict[str, Any]:
         lib.open(body.path, reveal=True)
         return {"ok": True}
 
-    @app.post("/api/library/rename")
+    @api.post("/api/library/rename")
     def rename(body: RenameIn) -> dict[str, Any]:
         return lib.rename(body.path, body.people, body.title, body.collection)
 
-    @app.post("/api/library/trash")
+    @api.post("/api/library/trash")
     def trash(body: PathIn) -> dict[str, Any]:
         lib.trash(body.path)
         return {"ok": True}
 
+    app.include_router(api)
     return app
 
 
@@ -604,8 +681,10 @@ class ClipvaultServer:
     and the uvicorn thread serving it."""
 
     def __init__(self, manager: DownloadManager, port: int = DEFAULT_PORT,
-                 pipeline: PipelineStatus | None = None, hosts: Iterable[str] = ()) -> None:
+                 pipeline: PipelineStatus | None = None, hosts: Iterable[str] = (),
+                 auth: Auth | None = None) -> None:
         self.manager = manager
+        self.auth = auth or Auth()
         self.pipeline = pipeline   # None in download-only mode
         self.library = Library(manager.library, manager.db, manager.lock, pipeline)
         self.stopping = threading.Event()
@@ -638,6 +717,18 @@ class ClipvaultServer:
     def is_local(self, host: str) -> bool:
         """The request names the Mac itself (it may still have come through a proxy)."""
         return split_host(host)[0] in LOCAL_HOSTS
+
+    def over_https(self, request: Request) -> bool:
+        """Whether the browser reached the page over HTTPS, so the session cookie can be
+        `Secure`. uvicorn itself only speaks HTTP: HTTPS is `tailscale serve` in front of it,
+        which forwards to 127.0.0.1 with `X-Forwarded-Proto: https` and the ts.net Host. A
+        configured name is only ever reached that way; the header is trusted for this alone
+        because `Secure` only restricts the cookie, so a forged one hurts no one but its
+        sender. On localhost the cookie stays plain: some browsers refuse a `Secure` cookie
+        over http://localhost."""
+        proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+        return (request.url.scheme == "https" or proto == "https"
+                or not self.is_local(request.headers.get("host", "")))
 
     def origin_allowed(self, origin: str, host: str) -> bool:
         """The page that sent it is this server's own: the same host and port, over http
@@ -723,14 +814,15 @@ def port_busy(exc: OSError) -> bool:
 
 def bind_server(manager: DownloadManager, port: int = DEFAULT_PORT,
                 pipeline: PipelineStatus | None = None, tries: int = PORT_TRIES,
-                hosts: Iterable[str] = ()) -> ClipvaultServer:
+                hosts: Iterable[str] = (), auth: Auth | None = None) -> ClipvaultServer:
     """A server on *port*, or on the next free one after it when it's taken (another
     library's clipvault, or anything else). Any error but a busy port is raised as it is, and
     so is the last busy port's when none of the *tries* ports was free."""
     last = min(port + tries, 65536) - 1
     for candidate in range(port, last + 1):
         try:
-            return ClipvaultServer(manager, candidate, pipeline=pipeline, hosts=hosts)
+            return ClipvaultServer(manager, candidate, pipeline=pipeline, hosts=hosts,
+                                   auth=auth)
         except OSError as exc:
             if not port_busy(exc) or candidate == last:
                 raise

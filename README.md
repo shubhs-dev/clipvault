@@ -39,6 +39,7 @@ clipvault -I                             # make every preview and fingerprint no
 clipvault . -A ~/Desktop/clip.mp4        # add a video as is: tagged and filed, never encoded
 clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
 clipvault -E mac.tailnet.ts.net          # also answer to the Mac's Tailscale name
+clipvault -k                             # set the web page's password
 clipvault -O                             # process what's there, then exit
 clipvault -n                             # dry run: show what would happen
 clipvault -r                             # report sub-1080p files and the review queue
@@ -174,6 +175,7 @@ size and folder. It's a report only: nothing is moved or deleted.
 | `-X, --download-only` | off | Serve only downloads, into `DIR` (default: `.`); encode nothing |
 | `-P, --port` | `8642` | Port for the web page on 127.0.0.1 |
 | `-E, --host` | — | Another name the web page answers to besides localhost, e.g. the Mac's Tailscale name (repeatable); env `CLIPVAULT_HOSTS`, else `"hosts"` in the config folder's `config.json` |
+| `-k, --set-password` | — | Set the web page's password (asked twice), log every device out, and exit |
 | `-b, --no-browser` | off | Don't open the web page in a browser on start |
 | `-j, --jobs` | `2` | Downloads to run at once |
 
@@ -217,8 +219,37 @@ left, an overall bar, and Retry / Cancel / Remove. **Paste many URLs** fetches e
 and lists them under *Needs naming* to name one by one. The queue is kept in the library
 database, so quitting mid-download resumes next time. Paste a link you've downloaded before
 — even written differently, like `youtu.be/…` for a `youtube.com/watch?v=…` — and the form says
-when, under which name, and where that video is now (or that it's gone). The page only listens on `127.0.0.1`
-and refuses requests from other websites.
+when, under which name, and where that video is now (or that it's gone).
+
+**Logging in** — the page asks for a password, on the Mac too. Set it once with
+`clipvault -k` (asked twice); until there is one, `clipvault` won't start the page and says so.
+The password's scrypt hash and the sessions live in the config folder,
+`~/Library/Application Support/clipvault` (or `CLIPVAULT_CONFIG_DIR`), not on the library
+disk, so logging in works while the disk is unplugged. A login lasts 30 days from its last
+use; **Log out** in the header ends it, and setting a new password logs every device out.
+After five wrong passwords each further one makes the next attempt wait longer (up to five
+minutes). The page listens on `127.0.0.1` only and refuses requests from other websites, even
+in a browser that's logged in.
+
+**From your other devices (Tailscale)** — set up once:
+
+1. Install [Tailscale](https://tailscale.com/download) on the Mac and on each phone or laptop
+   that should reach clipvault, signed in to the same tailnet.
+2. In the tailnet's admin console (DNS page), turn on **MagicDNS** and **HTTPS
+   certificates**.
+3. On the Mac: `tailscale serve --bg 8642`. It publishes clipvault at
+   `https://<mac>.<tailnet>.ts.net` with a real certificate, and keeps doing so across reboots
+   (while clipvault isn't running, that address answers with an error). `tailscale serve
+   status` shows the name.
+4. Tell clipvault to answer to that name, in the config folder's `config.json`:
+   `{"hosts": ["<mac>.<tailnet>.ts.net"]}` (keep the `"password"` entry `-k` wrote), or with
+   `CLIPVAULT_HOSTS` or `-E` per run.
+
+Then open `https://<mac>.<tailnet>.ts.net` on any device in the tailnet, the Mac included.
+Nothing is exposed to the LAN or the internet: there's no plain-HTTP address to reach, and
+when devices share a Wi-Fi, Tailscale connects them directly. A Mac that idle-sleeps takes the
+page with it: clipvault holds it awake only while something downloads or encodes, so check the
+Mac's sleep settings if the page goes away while clipvault is idle.
 
 **The library on the page** — the **Library** tab is a browsable view of the database: search
 by name, filter by person, collection and resolution, or switch to the duplicates, the badly
@@ -290,8 +321,8 @@ HDR grade stays 10-bit instead of being flattened, while 8-bit sources are left 
 (pushing them through a 10-bit encoder gains nothing real). 12-bit sources encode as 10-bit. If
 the chosen backend has no 10-bit encoder in your HandBrake build, it stays 8-bit and says so.
 
-**Running it as a service** — it's a plain foreground process, so `systemd`, `nohup` or a
-Windows scheduled task all work. It de-prioritises the encoder by default, and
+**Running it** — it's a plain foreground process, started in a terminal on the Mac and
+stopped with Ctrl+C. It de-prioritises the encoder by default, and
 `-H`/`-L` keep it out of the way of live playback. A run killed mid-encode restores the source
 file on restart.
 

@@ -13,11 +13,26 @@ import sys
 
 import pytest
 
+from clipvault.auth import COOKIE
 from clipvault.db import LibraryDB, Video
 from clipvault.downloads import DownloadManager
 from clipvault.server import ClipvaultServer
 
 sync_api = pytest.importorskip("playwright.sync_api")
+
+# The running test's server and a session on it: every page opens logged in.
+_session: dict[str, str] = {}
+
+
+def _logged_in(server: ClipvaultServer) -> str:
+    _session.update(url=server.url, token=server.auth.sessions.create())
+    return server.url
+
+
+def new_page(browser, **kwargs):
+    context = browser.new_context(**kwargs)
+    context.add_cookies([{"name": COOKIE, "value": _session["token"], "url": _session["url"]}])
+    return context.new_page()
 
 
 @pytest.fixture
@@ -29,7 +44,7 @@ def page_url(tmp_path):
     server = ClipvaultServer(manager, port=0)
     manager.start()
     server.start()
-    yield server.url
+    yield _logged_in(server)
     server.stop()
     manager.shutdown()
     db.close()
@@ -41,7 +56,7 @@ def test_naming_a_title_on_the_page(page_url):
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         except Exception as exc:  # noqa: BLE001 — no browser binary: nothing to drive
             pytest.skip(f"no Chromium for Playwright: {exc}")
-        page = browser.new_page()
+        page = new_page(browser)
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(page_url)
@@ -91,7 +106,7 @@ def library_url(tmp_path):
     server = ClipvaultServer(manager, port=0)
     manager.start()
     server.start()
-    yield server.url, root
+    yield _logged_in(server), root
     server.stop()
     manager.shutdown()
     db.close()
@@ -104,7 +119,7 @@ def test_renaming_from_the_library_page(library_url):
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         except Exception as exc:  # noqa: BLE001
             pytest.skip(f"no Chromium for Playwright: {exc}")
-        page = browser.new_page()
+        page = new_page(browser)
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url + "#library")
@@ -139,7 +154,7 @@ def test_pills_fill_the_fields_and_the_dialog_closes_easily(library_url):
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         except Exception as exc:  # noqa: BLE001
             pytest.skip(f"no Chromium for Playwright: {exc}")
-        page = browser.new_page(viewport={"width": 900, "height": 500})
+        page = new_page(browser, viewport={"width": 900, "height": 500})
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url + "#library")
@@ -204,7 +219,7 @@ def parts_url(tmp_path):
     server = ClipvaultServer(manager, port=0, pipeline=status)
     manager.start()
     server.start()
-    yield server.url, status
+    yield _logged_in(server), status
     server.stop()
     manager.shutdown()
     db.close()
@@ -217,7 +232,7 @@ def test_merging_from_the_parts_view_and_by_hand(parts_url):
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         except Exception as exc:  # noqa: BLE001
             pytest.skip(f"no Chromium for Playwright: {exc}")
-        page = browser.new_page(viewport={"width": 1200, "height": 800})
+        page = new_page(browser, viewport={"width": 1200, "height": 800})
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url + "#library")
@@ -275,7 +290,7 @@ def test_cancel_works_while_progress_streams_in(page_url, tmp_path, monkeypatch)
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         except Exception as exc:  # noqa: BLE001
             pytest.skip(f"no Chromium for Playwright: {exc}")
-        page = browser.new_page()
+        page = new_page(browser)
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(page_url)
@@ -308,7 +323,7 @@ def test_the_header_shows_downloads_and_encoding_apart(parts_url):
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         except Exception as exc:  # noqa: BLE001
             pytest.skip(f"no Chromium for Playwright: {exc}")
-        page = browser.new_page()
+        page = new_page(browser)
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(url)
@@ -336,7 +351,7 @@ def test_a_skipped_segment_is_skipped_next_time(page_url, tmp_path, monkeypatch)
             browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         except Exception as exc:  # noqa: BLE001
             pytest.skip(f"no Chromium for Playwright: {exc}")
-        page = browser.new_page()
+        page = new_page(browser)
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(page_url)
@@ -356,3 +371,35 @@ def test_a_skipped_segment_is_skipped_next_time(page_url, tmp_path, monkeypatch)
             "aria-pressed", "true")
         assert errors == []
         browser.close()
+
+
+def test_logging_in_and_out_on_the_page(tmp_path):
+    db = LibraryDB.open(tmp_path, shared=True)
+    manager = DownloadManager(tmp_path, db)
+    server = ClipvaultServer(manager, port=0)
+    server.auth.set_password("correct horse battery")
+    manager.start()
+    server.start()
+    try:
+        with sync_api.sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+            except Exception as exc:  # noqa: BLE001 — no browser binary: nothing to drive
+                pytest.skip(f"no Chromium to drive: {exc}")
+            page = browser.new_page()
+            page.goto(server.url)
+            sync_api.expect(page).to_have_url(server.url + "login")
+            page.fill("#password", "wrong password")
+            page.click("#login-submit")
+            sync_api.expect(page.locator("#login-msg")).to_have_text("wrong password")
+            page.fill("#password", "correct horse battery")
+            page.click("#login-submit")
+            sync_api.expect(page).to_have_url(server.url)
+            sync_api.expect(page.locator("#conn")).not_to_have_class("conn off")
+            page.click("#logout")
+            sync_api.expect(page).to_have_url(server.url + "login")
+            browser.close()
+    finally:
+        server.stop()
+        manager.shutdown()
+        db.close()
