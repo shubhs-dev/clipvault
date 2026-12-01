@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ruff + pyright + pytest (macOS)
+    runs-on: macos-latest
+    # A whole run takes a couple of minutes; anything near this is a hang, not slowness.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+
+      # ffmpeg generates the integration tests' videos; HandBrakeCLI runs the encode/sort
+      # tests. A timeout turns a stalled mirror into a quick, re-runnable failure.
+      - name: Install ffmpeg + HandBrakeCLI
+        timeout-minutes: 10
+        run: brew install ffmpeg handbrake
+
+      - run: uv sync --locked
+      - run: uv run ruff check src tests
+      - run: uv run pyright
+      - run: uv run pytest

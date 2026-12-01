@@ -1,0 +1,130 @@
+# clipvault
+
+The owner's video library app: download videos from a web page, encode new ones to 1080p with
+HandBrake, tag and sort them, and browse, rename, review and merge them. One long-running
+Python process (`clipvault <library>`) on the owner's Mac, next to a library on an external
+disk. It began as `vidlib` inside [toolbox](https://github.com/shubhs-dev/toolbox) and depends
+on that package. Tests are pytest, in `tests/`.
+
+> Changing the pipeline, database, downloads, web page, naming, parts, library or review
+> screens, locks or the old vidlib names? Load the **`clipvault`** skill
+> (`.agents/skills/clipvault/`).
+
+## Commands
+
+```bash
+uv sync --locked                                     # the project's .venv, from uv.lock
+uv run python -m clipvault.cli --help                # run from source
+uv run ruff check src tests                          # all three must pass before a merge
+uv run pyright
+uv run pytest
+uv tool install --managed-python -e .                # install `clipvault` on PATH; --reinstall after pyproject.toml changes
+```
+
+Integration tests need `ffmpeg` and `HandBrakeCLI` (`brew install ffmpeg handbrake`); without
+them those tests skip. `tests/test_ui.py` is a Playwright smoke test that skips unless run with
+`uv run --with playwright pytest tests/test_ui.py` (`CHROMIUM_PATH` picks the browser).
+
+## Toolbox dependency
+
+`pyproject.toml` depends on `shubhs-toolbox` from git, pinned to one commit, and `uv.lock`
+records it. clipvault imports `toolboxcli._common.*` (console, trash, tooling, handbrake,
+ffprobe, progress, humanize, pathsafe, confirm) and runs `python -m toolboxcli.concatvid.cli`
+for merges, using `toolboxcli.concatvid.core` for the merge screen's checks. Toolbox's
+HandBrake presets live in its package data.
+
+- **Bump the pin** on purpose, in a PR: change the commit in `pyproject.toml`'s
+  `shubhs-toolbox @ git+https://github.com/shubhs-dev/toolbox@<sha>` line, then
+  `uv lock --upgrade-package shubhs-toolbox`, then run all three checks. A breaking change to
+  those modules in toolbox needs the bump in the same sitting.
+- **Develop against a local toolbox** without touching `pyproject.toml` or the lock: a
+  `[tool.uv.sources]` path entry would put `../toolbox` into the committed `uv.lock`, which then
+  fails for anyone without that sibling checkout. Overlay it per command instead:
+
+  ```bash
+  uv run --with-editable ../toolbox pytest     # or python -m clipvault.cli ...
+  ```
+
+  `uv tool install -e .` installs the pinned toolbox; toolbox's own commands aren't exposed by it
+  (uv links only the main package's entry points), so it doesn't clash with a toolbox install.
+
+## CI
+
+`.github/workflows/ci.yml`: one macOS job (where it runs): `uv sync --locked`, ruff, pyright,
+pytest, with ffmpeg and HandBrakeCLI from Homebrew. No Windows or Linux runners, no Dependabot.
+Never skip or disable a test to get green.
+
+- ruff is a linter only. ⚠️ No `ruff format`: it would explode the paired argument layout
+  (`"-o", template,` on one line) that keeps subprocess command lists readable. The rule set is
+  correctness-focused (`E W F B I UP PLE`); add no complexity/style families without a reason.
+- `requires-python` is `>=3.11`, the oldest Python still in support; uv installs its own newer one.
+
+## Types
+
+pyright is **basic** over `src/` and **strict** for `core.py`, `naming.py` and `parts.py` (the
+I/O-free parsing and decision logic). `pythonVersion = "3.11"`, so a stdlib call newer than 3.11
+is flagged. Annotate ffprobe/JSON payloads `dict[str, Any]`, not bare `dict`. When pyright can't
+see an invariant, narrow with an `assert` that states it, never `# type: ignore`. toolbox ships
+no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
+`reportMissingTypeStubs` with a file comment.
+
+## Tests
+
+- `tests/fixtures/vidlib_titles.json` and `vidlib_parts.json` are real-world inputs → expected
+  results for `naming` and `parts` (the file names keep their history). A new pattern gets a
+  fixture row, not reasoning about the regexes in isolation. Fixtures pin current behaviour: a
+  wrong-looking row is a bug to fix in the code (then the row), never a row to delete.
+- `tests/test_integration.py` runs the real command as a subprocess on throwaway folders
+  (`run_cli`, `make_video`, `clip`, `sandbox_env` in `conftest.py`): videos are generated with
+  ffmpeg, `HOME` points into the tmp dir so nothing reaches the real Trash, and a missing binary
+  skips the test via `needs()`. Downloads use a fake `yt-dlp` (POSIX only), never the network.
+- Don't touch a real library in tests or by hand: it is on the owner's server Mac, on an
+  external disk.
+
+## Package layout
+
+```
+src/clipvault/
+├── cli.py         # argparse, the pipeline loop, queries; main() is the entry point
+├── core.py        # filename parsing, tags, encoder choice, duplicate verdicts (strict, no I/O)
+├── db.py          # .clipvault.db, schema migrations, old-name adoption
+├── naming.py      # page title → People - Title - Collection (strict)
+├── parts.py       # finding videos that are parts of one (strict)
+├── fetcher.py     # yt-dlp + aria2c jobs
+├── downloads.py   # the download queue, move_file
+├── index.py       # thumbnails, filmstrips, content fingerprints; the background Indexer
+├── library.py     # the Library and Review tabs' backend
+├── server.py      # stdlib HTTP + Server-Sent Events on 127.0.0.1
+├── status.py      # PipelineStatus, KeepAwake, merge queue
+├── instance.py    # LibraryLock
+└── data/web/      # index.html, app.js, app.css (package data; no build step)
+```
+
+Package data is declared in `[tool.setuptools.package-data]` and read with
+`importlib.resources.files(...)`; ⚠️ never `Path(__file__)`-relative, which points into
+site-packages once installed.
+
+## Git workflow
+
+Standing permission from the repo owner, no need to ask each time:
+
+- Finished change → commit on a feature branch (never on `main`), push, open a PR. Push over SSH
+  through the host alias: `git@shubh.github.com:shubhs-dev/clipvault.git`; commit as
+  `55213088+shubhs-dev@users.noreply.github.com`.
+- Review the PR's diff yourself: correctness, these docs' conventions, `--help` accuracy.
+  Push fixes to the same branch.
+- Merge as soon as the review is clean and ruff, pyright and pytest pass **locally**; don't wait
+  for CI. CI on `main` is the safety net: if it goes red, fix forward with a new PR straight away.
+- Don't merge with an unresolved problem, or with something unverified that matters for safety
+  (a change that could delete or overwrite library files): report it and leave the PR open.
+- `gh` must use the personal account: `GH_TOKEN=$(gh auth token -u shubhs-dev) gh ...`.
+- Commit messages: a short subject, plus a brief body only when the why isn't obvious.
+
+## Writing these docs (this file and `.agents/skills/clipvault/`)
+
+- Current facts only: no change narration ("now", "no longer", "used to", "previously").
+- Code wins: verify claims, recount numbers, treat absolutes ("only", "every", "never") as suspect.
+- Keep the *why* behind decisions; drop sentences that only restate the code. Tables in
+  compact `|a|b|` form for structured facts; ⚠️ marks traps.
+- Never renumber `reference/gotchas.md` sections: other docs cite them as `§N`. Add new ones at the end.
+- Docs change in the same PR as the code they describe. `CLAUDE.md` is only `@AGENTS.md`.

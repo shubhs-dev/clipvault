@@ -1,0 +1,50 @@
+---
+name: clipvault
+description: Design notes, conventions and gotchas for clipvault, the owner's video library app (download, encode, tag, sort, browse, review, merge). Load this when changing clipvault's pipeline, library database, downloads, web page, naming or parts logic, library or review screens, locks, or the old vidlib names it still reads.
+---
+
+# clipvault
+
+Repo-wide rules (commands, CI, types, tests, layout, the toolbox dependency, git workflow) are in
+the root `AGENTS.md`. This skill holds the design decisions behind the code: read the reference
+file for the area you're changing before you change it.
+
+## Reference files — read on demand, not upfront
+
+|File|Read it when|
+|---|---|
+|**`reference/gotchas.md`**|**Before touching the library disk, file moves, locks, subprocesses or old-name handling.** Numbered landmines|
+|`reference/pipeline.md`|The shape (one process, localhost), the encode/sort loop, filename tags, encoder choice, bit depth, subtitles, `-A`, queries, `PipelineStatus`|
+|`reference/db.md`|`.clipvault.db`: match keys, schema versions and migrations, `sync_library`, `_incoming/`, ignore markers, the old vidlib names|
+|`reference/naming-and-parts.md`|Turning a page title into `People - Title - Collection`; finding and merging parts|
+|`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c) and `downloads.py` (the queue, `move_file`, download-only mode)|
+|`reference/web.md`|`server.py` (Host/Origin/JSON checks, SSE, port fallback), the page, `LibraryLock`|
+|`reference/library-review.md`|The Library and Review tabs, thumbnails and filmstrips (`index.py`), content fingerprints|
+
+## The 30-second model
+
+```
+clipvault <library>  ──► clipvault/cli.py:main()    argparse; docstring = --help
+   main thread:   encode/sort pipeline (HandBrake via toolboxcli._common.handbrake)
+   server threads: 127.0.0.1 web page (server.py, data/web/*) + Server-Sent Events
+   worker threads: yt-dlp (+ aria2c) downloads (fetcher.py, downloads.py)
+   one SQLite file in the library root: .clipvault.db  (db.py)
+   merges: python -m toolboxcli.concatvid.cli          (never imported)
+```
+
+clipvault began as `vidlib` inside the toolbox repo and still reads the old file names; the table
+is in `reference/db.md`.
+
+## Non-negotiables
+
+- **Trash, never delete.** Removal goes through `toolboxcli._common.trash.move_to_trash`.
+- **The library disk can vanish.** Never create a missing target's parents; don't sync a missing
+  root (gotchas §1).
+- **Two locks.** `LibraryLock` takes `.clipvault.lock` and `.vidlib.lock` together (gotchas §5).
+- **The page asks the server.** `app.js` holds no naming logic; the Host/Origin/JSON checks in
+  `server.py` stay (`reference/web.md`).
+- **The module docstring of `cli.py` is `--help`.** Keep it accurate; every flag has a short and a
+  long form.
+- **Configurable paths follow flag → env var → default** (`CLIPVAULT_GPU`, `CLIPVAULT_LIBRARY`).
+- **Package data through `importlib.resources`,** never `__file__`.
+- **Toolbox changes need a pin bump** (root `AGENTS.md`).

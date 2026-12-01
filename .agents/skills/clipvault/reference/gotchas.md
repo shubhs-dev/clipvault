@@ -1,0 +1,83 @@
+# Gotchas — read before touching the library disk, file moves, locks or subprocesses
+
+Ordered roughly by blast radius: losing user files first. Sections are never renumbered (other
+docs cite `§N`); add new ones at the end.
+
+## 1. The library disk can be unplugged at any time
+
+- Nothing may create a missing target's parents: a stray folder at the mount point makes macOS
+  mount the real disk under another name ("Name 1"). Downloads and merges create only
+  `_incoming/` and their own folder, never with `parents=True`, so a missing target fails the job.
+  ⚠️ `_finish` (`root / trip`) and the thumbnail cache (`.clipvault-cache/thumbs/`) do use
+  `parents=True` and rely on the root check below having just passed.
+- The loop checks `root.is_dir()` before each poll and doesn't sync a missing root, which would
+  otherwise mark every video `missing`. The indexer skips a pass while the disk is gone.
+→ `pipeline.md`, `db.md`
+
+## 2. A name match isn't always the same video
+
+Duplicate detection by match key would let an "upgrade" trash an unrelated video with the same
+name: `resolve_duplicate` parks it instead when the fingerprints say the pictures differ
+(`core.DIFFERENT`). And `review` is in `DONE_STATUSES`: a `downgrade` kept from Review before any
+encode must lose its row, or the pipeline files the raw source unencoded. → `library-review.md`
+
+## 3. Every library walk must prune `_incoming/` and ignored folders
+
+`sync_library` records any unknown file in a subfolder as already compressed, so a
+half-downloaded file (or an unverified merge) walked into would never be encoded. Same for
+folders holding `.clipvault-ignore` or the old `.vidlib-ignore`. → `db.md`
+
+## 4. Hand renames are matched by size + mtime
+
+Every pipeline write goes through `record()`, which re-reads both from disk, and a sync refreshes
+them when a disk copy rounds mtimes (HFS+ whole seconds, exFAT 10 ms). A stale value breaks the
+next rename match and the file is re-encoded as new. → `db.md`
+
+## 5. Two locks, always
+
+A clipvault holding only `.clipvault.lock` can't see an old vidlib, which holds only
+`.vidlib.lock`: two pipelines would then encode, move and trash the same files. `LibraryLock`
+takes both, all or nothing. Don't "simplify" it to one file until no old vidlib can be running.
+→ `web.md`
+
+## 6. Old names are renamed only when the new one is absent, and never on a dry run
+
+`.vidlib.db` (+ `-wal`/`-shm`), `.vidlib-cache/` and the partial-copy suffix are adopted on open.
+With both names present nothing is merged or overwritten; a dry run (`-n`) opens an in-memory
+copy and leaves every file alone. → `db.md`
+
+## 7. ffmpeg's concat demuxer exits 0 on a bad part
+
+Merges run toolbox's `concatvid`, which trashes the parts only after checking the output's
+duration against the sum of the parts'. Never trust the exit code alone before removing inputs.
+→ `naming-and-parts.md`
+
+## 8. Detached children don't see Ctrl+C, and their children survive them
+
+Children started with `detached_kwargs()` must be terminated by the caller on
+`KeyboardInterrupt`. Terminating yt-dlp alone leaves aria2c (its child) downloading: use
+`terminate_tree()`. A thread pool waiting on a slow child blocks interpreter exit, so shutdown
+waits are bounded (`STOP_GRACE`). → `downloads.md`
+
+## 9. VideoToolbox's quality scale is inverted
+
+0–100, higher is better. clipvault remaps the presets' CQ 25; passed straight through it gives
+near-worst quality. → `pipeline.md`
+
+## 10. HandBrake presets live in toolbox, and `AudioBitrate: 0` is not "auto"
+
+The bundled presets are toolbox package data (`toolboxcli/compressvid/data/handbrake-presets/`),
+found through `_common/handbrake.py`; changing one means a toolbox change and a pin bump. In a
+preset `AudioBitrate: 0` yields roughly 30 kbps AAC on real content, so the presets set an
+explicit 160. Test audio changes with `anoisesrc`, never `sine`.
+
+## 11. Toolbox is a pinned dependency
+
+`shubhs-toolbox` comes from git at one commit (`pyproject.toml`, `uv.lock`). Its `_common`
+modules and `concatvid` are an API clipvault relies on: a breaking change there needs the pin
+bumped in the same sitting. → root `AGENTS.md`
+
+## 12. `__file__` points into site-packages once installed
+
+The page (`data/web/*`) is package data: read it with `importlib.resources.files(...)` and keep
+it in `[tool.setuptools.package-data]`.
