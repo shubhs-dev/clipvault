@@ -94,7 +94,8 @@ src/clipvault/
 ├── downloads.py   # the download queue, move_file
 ├── index.py       # thumbnails, filmstrips, content fingerprints; the background Indexer
 ├── library.py     # the Library and Review tabs' backend
-├── server.py      # stdlib HTTP + Server-Sent Events on 127.0.0.1
+├── server.py      # FastAPI + uvicorn (in a thread) + Server-Sent Events on 127.0.0.1
+├── config.py      # the config folder (~/Library/Application Support/clipvault): hosts
 ├── status.py      # PipelineStatus, KeepAwake, merge queue
 ├── instance.py    # LibraryLock
 └── data/web/      # index.html, app.js, app.css (package data; no build step)

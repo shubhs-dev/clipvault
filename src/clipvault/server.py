@@ -1,12 +1,16 @@
 """clipvault's web server: the UI's page, a small JSON API, and a live event stream.
 
-stdlib only (ThreadingHTTPServer), listening on 127.0.0.1. Being local isn't protection on
-its own — any web page open in the browser can send requests to localhost — so:
+A FastAPI app served by uvicorn in a background thread (the pipeline keeps the main thread),
+listening on 127.0.0.1 only. Route handlers are plain `def`s, run in a thread pool, so the
+download manager's and library's locks work as they do for the pipeline.
 
-- the Host header must name this server (127.0.0.1 or localhost, this port), which defeats
-  DNS rebinding;
+Being local isn't protection on its own — any web page open in the browser can send requests
+to localhost — so every request passes `RequestChecks` first:
+
+- the Host header must name this server: 127.0.0.1 or localhost on this port, or one of the
+  configured names (the Mac's Tailscale name), which defeats DNS rebinding;
 - a request carrying an Origin must come from this server's own pages;
-- every API write takes a JSON body, and a cross-site JSON POST needs a CORS preflight this
+- every POST takes a JSON body, and a cross-site JSON POST needs a CORS preflight this
   server never answers.
 
 Live updates are Server-Sent Events on /api/events: the manager's state, sent whenever its
@@ -16,21 +20,34 @@ faster than anyone reads them), with a comment every few seconds to keep the lin
 
 from __future__ import annotations
 
+import email.message
 import errno
 import json
-import re
+import logging
+import socket
 import sys
 import threading
 import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
+import anyio
+import uvicorn
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.routing import APIRoute
+from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from toolboxcli._common.console import warn
 
 from clipvault import naming
+from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager
 from clipvault.index import Indexer
 from clipvault.library import Library, LibraryError
@@ -42,6 +59,8 @@ DEFAULT_PORT = 8642
 PORT_TRIES = 20
 EVENT_INTERVAL = 0.25
 KEEPALIVE = 10.0
+# The event stream waits for changes in slices this long, so it notices a shutdown promptly.
+EVENT_SLICE = 0.5
 MAX_BODY = 1_000_000
 
 _STATIC = {
@@ -50,11 +69,21 @@ _STATIC = {
     "/app.css": ("app.css", "text/css; charset=utf-8"),
 }
 
+_SECURITY_HEADERS = [
+    (b"cache-control", b"no-store"),
+    (b"x-content-type-options", b"nosniff"),
+    (b"x-frame-options", b"DENY"),
+]
+
 
 class ApiError(Exception):
     def __init__(self, status: HTTPStatus, message: str) -> None:
         super().__init__(message)
         self.status = status
+
+
+def error(status: int, message: str, headers: dict[str, str] | None = None) -> JSONResponse:
+    return JSONResponse({"error": message}, status_code=status, headers=headers)
 
 
 # ── naming, as the API returns it ────────────────────────────────────
@@ -100,348 +129,524 @@ def _found(title: str, vocab: naming.Vocabulary, people: list[str],
             for f in naming.find_in_title(title, vocab, people, collection)]
 
 
-# ── the request handler ──────────────────────────────────────────────
+# ── request bodies ───────────────────────────────────────────────────
 
 
-class Handler(BaseHTTPRequestHandler):
-    server: ClipvaultServer
-    protocol_version = "HTTP/1.1"
+class Body(BaseModel):
+    """A JSON object. Unknown fields are ignored and a null text field reads as empty, as
+    the page has always been allowed to send."""
 
-    def log_message(self, format: str, *args: Any) -> None:   # noqa: A002
-        pass   # the terminal belongs to the pipeline's display
+    model_config = ConfigDict(extra="ignore")
 
-    # ── plumbing ──
+    @field_validator("*", mode="before")
+    @classmethod
+    def _null_is_empty(cls, value: Any, info: ValidationInfo) -> Any:
+        field = cls.model_fields.get(info.field_name or "")
+        if value is None and field is not None and field.annotation is str:
+            return ""
+        return value
 
-    def _allowed_hosts(self) -> set[str]:
-        port = self.server.server_address[1]
-        return {f"127.0.0.1:{port}", f"localhost:{port}"}
 
-    def _check_origin(self) -> None:
-        if self.headers.get("Host", "") not in self._allowed_hosts():
-            raise ApiError(HTTPStatus.FORBIDDEN, "unexpected Host header")
-        origin = self.headers.get("Origin")
-        if origin is not None and origin not in {f"http://{h}" for h in self._allowed_hosts()}:
-            raise ApiError(HTTPStatus.FORBIDDEN, "cross-origin requests are not allowed")
+class Empty(Body):
+    pass
 
-    def _body(self) -> dict[str, Any]:
-        if self.headers.get_content_type() != "application/json":
-            raise ApiError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "send JSON")
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > MAX_BODY:
-            raise ApiError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "request too large")
-        try:
-            data = json.loads(self.rfile.read(length) or b"{}")
-        except ValueError as exc:
-            raise ApiError(HTTPStatus.BAD_REQUEST, f"bad JSON: {exc}") from exc
-        if not isinstance(data, dict):
-            raise ApiError(HTTPStatus.BAD_REQUEST, "expected a JSON object")
-        return data  # pyright: ignore[reportUnknownVariableType]
 
-    def _send(self, status: HTTPStatus, body: bytes, content_type: str) -> None:
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
-        self.end_headers()
-        self.wfile.write(body)
+class NameIn(Body):
+    title: str = ""
+    roles: list[str] | None = None
 
-    def _json(self, data: Any, status: HTTPStatus = HTTPStatus.OK) -> None:
-        self._send(status, json.dumps(data).encode(), "application/json")
 
-    def _handle(self, method: str) -> None:
-        try:
-            self._check_origin()
-            self._route(method)
-        except ApiError as exc:
-            self._json({"error": str(exc)}, exc.status)
-        except LibraryError as exc:
-            self._json({"error": str(exc)}, HTTPStatus.CONFLICT)
-        except KeyError:
-            self._json({"error": "no such download"}, HTTPStatus.NOT_FOUND)
-        except ValueError as exc:
-            self._json({"error": str(exc)}, HTTPStatus.CONFLICT)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        except Exception as exc:  # noqa: BLE001 — the page gets an answer, the loop goes on
-            warn(f"Web page: {method} {self.path}: {type(exc).__name__}: {exc}")
-            self._json({"error": f"{type(exc).__name__}: {exc}"},
-                       HTTPStatus.INTERNAL_SERVER_ERROR)
+class FieldsIn(Body):
+    people: str = ""
+    title: str = ""
+    collection: str = ""
+    fill_unknown: bool = False
+    path: str | None = None
 
-    def do_GET(self) -> None:  # noqa: N802
-        self._handle("GET")
 
-    def do_POST(self) -> None:  # noqa: N802
-        self._handle("POST")
+class DownloadIn(Body):
+    url: str = ""
+    name: str = ""
+    page_title: str = ""
+    roles: list[str] | None = None
 
-    def do_DELETE(self) -> None:  # noqa: N802
-        self._handle("DELETE")
 
-    # ── routes ──
+class BulkIn(Body):
+    urls: list[str]
 
-    def _route(self, method: str) -> None:
-        url = urlsplit(self.path)
-        path, query = url.path, parse_qs(url.query)
-        mgr = self.server.manager
 
-        if method == "GET" and path in _STATIC:
-            name, content_type = _STATIC[path]
-            self._send(HTTPStatus.OK, files("clipvault").joinpath(
-                "data", "web", name).read_bytes(), content_type)
-            return
-        if method == "GET" and path == "/api/state":
-            self._json(self.server.state())
-            return
-        if method == "GET" and path == "/api/events":
-            self._events()
-            return
-        if method == "GET" and path == "/api/downloads/seen":
-            self._json({"seen": mgr.seen((query.get("url") or [""])[0])})
-            return
-        if method == "GET" and path == "/api/suggest":
-            kind = (query.get("kind") or ["people"])[0]
-            if kind not in ("people", "collections"):
-                raise ApiError(HTTPStatus.BAD_REQUEST, "kind is people or collections")
-            q = (query.get("q") or [""])[0]
-            self._json({"suggestions": mgr.vocabulary().suggest(
-                "people" if kind == "people" else "collections", q)})
-            return
-        if method == "POST" and path == "/api/name":
-            body = self._body()
-            roles: Any = body.get("roles")
-            vocab = mgr.vocabulary()
-            data = name_from_title(str(body.get("title") or ""),
-                                   roles if isinstance(roles, list) else None, vocab)
-            data["same_as"] = self.server.library.same_as(data["stem"])
-            data["found"] = _found(data["title"], vocab, [p["text"] for p in data["people"]],
-                                   data["collection"]["text"] if data["collection"] else "")
-            self._json(data)
-            return
-        if method == "POST" and path == "/api/name/fields":
-            body = self._body()
-            vocab = mgr.vocabulary()
-            fields = (str(body.get("people") or ""), str(body.get("title") or ""),
-                      str(body.get("collection") or ""))
-            # The rename form previews what a rename will do, blanks filled with "Unknown".
-            if body.get("fill_unknown") is True:
-                fields = naming.fill_unknown(*fields)
-            title = fields[1]
-            draft = naming.from_fields(*fields, vocab)
-            data = draft_json(draft)
-            # Known people and collections sitting in the title: the rename form offers them.
-            data["found"] = _found(title, vocab, [p.text for p in draft.people],
-                                   draft.collection.text if draft.collection else "")
-            renaming: Any = body.get("path")
-            data["same_as"] = self.server.library.same_as(
-                draft.stem, renaming if isinstance(renaming, str) else None)
-            self._json(data)
-            return
-        if method == "POST" and path == "/api/downloads":
-            body = self._body()
-            dl = mgr.add(str(body.get("url") or ""), str(body.get("name") or ""),
-                         str(body.get("page_title") or ""))
-            self._learn_skips(body)
-            self._json({"id": dl.id}, HTTPStatus.CREATED)
-            return
-        if method == "POST" and path == "/api/downloads/bulk":
-            body = self._body()
-            urls: Any = body.get("urls")
-            if not isinstance(urls, list):
-                raise ApiError(HTTPStatus.BAD_REQUEST, "urls must be a list")
-            added = mgr.add_bulk([str(u) for u in urls])  # pyright: ignore[reportUnknownVariableType, reportUnknownArgumentType]
-            self._json({"added": len(added)}, HTTPStatus.CREATED)
-            return
-        if path.startswith("/api/library") or path in ("/api/thumb", "/api/strip"):
-            self._library(method, path, query)
-            return
-        if method == "POST" and path in ("/api/pipeline/pause", "/api/pipeline/stop",
-                                         "/api/pipeline/resume"):
-            self._body()
-            pipeline = self.server.pipeline
-            if pipeline is None:
-                raise ApiError(HTTPStatus.CONFLICT, "nothing is encoded in download-only mode")
-            {"pause": pipeline.pause, "stop": pipeline.stop_now,
-             "resume": pipeline.resume}[path.rsplit("/", 1)[1]]()
-            self._json({"ok": True})
-            return
-        if method == "POST" and path == "/api/downloads/clear":
-            self._body()
-            self._json({"removed": mgr.clear_finished()})
-            return
-        if method == "POST" and path == "/api/downloads/import":
-            self._body()
-            moved, problems = mgr.import_waiting()
-            self._json({"moved": moved, "problems": problems})
+class NameItemIn(Body):
+    name: str = ""
+    page_title: str | None = None
+    roles: list[str] | None = None
+
+
+class IdsIn(Body):
+    ids: list[int]
+
+
+class MergeIn(IdsIn):
+    people: str = ""
+    title: str = ""
+    collection: str = ""
+
+
+class PathIn(Body):
+    path: str = ""
+
+
+class RenameIn(PathIn):
+    people: str = ""
+    title: str = ""
+    collection: str = ""
+
+
+class DecideIn(RenameIn):
+    keep: str = ""
+
+
+# ── the request checks ───────────────────────────────────────────────
+
+
+def _header(scope: Scope, name: bytes) -> str | None:
+    for key, value in scope["headers"]:
+        if key == name:
+            return value.decode("latin-1")
+    return None
+
+
+def split_host(host: str) -> tuple[str, int | None]:
+    """`Name:8642` → ("name", 8642); a port that isn't a number makes the host unusable."""
+    host = host.strip().lower()
+    name, sep, port = host.rpartition(":")
+    if not sep:
+        return host.rstrip("."), None
+    if not port.isdigit():
+        return "", None
+    return name.rstrip("."), int(port)
+
+
+class RequestChecks:
+    """ASGI middleware: refuse a foreign Host, a foreign Origin and a POST without a JSON body
+    before any route runs, and add the security headers to every answer."""
+
+    def __init__(self, app: ASGIApp, server: ClipvaultServer) -> None:
+        self.app = app
+        self.server = server
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
             return
 
-        parts = path.strip("/").split("/")
-        if len(parts) >= 3 and parts[:2] == ["api", "downloads"] and parts[2].isdigit():
-            download_id = int(parts[2])
-            action = parts[3] if len(parts) == 4 else None
-            if method == "DELETE" and action is None:
-                mgr.remove(download_id)
-                self._json({"ok": True})
-                return
-            if method == "POST" and action in ("retry", "cancel", "name"):
-                body = self._body()
-                if action == "retry":
-                    mgr.retry(download_id)
-                elif action == "cancel":
-                    mgr.cancel(download_id)
-                else:
-                    title: Any = body.get("page_title")
-                    mgr.name_item(download_id, str(body.get("name") or ""),
-                                  title if isinstance(title, str) else None)
-                    self._learn_skips(body)
-                self._json({"ok": True})
-                return
-        raise ApiError(HTTPStatus.NOT_FOUND, f"no such endpoint: {method} {path}")
+        async def send_with_headers(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                present = {k.lower() for k, _ in headers}
+                headers += [(k, v) for k, v in _SECURITY_HEADERS if k not in present]
+                message = {**message, "headers": headers}
+            await send(message)
 
-    def _learn_skips(self, body: dict[str, Any]) -> None:
+        refusal = self.refusal(scope)
+        if refusal is not None:
+            await refusal(scope, receive, send_with_headers)
+            return
+        await self.app(scope, receive, send_with_headers)
+
+    def refusal(self, scope: Scope) -> JSONResponse | None:
+        host = _header(scope, b"host") or ""
+        if not self.server.host_allowed(host):
+            return error(HTTPStatus.FORBIDDEN, "unexpected Host header")
+        origin = _header(scope, b"origin")
+        if origin is not None and not self.server.origin_allowed(origin, host):
+            return error(HTTPStatus.FORBIDDEN, "cross-origin requests are not allowed")
+        if scope["method"] == "POST":
+            message = email.message.Message()
+            message["content-type"] = _header(scope, b"content-type") or ""
+            if message.get_content_type() != "application/json":
+                return error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "send JSON")
+            try:
+                length = int(_header(scope, b"content-length") or 0)
+            except ValueError:
+                return error(HTTPStatus.BAD_REQUEST, "bad Content-Length")
+            if length > MAX_BODY:
+                return error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "request too large")
+        return None
+
+
+def _validation_message(exc: RequestValidationError) -> str:
+    problems: list[str] = []
+    for err in exc.errors():
+        where = ".".join(str(p) for p in err.get("loc", ()) if p != "body")
+        msg = str(err.get("msg", "invalid"))
+        problems.append(f"{where}: {msg}" if where else msg)
+    return "; ".join(problems) or "bad request"
+
+
+class _Route(APIRoute):
+    """Turns the library's and the manager's exceptions into `{"error": ...}` answers, the
+    way the page reads them; anything unexpected gets one line in the terminal, not a
+    traceback over the pipeline's display."""
+
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+        handler = super().get_route_handler()
+
+        async def run(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except StarletteHTTPException:
+                raise
+            except RequestValidationError as exc:
+                return error(HTTPStatus.BAD_REQUEST, _validation_message(exc))
+            except ApiError as exc:
+                return error(exc.status, str(exc))
+            except LibraryError as exc:
+                return error(HTTPStatus.CONFLICT, str(exc))
+            except KeyError:
+                return error(HTTPStatus.NOT_FOUND, "no such download")
+            except ValueError as exc:
+                return error(HTTPStatus.CONFLICT, str(exc))
+            except Exception as exc:  # noqa: BLE001 — the page gets an answer, the loop goes on
+                warn(f"Web page: {request.method} {request.url.path}: "
+                     f"{type(exc).__name__}: {exc}")
+                return error(HTTPStatus.INTERNAL_SERVER_ERROR, f"{type(exc).__name__}: {exc}")
+
+        return run
+
+
+# ── the app ──────────────────────────────────────────────────────────
+
+
+def _static(name: str, content_type: str) -> Callable[[], Response]:
+    def serve() -> Response:
+        return Response(files("clipvault").joinpath("data", "web", name).read_bytes(),
+                        media_type=content_type)
+    return serve
+
+
+def create_app(srv: ClipvaultServer) -> FastAPI:
+    app = FastAPI(title="clipvault", docs_url=None, redoc_url=None)
+    app.router.route_class = _Route
+    app.add_middleware(RequestChecks, server=srv)
+
+    async def http_error(_request: Request, exc: Exception) -> Response:
+        assert isinstance(exc, StarletteHTTPException)
+        if exc.status_code in (404, 405):
+            return error(HTTPStatus.NOT_FOUND, "no such endpoint")
+        return error(exc.status_code, str(exc.detail))
+
+    async def bad_request(_request: Request, exc: Exception) -> Response:
+        assert isinstance(exc, RequestValidationError)
+        return error(HTTPStatus.BAD_REQUEST, _validation_message(exc))
+
+    app.add_exception_handler(StarletteHTTPException, http_error)
+    app.add_exception_handler(RequestValidationError, bad_request)
+
+    mgr = srv.manager
+    lib = srv.library
+
+    for path, (file_name, content_type) in _STATIC.items():
+        app.add_api_route(path, _static(file_name, content_type), methods=["GET"],
+                          include_in_schema=False)
+
+    # ── state ──
+
+    @app.get("/api/state")
+    def state() -> dict[str, Any]:
+        return srv.state()
+
+    @app.get("/api/events")
+    def events() -> StreamingResponse:
+        return StreamingResponse(srv.event_stream(), media_type="text/event-stream",
+                                 headers={"X-Accel-Buffering": "no"})
+
+    # ── naming ──
+
+    @app.get("/api/suggest")
+    def suggest(kind: str = "people", q: str = "") -> dict[str, Any]:
+        if kind not in ("people", "collections"):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "kind is people or collections")
+        return {"suggestions": mgr.vocabulary().suggest(
+            "people" if kind == "people" else "collections", q)}
+
+    @app.post("/api/name")
+    def name(body: NameIn) -> dict[str, Any]:
+        vocab = mgr.vocabulary()
+        data = name_from_title(body.title, body.roles, vocab)
+        data["same_as"] = lib.same_as(data["stem"])
+        data["found"] = _found(data["title"], vocab, [p["text"] for p in data["people"]],
+                               data["collection"]["text"] if data["collection"] else "")
+        return data
+
+    @app.post("/api/name/fields")
+    def name_fields(body: FieldsIn) -> dict[str, Any]:
+        vocab = mgr.vocabulary()
+        fields = (body.people, body.title, body.collection)
+        # The rename form previews what a rename will do, blanks filled with "Unknown".
+        if body.fill_unknown:
+            fields = naming.fill_unknown(*fields)
+        draft = naming.from_fields(*fields, vocab)
+        data = draft_json(draft)
+        # Known people and collections sitting in the title: the rename form offers them.
+        data["found"] = _found(fields[1], vocab, [p.text for p in draft.people],
+                               draft.collection.text if draft.collection else "")
+        data["same_as"] = lib.same_as(draft.stem, body.path)
+        return data
+
+    # ── downloads ──
+
+    def learn_skips(page_title: str | None, roles: list[str] | None) -> None:
         """A name saved with the segment roles it was made from (`roles`, as /api/name
         answered them for `page_title`) teaches which segments to skip next time."""
-        title: Any = body.get("page_title")
-        roles: Any = body.get("roles")
-        if isinstance(title, str) and title.strip() and isinstance(roles, list):
-            self.server.manager.learn_skips(title, [str(r) for r in roles])
+        if page_title and page_title.strip() and roles is not None:
+            mgr.learn_skips(page_title, roles)
 
-    def _library(self, method: str, path: str, query: dict[str, list[str]]) -> None:
-        lib = self.server.library
+    @app.get("/api/downloads/seen")
+    def seen(url: str = "") -> dict[str, Any]:
+        return {"seen": mgr.seen(url)}
 
-        def arg(name: str) -> str:
-            return (query.get(name) or [""])[0]
+    @app.post("/api/downloads", status_code=HTTPStatus.CREATED)
+    def add_download(body: DownloadIn) -> dict[str, Any]:
+        dl = mgr.add(body.url, body.name, body.page_title)
+        learn_skips(body.page_title, body.roles)
+        return {"id": dl.id}
 
-        if method == "GET" and path == "/api/library":
-            try:
-                offset = max(0, int(arg("offset") or 0))
-            except ValueError as exc:
-                raise ApiError(HTTPStatus.BAD_REQUEST, "offset is a number") from exc
-            order = arg("order")
-            if order not in ("", "asc", "desc"):
-                raise ApiError(HTTPStatus.BAD_REQUEST, "order is asc or desc")
-            self._json(lib.query(arg("view") or "all", arg("q"), arg("person"),
-                                 arg("collection"), arg("resolution"), arg("tag"), offset,
-                                 sort=arg("sort") or "name",
-                                 desc=None if not order else order == "desc"))
-            return
-        if method == "GET" and path == "/api/library/video":
-            self._json(lib.video(arg("path")))
-            return
-        if method == "GET" and path in ("/api/thumb", "/api/strip"):
-            try:
-                image = (lib.thumbnail if path == "/api/thumb" else lib.filmstrip)(arg("path"))
-            except LibraryError as exc:
-                raise ApiError(HTTPStatus.NOT_FOUND, str(exc)) from exc
-            self._send(HTTPStatus.OK, image, "image/jpeg")
-            return
-        if method == "GET" and path == "/api/library/parts":
-            self._json({"groups": lib.part_groups()})
-            return
-        if method == "POST" and path == "/api/library/duplicates/dismiss":
-            ids: Any = self._body().get("ids")
-            if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
-                raise ApiError(HTTPStatus.BAD_REQUEST, "ids must be a list of video ids")
-            lib.dismiss_duplicates(ids)  # pyright: ignore[reportUnknownArgumentType]
-            self._json({"ok": True})
-            return
-        if method == "POST" and path == "/api/library/parts/dismiss":
-            ids: Any = self._body().get("ids")
-            if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):  # pyright: ignore[reportUnknownVariableType]
-                raise ApiError(HTTPStatus.BAD_REQUEST, "ids must be a list of numbers")
-            lib.dismiss_parts(ids)  # pyright: ignore[reportUnknownArgumentType]
-            self._json({"ok": True})
-            return
-        if method == "POST" and path in ("/api/library/merge/plan", "/api/library/merge"):
-            body = self._body()
-            ids: Any = body.get("ids")
-            if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):  # pyright: ignore[reportUnknownVariableType]
-                raise ApiError(HTTPStatus.BAD_REQUEST, "ids must be a list of numbers")
-            if path.endswith("/plan"):
-                self._json(lib.merge_plan(ids))  # pyright: ignore[reportUnknownArgumentType]
-            else:
-                self._json(lib.queue_merge(ids, str(body.get("people") or ""),  # pyright: ignore[reportUnknownArgumentType]
-                                           str(body.get("title") or ""),
-                                           str(body.get("collection") or "")),
-                           HTTPStatus.CREATED)
-            return
-        merge_action = re.fullmatch(r"/api/library/merge/(\d+)/(discard|forget)", path)
-        if method == "POST" and merge_action:
-            self._body()
-            job_id = int(merge_action.group(1))
-            if merge_action.group(2) == "discard":
-                lib.discard_merge(job_id)
-            elif self.server.pipeline is not None:
-                self.server.pipeline.forget_merge(job_id)
-            self._json({"ok": True})
-            return
-        if method == "GET" and path == "/api/library/review":
-            self._json({"items": lib.review_items()})
-            return
-        if method == "POST" and path == "/api/library/decide":
-            body = self._body()
-            lib.decide(str(body.get("path") or ""), str(body.get("keep") or ""),
-                       str(body.get("people") or ""), str(body.get("title") or ""),
-                       str(body.get("collection") or ""))
-            self._json({"ok": True})
-            return
-        if method == "POST" and path in ("/api/library/open", "/api/library/reveal",
-                                         "/api/library/rename", "/api/library/trash"):
-            body = self._body()
-            target = str(body.get("path") or "")
-            action = path.rsplit("/", 1)[1]
-            if action == "rename":
-                self._json(lib.rename(target, str(body.get("people") or ""),
-                                      str(body.get("title") or ""),
-                                      str(body.get("collection") or "")))
-                return
-            if action == "trash":
-                lib.trash(target)
-            else:
-                lib.open(target, reveal=action == "reveal")
-            self._json({"ok": True})
-            return
-        raise ApiError(HTTPStatus.NOT_FOUND, f"no such endpoint: {method} {path}")
+    @app.post("/api/downloads/bulk", status_code=HTTPStatus.CREATED)
+    def add_bulk(body: BulkIn) -> dict[str, Any]:
+        return {"added": len(mgr.add_bulk(body.urls))}
 
-    def _events(self) -> None:
-        mgr = self.server.manager
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", "text/event-stream")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Connection", "keep-alive")
-        self.end_headers()
-        self.close_connection = True
-        seen = -1
-        last_sent = 0.0
-        while not self.server.stopping.is_set():
-            version = mgr.wait_for_change(seen, KEEPALIVE)
-            if version == seen:
-                self.wfile.write(b": keepalive\n\n")
-            else:
-                pause = EVENT_INTERVAL - (time.monotonic() - last_sent)
-                if pause > 0:
-                    time.sleep(pause)
-                state = self.server.state()
-                seen = state["version"]
-                self.wfile.write(f"data: {json.dumps(state)}\n\n".encode())
-                last_sent = time.monotonic()
-            self.wfile.flush()
+    @app.post("/api/downloads/clear")
+    def clear(_: Empty) -> dict[str, Any]:
+        return {"removed": mgr.clear_finished()}
+
+    @app.post("/api/downloads/import")
+    def import_waiting(_: Empty) -> dict[str, Any]:
+        moved, problems = mgr.import_waiting()
+        return {"moved": moved, "problems": problems}
+
+    @app.delete("/api/downloads/{download_id}")
+    def remove(download_id: int) -> dict[str, Any]:
+        mgr.remove(download_id)
+        return {"ok": True}
+
+    @app.post("/api/downloads/{download_id}/retry")
+    def retry(download_id: int, _: Empty) -> dict[str, Any]:
+        mgr.retry(download_id)
+        return {"ok": True}
+
+    @app.post("/api/downloads/{download_id}/cancel")
+    def cancel(download_id: int, _: Empty) -> dict[str, Any]:
+        mgr.cancel(download_id)
+        return {"ok": True}
+
+    @app.post("/api/downloads/{download_id}/name")
+    def name_item(download_id: int, body: NameItemIn) -> dict[str, Any]:
+        mgr.name_item(download_id, body.name, body.page_title)
+        learn_skips(body.page_title, body.roles)
+        return {"ok": True}
+
+    # ── the pipeline ──
+
+    def pipeline() -> PipelineStatus:
+        if srv.pipeline is None:
+            raise ApiError(HTTPStatus.CONFLICT, "nothing is encoded in download-only mode")
+        return srv.pipeline
+
+    @app.post("/api/pipeline/pause")
+    def pause(_: Empty) -> dict[str, Any]:
+        pipeline().pause()
+        return {"ok": True}
+
+    @app.post("/api/pipeline/stop")
+    def stop_now(_: Empty) -> dict[str, Any]:
+        pipeline().stop_now()
+        return {"ok": True}
+
+    @app.post("/api/pipeline/resume")
+    def resume(_: Empty) -> dict[str, Any]:
+        pipeline().resume()
+        return {"ok": True}
+
+    # ── the library ──
+
+    @app.get("/api/library")
+    def library(view: str = "all", q: str = "", person: str = "", collection: str = "",
+                resolution: str = "", tag: str = "", offset: str = "", sort: str = "",
+                order: str = "") -> dict[str, Any]:
+        try:
+            start = max(0, int(offset or 0))
+        except ValueError as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "offset is a number") from exc
+        if order not in ("", "asc", "desc"):
+            raise ApiError(HTTPStatus.BAD_REQUEST, "order is asc or desc")
+        return lib.query(view or "all", q, person, collection, resolution, tag, start,
+                         sort=sort or "name", desc=None if not order else order == "desc")
+
+    @app.get("/api/library/video")
+    def video(path: str = "") -> dict[str, Any]:
+        return lib.video(path)
+
+    def image(path: str, strip: bool) -> Response:
+        try:
+            data = (lib.filmstrip if strip else lib.thumbnail)(path)
+        except LibraryError as exc:
+            raise ApiError(HTTPStatus.NOT_FOUND, str(exc)) from exc
+        return Response(data, media_type="image/jpeg")
+
+    @app.get("/api/thumb")
+    def thumb(path: str = "") -> Response:
+        return image(path, strip=False)
+
+    @app.get("/api/strip")
+    def strip(path: str = "") -> Response:
+        return image(path, strip=True)
+
+    @app.get("/api/library/parts")
+    def part_groups() -> dict[str, Any]:
+        return {"groups": lib.part_groups()}
+
+    @app.post("/api/library/duplicates/dismiss")
+    def dismiss_duplicates(body: IdsIn) -> dict[str, Any]:
+        lib.dismiss_duplicates(body.ids)
+        return {"ok": True}
+
+    @app.post("/api/library/parts/dismiss")
+    def dismiss_parts(body: IdsIn) -> dict[str, Any]:
+        lib.dismiss_parts(body.ids)
+        return {"ok": True}
+
+    @app.post("/api/library/merge/plan")
+    def merge_plan(body: IdsIn) -> dict[str, Any]:
+        return lib.merge_plan(body.ids)
+
+    @app.post("/api/library/merge", status_code=HTTPStatus.CREATED)
+    def merge(body: MergeIn) -> dict[str, Any]:
+        return lib.queue_merge(body.ids, body.people, body.title, body.collection)
+
+    @app.post("/api/library/merge/{job_id}/discard")
+    def discard_merge(job_id: int, _: Empty) -> dict[str, Any]:
+        lib.discard_merge(job_id)
+        return {"ok": True}
+
+    @app.post("/api/library/merge/{job_id}/forget")
+    def forget_merge(job_id: int, _: Empty) -> dict[str, Any]:
+        if srv.pipeline is not None:
+            srv.pipeline.forget_merge(job_id)
+        return {"ok": True}
+
+    @app.get("/api/library/review")
+    def review() -> dict[str, Any]:
+        return {"items": lib.review_items()}
+
+    @app.post("/api/library/decide")
+    def decide(body: DecideIn) -> dict[str, Any]:
+        lib.decide(body.path, body.keep, body.people, body.title, body.collection)
+        return {"ok": True}
+
+    @app.post("/api/library/open")
+    def open_file(body: PathIn) -> dict[str, Any]:
+        lib.open(body.path)
+        return {"ok": True}
+
+    @app.post("/api/library/reveal")
+    def reveal(body: PathIn) -> dict[str, Any]:
+        lib.open(body.path, reveal=True)
+        return {"ok": True}
+
+    @app.post("/api/library/rename")
+    def rename(body: RenameIn) -> dict[str, Any]:
+        return lib.rename(body.path, body.people, body.title, body.collection)
+
+    @app.post("/api/library/trash")
+    def trash(body: PathIn) -> dict[str, Any]:
+        lib.trash(body.path)
+        return {"ok": True}
+
+    return app
 
 
-class ClipvaultServer(ThreadingHTTPServer):
-    daemon_threads = True   # an open event stream never holds up quitting
-    # SO_REUSEADDR only skips TIME_WAIT on POSIX, but on Windows it lets a second server bind
-    # a port that's already listening — the busy port would never be noticed.
-    allow_reuse_address = sys.platform != "win32"
+# ── the server ───────────────────────────────────────────────────────
+
+
+class _UvicornLog(logging.Handler):
+    """uvicorn's own errors as one line each; its info and warnings (a client sending
+    garbage, a hang-up) aren't worth the pipeline display's space."""
+
+    def emit(self, record: logging.LogRecord) -> None:
+        warn(f"Web page: {record.getMessage()}")
+
+
+def _quiet_uvicorn() -> None:
+    for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
+        logger = logging.getLogger(name)
+        logger.handlers = [_UvicornLog()] if name == "uvicorn.error" else []
+        logger.setLevel(logging.ERROR)
+        logger.propagate = False
+
+
+def _bind(port: int) -> socket.socket:
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        # SO_REUSEADDR only skips TIME_WAIT on POSIX, but on Windows it lets a second server
+        # bind a port that's already listening — the busy port would never be noticed.
+        if sys.platform != "win32":
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("127.0.0.1", port))
+        sock.listen(128)
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
+class ClipvaultServer:
+    """The app, its listening socket (bound on construction, so a busy port shows at once)
+    and the uvicorn thread serving it."""
 
     def __init__(self, manager: DownloadManager, port: int = DEFAULT_PORT,
-                 pipeline: PipelineStatus | None = None) -> None:
+                 pipeline: PipelineStatus | None = None, hosts: Iterable[str] = ()) -> None:
         self.manager = manager
         self.pipeline = pipeline   # None in download-only mode
         self.library = Library(manager.library, manager.db, manager.lock, pipeline)
         self.stopping = threading.Event()
         self.indexer: Indexer | None = None   # set by whoever runs one
-        super().__init__(("127.0.0.1", port), Handler)
+        self.hosts = frozenset(hosts) - LOCAL_HOSTS   # names besides localhost, normalised
+        self.socket = _bind(port)
+        self.server_address: tuple[str, int] = self.socket.getsockname()[:2]
+        self.app = create_app(self)
+        self._uvicorn: uvicorn.Server | None = None
+        self._thread: threading.Thread | None = None
+
+    @property
+    def port(self) -> int:
+        return self.server_address[1]
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/"
+
+    # ── who may ask ──
+
+    def host_allowed(self, host: str) -> bool:
+        """The Host header names this server: localhost on its own port, or a configured
+        name (on any port: `tailscale serve` may publish it on another HTTPS port)."""
+        name, port = split_host(host)
+        if name in LOCAL_HOSTS:
+            return port == self.port
+        return name in self.hosts
+
+    def is_local(self, host: str) -> bool:
+        """The request names the Mac itself (it may still have come through a proxy)."""
+        return split_host(host)[0] in LOCAL_HOSTS
+
+    def origin_allowed(self, origin: str, host: str) -> bool:
+        """The page that sent it is this server's own: the same host and port, over http
+        on the Mac and https under a configured name."""
+        parts = urlsplit(origin)
+        scheme = "http" if self.is_local(host) else "https"
+        return parts.scheme == scheme and parts.netloc.lower() == host.strip().lower()
+
+    # ── what the page shows ──
 
     def state(self) -> dict[str, Any]:
         """Everything the page shows: the downloads, and the pipeline when there is one."""
@@ -451,27 +656,61 @@ class ClipvaultServer(ThreadingHTTPServer):
         state["index"] = self.indexer.snapshot() if self.indexer is not None else None
         return state
 
-    def handle_error(self, request: Any, client_address: Any) -> None:
-        """A client that hangs up or sends garbage isn't worth a traceback over the pipeline's
-        display; anything else gets one line."""
-        exc = sys.exc_info()[1]
-        if isinstance(exc, ConnectionError | TimeoutError):
-            return
-        warn(f"Web page: {type(exc).__name__}: {exc}")
+    async def event_stream(self) -> AsyncIterator[bytes]:
+        mgr = self.manager
+        seen = -1
+        last_sent = 0.0
+        last_write = time.monotonic()
+        while not self.stopping.is_set():
+            version = await run_in_threadpool(mgr.wait_for_change, seen, EVENT_SLICE)
+            if self.stopping.is_set():
+                return
+            if version == seen:
+                if time.monotonic() - last_write >= KEEPALIVE:
+                    yield b": keepalive\n\n"
+                    last_write = time.monotonic()
+                continue
+            pause = EVENT_INTERVAL - (time.monotonic() - last_sent)
+            if pause > 0:
+                await anyio.sleep(pause)
+            state = await run_in_threadpool(self.state)
+            seen = state["version"]
+            yield f"data: {json.dumps(state)}\n\n".encode()
+            last_sent = last_write = time.monotonic()
 
-    @property
-    def url(self) -> str:
-        return f"http://127.0.0.1:{self.server_address[1]}/"
+    # ── running ──
 
     def start(self) -> threading.Thread:
-        thread = threading.Thread(target=self.serve_forever, name="clipvault-web", daemon=True)
+        _quiet_uvicorn()
+        config = uvicorn.Config(
+            self.app, log_config=None, access_log=False, lifespan="off", http="h11",
+            ws="none", loop="asyncio",
+            # Behind `tailscale serve` every request comes from 127.0.0.1, with X-Forwarded-*
+            # headers anything local could forge: nothing is taken from them.
+            proxy_headers=False,
+            # An open event stream ends within EVENT_SLICE of stop(); this is the backstop.
+            timeout_graceful_shutdown=2,
+        )
+        server = uvicorn.Server(config)
+        self._uvicorn = server
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [self.socket]},
+                                  name="clipvault-web", daemon=True)
         thread.start()
+        self._thread = thread
+        deadline = time.monotonic() + 10
+        while not server.started and thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.01)
         return thread
 
     def stop(self) -> None:
         self.stopping.set()
-        self.shutdown()
-        self.server_close()
+        if self._uvicorn is not None and self._thread is not None:
+            self._uvicorn.should_exit = True
+            self._thread.join(5)
+            if self._thread.is_alive():
+                self._uvicorn.force_exit = True
+                self._thread.join(2)
+        self.socket.close()
 
 
 # What a busy port raises: EADDRINUSE on POSIX; on Windows the socket's own WSAEADDRINUSE.
@@ -483,15 +722,15 @@ def port_busy(exc: OSError) -> bool:
 
 
 def bind_server(manager: DownloadManager, port: int = DEFAULT_PORT,
-                pipeline: PipelineStatus | None = None,
-                tries: int = PORT_TRIES) -> ClipvaultServer:
+                pipeline: PipelineStatus | None = None, tries: int = PORT_TRIES,
+                hosts: Iterable[str] = ()) -> ClipvaultServer:
     """A server on *port*, or on the next free one after it when it's taken (another
     library's clipvault, or anything else). Any error but a busy port is raised as it is, and
     so is the last busy port's when none of the *tries* ports was free."""
     last = min(port + tries, 65536) - 1
     for candidate in range(port, last + 1):
         try:
-            return ClipvaultServer(manager, candidate, pipeline=pipeline)
+            return ClipvaultServer(manager, candidate, pipeline=pipeline, hosts=hosts)
         except OSError as exc:
             if not port_busy(exc) or candidate == last:
                 raise

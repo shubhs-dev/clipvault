@@ -6,11 +6,13 @@ import http.client
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 from urllib.parse import quote
 
 import pytest
+from fastapi.testclient import TestClient
 
 from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager, move_file
@@ -56,24 +58,23 @@ def fake_ytdlp(tmp_path, monkeypatch):
 
 
 class Client:
+    """The API through FastAPI's TestClient (no socket), as the page on 127.0.0.1 asks."""
+
     def __init__(self, server: ClipvaultServer) -> None:
         self.port = server.server_address[1]
+        self.http = TestClient(server.app, base_url=f"http://127.0.0.1:{self.port}")
 
     def request(self, method: str, path: str, body=None, headers=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        hdrs = {"Host": f"127.0.0.1:{self.port}", **(headers or {})}
-        data = None
+        hdrs = dict(headers or {})
+        content = None
         if body is not None:
-            data = json.dumps(body).encode()
+            content = json.dumps(body).encode()
             hdrs.setdefault("Content-Type", "application/json")
-        conn.request(method, path, body=data, headers=hdrs)
-        res = conn.getresponse()
-        raw = res.read()
-        conn.close()
+        res = self.http.request(method, path, content=content, headers=hdrs)
         try:
-            return res.status, json.loads(raw)
+            return res.status_code, res.json()
         except ValueError:
-            return res.status, raw
+            return res.status_code, res.content
 
     def get(self, path, **kw):
         return self.request("GET", path, **kw)
@@ -111,13 +112,14 @@ def serve(library):
     """Start a server on a free port: serve(dest=None) → (client, manager)."""
     started = []
 
-    def start(dest: Path | None = None, title_fetcher=None):
+    def start(dest: Path | None = None, title_fetcher=None, hosts=(), listen=False):
         db = LibraryDB.open(library, shared=True)
         kwargs = {"title_fetcher": title_fetcher} if title_fetcher else {}
         manager = DownloadManager(library, db, dest=dest, workers=2, **kwargs)
-        server = ClipvaultServer(manager, port=0)
+        server = ClipvaultServer(manager, port=0, hosts=hosts)
         manager.start()
-        server.start()
+        if listen:
+            server.start()
         started.append((server, manager, db))
         return Client(server), manager
 
@@ -198,15 +200,107 @@ def test_foreign_hosts_origins_and_non_json_writes_are_refused(serve):
     client, _ = serve()
     assert client.get("/api/state", headers={"Host": "evil.example:80"})[0] == 403
     assert client.get("/api/state", headers={"Host": f"localhost:{client.port}"})[0] == 200
+    assert client.get("/api/state", headers={"Host": f"localhost:{client.port + 1}"})[0] == 403
+    assert client.get("/", headers={"Host": "evil.example"})[0] == 403        # the page too
     status, _ = client.post("/api/downloads", {"url": "https://x/a", "name": "A - B - C"},
                             headers={"Origin": "https://evil.example"})
     assert status == 403
     status, _ = client.post("/api/downloads", {"url": "https://x/a"},
                             headers={"Content-Type": "text/plain"})
     assert status == 415
+    status, _ = client.request("POST", "/api/downloads/clear",
+                               headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert status == 415
     assert client.state()["downloads"] == []
     assert client.get("/api/nothing")[0] == 404
     assert client.request("DELETE", "/api/downloads/99")[0] == 404
+
+
+def test_a_configured_host_is_allowed_over_https_only(serve):
+    client, _ = serve(hosts=["mac.tail1.ts.net"])
+    ts = {"Host": "mac.tail1.ts.net"}
+    assert client.get("/api/state", headers=ts)[0] == 200
+    assert client.get("/api/state", headers={"Host": "mac.tail1.ts.net:8443"})[0] == 200
+    assert client.get("/api/state", headers={"Host": "other.tail1.ts.net"})[0] == 403
+    assert client.post("/api/downloads/clear", headers={
+        **ts, "Origin": "https://mac.tail1.ts.net"})[0] == 200
+    for origin in ("http://mac.tail1.ts.net", "https://evil.example",
+                   f"http://127.0.0.1:{client.port}", "null"):
+        assert client.post("/api/downloads/clear", headers={**ts, "Origin": origin})[0] == 403
+    # The Mac's own page is still http on its port.
+    assert client.post("/api/downloads/clear", headers={
+        "Origin": f"http://127.0.0.1:{client.port}"})[0] == 200
+
+
+def test_bad_bodies_get_an_error_not_a_crash(serve):
+    client, _ = serve()
+    status, data = client.request("POST", "/api/name", headers={"Content-Type": "application/json"})
+    assert status == 400 and data["error"]
+    status, data = client.post("/api/library/parts/dismiss", {"ids": ["a", "b"]})
+    assert status == 400 and "ids" in data["error"]
+    status, data = client.post("/api/downloads/bulk", {"urls": "not a list"})
+    assert status == 400
+    status, _ = client.request("POST", "/api/name", headers={"Content-Type": "application/json"},
+                               body=None)
+    assert status == 400
+    assert client.post("/api/name", {"title": None})[0] == 200     # null text reads as ""
+
+
+def test_responses_carry_the_security_headers(serve):
+    client, _ = serve()
+    res = client.http.get("/api/state")
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["x-frame-options"] == "DENY"
+    assert res.headers["cache-control"] == "no-store"
+    assert client.http.get("/api/nothing").headers["x-frame-options"] == "DENY"
+
+
+def test_the_api_describes_itself(serve):
+    client, _ = serve()
+    status, schema = client.get("/openapi.json")
+    assert status == 200 and "/api/library/rename" in schema["paths"]
+
+
+def _read_events(port: int, count: int) -> list[dict]:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    conn.request("GET", "/api/events", headers={"Host": f"127.0.0.1:{port}"})
+    res = conn.getresponse()
+    assert res.status == 200 and res.getheader("Content-Type").startswith("text/event-stream")
+    events = []
+    while len(events) < count:
+        line = res.fp.readline().decode()
+        if line.startswith("data: "):
+            events.append(json.loads(line[6:]))
+    conn.close()
+    return events
+
+
+def test_the_event_stream_sends_the_state_and_each_change(serve):
+    client, manager = serve(listen=True)
+    got: list[dict] = []
+    reader = threading.Thread(target=lambda: got.extend(_read_events(client.port, 2)))
+    reader.start()
+    time.sleep(0.5)
+    manager.notify()
+    reader.join(10)
+    assert len(got) == 2 and got[1]["version"] > got[0]["version"]
+    assert got[0]["downloads"] == [] and "pipeline" in got[0]
+
+
+def test_stopping_with_an_open_event_stream_is_prompt(library):
+    db = LibraryDB.open(library, shared=True)
+    manager = DownloadManager(library, db)
+    server = ClipvaultServer(manager, port=0)
+    server.start()
+    conn = http.client.HTTPConnection("127.0.0.1", server.port, timeout=10)
+    conn.request("GET", "/api/events", headers={"Host": f"127.0.0.1:{server.port}"})
+    assert conn.getresponse().status == 200
+    began = time.monotonic()
+    server.stop()
+    assert time.monotonic() - began < 2.5
+    conn.close()
+    manager.shutdown()
+    db.close()
 
 
 # ── downloading into the library ───────────────────────────────────────
@@ -394,12 +488,15 @@ def test_move_file_clears_an_old_runs_partial_copy(tmp_path, monkeypatch):
 
 def test_a_garbled_request_or_hang_up_prints_no_traceback(serve, capsys):
     import socket
-    client, _ = serve()
+    client, _ = serve(listen=True)
     with socket.create_connection(("127.0.0.1", client.port)) as sock:
         sock.sendall(b"\x16\x03\x01 not http at all\r\n\r\n")
         sock.close()
     time.sleep(0.3)
-    assert client.get("/api/state")[0] == 200            # still serving
+    conn = http.client.HTTPConnection("127.0.0.1", client.port, timeout=5)
+    conn.request("GET", "/api/state", headers={"Host": f"127.0.0.1:{client.port}"})
+    assert conn.getresponse().status == 200              # still serving
+    conn.close()
     assert "Traceback" not in capsys.readouterr().err
 
 
