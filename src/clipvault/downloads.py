@@ -21,7 +21,6 @@ blocks on.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import shutil
@@ -35,8 +34,6 @@ from urllib.parse import urlsplit, urlunsplit
 from clipvault import core, fetcher, naming
 from clipvault.db import INCOMING_DIR, Download, LibraryDB
 
-LEGACY_QUEUE_FILE = ".video-download-queue.json"
-MIGRATED_SUFFIX = ".migrated"
 # The statuses where a download is waiting on, or running in, the engine.
 ACTIVE = ("queued", "downloading")
 # Finished one way or another: what "clear finished" removes.
@@ -167,11 +164,9 @@ class DownloadManager:
 
     # ── lifecycle ──
 
-    def start(self) -> int:
-        """Load the queue, import an old video-download queue file, and start what's queued.
-        Returns how many entries the old queue file contributed."""
+    def start(self) -> None:
+        """Load the queue and start what's queued."""
         with self.lock:
-            imported = self._import_legacy_queue()
             for dl in self.db.downloads():
                 assert dl.id is not None
                 if dl.status == "downloading":   # interrupted: yt-dlp resumes its .part
@@ -184,7 +179,6 @@ class DownloadManager:
                 elif dl.status == "naming" and not dl.page_title:
                     self._fetch_title(dl)
             self._bump()
-        return imported
 
     def shutdown(self, grace: float = fetcher.STOP_GRACE) -> int:
         """Stop every running download: asked to stop, then killed after *grace* seconds
@@ -198,39 +192,6 @@ class DownloadManager:
     def running(self) -> int:
         """Downloads with a yt-dlp running right now."""
         return self.engine.running
-
-    def _import_legacy_queue(self) -> int:
-        """Rows from video-download's `.video-download-queue.json` in the download folder,
-        once; the file is then renamed `.migrated`."""
-        path = self.target / LEGACY_QUEUE_FILE
-        if not path.is_file():
-            return 0
-        try:
-            data: Any = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return 0
-        raw_items: Any = data.get("items") if isinstance(data, dict) else None
-        count = 0
-        for raw in raw_items if isinstance(raw_items, list) else []:
-            if not isinstance(raw, dict) or not isinstance(raw.get("url"), str):
-                continue
-            status = raw.get("status")
-            dl = Download(url=raw["url"], name=str(raw.get("name") or ""),
-                          error=str(raw.get("error") or ""), added_at=str(raw.get("added") or ""))
-            if status == "done":
-                # It was saved into this folder by name; find it so it can be imported.
-                matches = [p for p in self.target.glob(f"{_glob_escape(dl.name)}.*")
-                           if p.suffix.lower() in core.VIDEO_EXTS] if dl.name else []
-                dl.status = "downloaded"
-                dl.file = str(matches[0]) if len(matches) == 1 else ""
-            elif status in ("failed", "cancelled"):
-                dl.status = status
-            else:
-                dl.status = "queued"
-            self.db.save_download(dl)
-            count += 1
-        path.rename(path.with_name(path.name + MIGRATED_SUFFIX))
-        return count
 
     # ── change notification ──
 
@@ -597,6 +558,3 @@ def _overall(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "speed": sum(fetcher.rate_bytes(r["speed"]) for r in running),
     }
 
-
-def _glob_escape(text: str) -> str:
-    return "".join(f"[{c}]" if c in "*?[" else c for c in text)

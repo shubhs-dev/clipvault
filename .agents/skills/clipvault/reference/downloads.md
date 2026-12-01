@@ -43,8 +43,6 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   pipeline's on the main thread (WAL).
 - On shutdown the running rows keep `downloading` (`_closing` stops `_on_done` from marking them
   cancelled) and `start()` requeues them.
-- `.video-download-queue.json` (an earlier tool's queue) in the target folder is imported once
-  and renamed `.migrated`.
 - **Clearing** or removing a download that got somewhere (`downloaded`/`imported`) only sets
   `cleared` (schema 5). It stays on record so `seen()` can say "already downloaded on …, now
   at …" when the same video's link is pasted again: a warning, never a block.

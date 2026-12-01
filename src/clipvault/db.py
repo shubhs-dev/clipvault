@@ -1,8 +1,8 @@
 """clipvault's library database: a single SQLite file in the library root.
 
-`.clipvault.db` replaces the old `.optimiselib.json` log. It needs no server (Python's
-built-in sqlite3), and unlike the log it identifies a video by *what it is* — its set of
-people, title and collection (core.parse_name) — rather than by its exact filename, so
+`.clipvault.db` needs no server (Python's built-in sqlite3). It identifies a video by *what it
+is* — its set of people, title and collection (core.parse_name) — rather than by its exact
+filename, so
 reordered people or a hand rename don't make a known video look new, and duplicates are
 found across the whole library rather than in one folder.
 
@@ -29,13 +29,10 @@ from pathlib import Path, PurePosixPath
 from clipvault import core
 
 DB_NAME = ".clipvault.db"
-# What the database was called before clipvault: `.vidlib.db` (this app's old name), and
-# before that `.optimiselib.db`. Adopted on first open, newest name first.
-OLD_DB_NAMES = (".vidlib.db", ".optimiselib.db")
+# What the database was called before clipvault (this app's old name); adopted on first open.
+OLD_DB_NAMES = (".vidlib.db",)
 # SQLite's WAL-mode companions, which belong to the database file and move with it.
 _DB_SIDECARS = ("", "-wal", "-shm")
-JSON_LOG_NAME = ".optimiselib.json"
-MIGRATED_SUFFIX = ".migrated"
 REVIEW_DIR = "_review"
 # Where downloads are written until they finish; the library scan never looks inside, so a
 # half-downloaded file is never recorded (a file in any other subfolder counts as sorted).
@@ -59,7 +56,7 @@ OLD_CACHE_DIR = ".vidlib-cache"
 SCHEMA_VERSION = 7
 
 # Statuses a row can have. "compressed" is a known, already-compressed file that hasn't been
-# sorted yet (the old log's "reconciled"); "missing" is a row whose file has disappeared.
+# sorted yet; "missing" is a row whose file has disappeared.
 STATUSES = ("sorted", "compressed", "awaiting_trip", "skipped", "review", "failed", "missing")
 
 _SCHEMA = """
@@ -736,85 +733,3 @@ class LibraryDB:
             yield from self.conn.execute("SELECT * FROM events ORDER BY id")
         else:
             yield from self.conn.execute("SELECT * FROM events WHERE path = ? ORDER BY id", (path,))
-
-
-# ── One-time import of the old JSON log ────────────────────────────────
-
-
-def _json_entry_path(name: str, entry: dict[str, object]) -> str:
-    """Where a log entry's file lives: its recorded destination, _review/ for a parked
-    file, else the root (awaiting a trip, skipped, failed, reconciled-but-unsorted)."""
-    dest = entry.get("dest")
-    if isinstance(dest, str) and dest:
-        return dest.replace("\\", "/")
-    if entry.get("status") == "review":
-        return f"{REVIEW_DIR}/{name}"
-    return name
-
-
-def _num(entry: dict[str, object], key: str, default: float = 0) -> float:
-    value = entry.get(key)
-    return float(value) if isinstance(value, (int, float)) else default
-
-
-def import_json_log(root: Path, db: LibraryDB, rename: bool = True) -> int:
-    """Copy `.optimiselib.json` into the database, then rename it `.optimiselib.json.migrated`
-    (unless `rename` is False, as for a dry run's in-memory database).
-
-    Returns the number of entries imported (0 when there's no log). The old log's
-    "reconciled" marker retires here: a reconciled file that was still waiting in the root
-    becomes status "compressed" — known and already compressed — which is all the marker
-    ever meant. Size and mtime are read from the file where it still exists, so a later hand
-    rename can be recognised.
-    """
-    log_path = root / JSON_LOG_NAME
-    if not log_path.is_file():
-        return 0
-    try:
-        log = json.loads(log_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as exc:
-        raise RuntimeError(f"can't read {log_path.name}: {exc}") from exc
-    if not isinstance(log, dict):
-        raise RuntimeError(f"{log_path.name} isn't a log object")
-
-    imported = 0
-    for name, raw in log.items():  # pyright: ignore[reportUnknownVariableType]
-        if not isinstance(name, str) or not isinstance(raw, dict):
-            continue
-        entry: dict[str, object] = raw  # pyright: ignore[reportUnknownVariableType]
-        status = str(entry.get("status") or "sorted")
-        if status == "reconciled":
-            status = "compressed"
-        if status not in STATUSES:
-            status = "sorted"
-        path = _json_entry_path(name, entry)
-
-        video = Video(
-            path=path,
-            status=status,
-            height=core.resolution_height(str(entry.get("resolution") or "")),
-            bit_depth=int(_num(entry, "bit_depth", 8)),
-            has_sub=bool(entry.get("has_sub")),
-            duration=_num(entry, "duration"),
-            size=int(_num(entry, "compressed_size")),
-            source_height=int(_num(entry, "source_height")),
-            original_size=int(_num(entry, "original_size")),
-            backend=str(entry.get("backend") or ""),
-            failures=int(_num(entry, "failures")),
-            reason=str(entry.get("reason") or ""),
-            compared_with=str(entry.get("compared_with") or ""),
-            replaced=str(entry.get("replaced") or ""),
-            updated_at=str(entry.get("ts") or ""),
-        )
-        try:
-            st = (root / path).stat()
-            video.size, video.mtime = st.st_size, st.st_mtime
-        except OSError:
-            pass
-        db.upsert(video)
-        imported += 1
-
-    db.log_event(JSON_LOG_NAME, "migrated", f"{imported} entries")
-    if rename:
-        log_path.rename(log_path.with_name(log_path.name + MIGRATED_SUFFIX))
-    return imported
