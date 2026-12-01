@@ -5,11 +5,11 @@ from __future__ import annotations
 import pytest
 from conftest import needs
 
-from toolboxcli.vidlib import cli as vidlib
-from toolboxcli.vidlib.db import LibraryDB, Video
-from toolboxcli.vidlib.downloads import DownloadManager
-from toolboxcli.vidlib.library import Library, LibraryError
-from toolboxcli.vidlib.status import PipelineStatus
+from clipvault import cli as clipvault
+from clipvault.db import LibraryDB, Video
+from clipvault.downloads import DownloadManager
+from clipvault.library import Library, LibraryError
+from clipvault.status import PipelineStatus
 
 
 @pytest.fixture
@@ -70,7 +70,7 @@ def test_encoded_parts_merge_into_the_root_for_sorting_only(lib):
                "Trips/Alice, Bob - Lake P2 - Crossovers.mp4")
     job = library.queue_merge(ids, "Alice, Bob", "Lake", "Trips")
     with library.lock:
-        vidlib.run_merge(root, library.db, status.merge(job["id"]), status)
+        clipvault.run_merge(root, library.db, status.merge(job["id"]), status)
     merged = status.merge(job["id"])
     assert merged.state == "done" and merged.output == "Alice, Bob - Lake - Trips.mp4"
     assert (root / merged.output).is_file()
@@ -80,26 +80,26 @@ def test_encoded_parts_merge_into_the_root_for_sorting_only(lib):
         row = library.db.get(merged.output)
         assert row is not None and row.status == "compressed" and row.backend == "cpu"
         assert library.db.get("Trips/Alice - Lake P1 - Trips.mp4") is None
-    duration = vidlib.probe(root / merged.output)
+    duration = clipvault.probe(root / merged.output)
     assert duration is not None and duration[1] == pytest.approx(4.0, abs=0.5)
 
 
 @needs("ffmpeg", "ffprobe")
 def test_parts_the_library_has_as_done_are_never_re_encoded(lib):
-    # "lake part 3.mp4" has no encoder recorded — like a file vidlib found already sitting in
+    # "lake part 3.mp4" has no encoder recorded — like a file clipvault found already sitting in
     # a folder, or one from the old optimiselib log. The pipeline counts it as compressed by
     # its status, so the merge must too: re-encoding it would only lose quality.
     library, root, status = lib
     ids = _ids(library, "Trips/Alice - Lake P1 - Trips.mp4", "lake part 3.mp4")
     job = library.queue_merge(ids, "Alice", "Lake", "")                 # blank → Unknown
     with library.lock:
-        vidlib.run_merge(root, library.db, status.merge(job["id"]), status)
+        clipvault.run_merge(root, library.db, status.merge(job["id"]), status)
     merged = status.merge(job["id"])
     assert merged.state == "done" and merged.output == "Alice - Lake - Unknown.mp4"
     with library.lock:
         row = library.db.get(merged.output)
         assert row is not None and row.status == "compressed"       # sorted, not encoded
-        assert vidlib.already_done(row, 8, "auto")
+        assert clipvault.already_done(row, 8, "auto")
 
 
 @needs("ffmpeg", "ffprobe")
@@ -113,7 +113,7 @@ def test_a_part_the_library_doesnt_have_as_done_makes_the_merge_new_input(lib):
     job = status.queue_merge(["Trips/Alice - Lake P1 - Trips.mp4", "lake part 3.mp4"],
                              "Alice - Lake - Trips", ".mp4")
     with library.lock:
-        vidlib.run_merge(root, library.db, job, status)
+        clipvault.run_merge(root, library.db, job, status)
         assert job.state == "done" and library.db.get(job.output) is None   # gets encoded
 
 
@@ -125,7 +125,7 @@ def test_a_failed_merge_leaves_the_parts_alone(lib):
                                           "Trips/Alice, Bob - Lake P2 - Crossovers.mp4")],
                              "Alice - Lake - Trips", ".mp4")
     with library.lock:
-        vidlib.run_merge(root, library.db, job, status)
+        clipvault.run_merge(root, library.db, job, status)
     assert job.state in ("failed", "unverified")
     assert (root / "Trips" / "Alice, Bob - Lake P2 - Crossovers.mp4").is_file()
     assert not (root / "Alice - Lake - Trips.mp4").exists()

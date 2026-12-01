@@ -1,7 +1,7 @@
-"""A smoke test of vidlib's web page in a real browser. Skipped where Playwright isn't
+"""A smoke test of clipvault's web page in a real browser. Skipped where Playwright isn't
 installed (CI doesn't install it); run it locally after changing the page's script:
 
-    uv run --with playwright pytest tests/test_vidlib_ui.py
+    uv run --with playwright pytest tests/test_clipvault_ui.py
 
 CHROMIUM_PATH points it at a Chromium binary other than the one Playwright downloads.
 """
@@ -13,9 +13,9 @@ import sys
 
 import pytest
 
-from toolboxcli.vidlib.db import LibraryDB, Video
-from toolboxcli.vidlib.downloads import DownloadManager
-from toolboxcli.vidlib.server import VidlibServer
+from clipvault.db import LibraryDB, Video
+from clipvault.downloads import DownloadManager
+from clipvault.server import ClipvaultServer
 
 sync_api = pytest.importorskip("playwright.sync_api")
 
@@ -26,7 +26,7 @@ def page_url(tmp_path):
         db.upsert(Video(path="Lemonade Stand/DougDoug, Atrioc - Old - Lemonade Stand.mp4"))
     db = LibraryDB.open(tmp_path, shared=True)
     manager = DownloadManager(tmp_path, db)
-    server = VidlibServer(manager, port=0)
+    server = ClipvaultServer(manager, port=0)
     manager.start()
     server.start()
     yield server.url
@@ -88,7 +88,7 @@ def library_url(tmp_path):
             db.upsert(Video(path=path, height=720))
     db = LibraryDB.open(root, shared=True)
     manager = DownloadManager(root, db)
-    server = VidlibServer(manager, port=0)
+    server = ClipvaultServer(manager, port=0)
     manager.start()
     server.start()
     yield server.url, root
@@ -190,7 +190,7 @@ def test_pills_fill_the_fields_and_the_dialog_closes_easily(library_url):
 
 @pytest.fixture
 def parts_url(tmp_path):
-    from toolboxcli.vidlib.status import PipelineStatus
+    from clipvault.status import PipelineStatus
     root = tmp_path / "lib"
     (root / "Trips").mkdir(parents=True)
     with LibraryDB.open(root) as db:
@@ -201,7 +201,7 @@ def parts_url(tmp_path):
     db = LibraryDB.open(root, shared=True)
     manager = DownloadManager(root, db)
     status = PipelineStatus(on_change=manager.notify)   # as cli wires it
-    server = VidlibServer(manager, port=0, pipeline=status)
+    server = ClipvaultServer(manager, port=0, pipeline=status)
     manager.start()
     server.start()
     yield server.url, status

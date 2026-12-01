@@ -22,8 +22,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
-from toolboxcli.vidlib.core import normalize
-from toolboxcli.vidlib.naming import clean_title, loose_key
+from clipvault.core import normalize
+from clipvault.naming import clean_title, loose_key
 
 # ── Markers ──────────────────────────────────────────────────────────
 

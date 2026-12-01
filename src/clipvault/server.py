@@ -1,4 +1,4 @@
-"""vidlib's web server: the UI's page, a small JSON API, and a live event stream.
+"""clipvault's web server: the UI's page, a small JSON API, and a live event stream.
 
 stdlib only (ThreadingHTTPServer), listening on 127.0.0.1. Being local isn't protection on
 its own — any web page open in the browser can send requests to localhost — so:
@@ -29,15 +29,16 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from toolboxcli._common.console import warn
-from toolboxcli.vidlib import naming
-from toolboxcli.vidlib.downloads import DownloadManager
-from toolboxcli.vidlib.index import Indexer
-from toolboxcli.vidlib.library import Library, LibraryError
-from toolboxcli.vidlib.status import PipelineStatus
+
+from clipvault import naming
+from clipvault.downloads import DownloadManager
+from clipvault.index import Indexer
+from clipvault.library import Library, LibraryError
+from clipvault.status import PipelineStatus
 
 DEFAULT_PORT = 8642
 # How many ports from the requested one bind_server tries before giving up: enough for every
-# library on the Mac to have a vidlib running at once.
+# library on the Mac to have a clipvault running at once.
 PORT_TRIES = 20
 EVENT_INTERVAL = 0.25
 KEEPALIVE = 10.0
@@ -103,7 +104,7 @@ def _found(title: str, vocab: naming.Vocabulary, people: list[str],
 
 
 class Handler(BaseHTTPRequestHandler):
-    server: VidlibServer
+    server: ClipvaultServer
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format: str, *args: Any) -> None:   # noqa: A002
@@ -186,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if method == "GET" and path in _STATIC:
             name, content_type = _STATIC[path]
-            self._send(HTTPStatus.OK, files("toolboxcli.vidlib").joinpath(
+            self._send(HTTPStatus.OK, files("clipvault").joinpath(
                 "data", "web", name).read_bytes(), content_type)
             return
         if method == "GET" and path == "/api/state":
@@ -427,7 +428,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
 
 
-class VidlibServer(ThreadingHTTPServer):
+class ClipvaultServer(ThreadingHTTPServer):
     daemon_threads = True   # an open event stream never holds up quitting
     # SO_REUSEADDR only skips TIME_WAIT on POSIX, but on Windows it lets a second server bind
     # a port that's already listening — the busy port would never be noticed.
@@ -463,7 +464,7 @@ class VidlibServer(ThreadingHTTPServer):
         return f"http://127.0.0.1:{self.server_address[1]}/"
 
     def start(self) -> threading.Thread:
-        thread = threading.Thread(target=self.serve_forever, name="vidlib-web", daemon=True)
+        thread = threading.Thread(target=self.serve_forever, name="clipvault-web", daemon=True)
         thread.start()
         return thread
 
@@ -483,14 +484,14 @@ def port_busy(exc: OSError) -> bool:
 
 def bind_server(manager: DownloadManager, port: int = DEFAULT_PORT,
                 pipeline: PipelineStatus | None = None,
-                tries: int = PORT_TRIES) -> VidlibServer:
+                tries: int = PORT_TRIES) -> ClipvaultServer:
     """A server on *port*, or on the next free one after it when it's taken (another
-    library's vidlib, or anything else). Any error but a busy port is raised as it is, and
+    library's clipvault, or anything else). Any error but a busy port is raised as it is, and
     so is the last busy port's when none of the *tries* ports was free."""
     last = min(port + tries, 65536) - 1
     for candidate in range(port, last + 1):
         try:
-            return VidlibServer(manager, candidate, pipeline=pipeline)
+            return ClipvaultServer(manager, candidate, pipeline=pipeline)
         except OSError as exc:
             if not port_busy(exc) or candidate == last:
                 raise

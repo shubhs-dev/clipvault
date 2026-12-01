@@ -9,15 +9,15 @@ from urllib.parse import quote
 import pytest
 from conftest import needs
 
-from toolboxcli.vidlib.db import LibraryDB, Video
-from toolboxcli.vidlib.downloads import DownloadManager
-from toolboxcli.vidlib.server import VidlibServer
-from toolboxcli.vidlib.status import PipelineStatus
+from clipvault.db import LibraryDB, Video
+from clipvault.downloads import DownloadManager
+from clipvault.server import ClipvaultServer
+from clipvault.status import PipelineStatus
 
 
 def _files(root):
     return sorted(p.relative_to(root).as_posix() for p in root.rglob("*")
-                  if p.is_file() and not p.name.startswith(".vidlib"))
+                  if p.is_file() and not p.name.startswith(".clipvault"))
 
 
 @pytest.fixture
@@ -49,7 +49,7 @@ def client(library):
     db = LibraryDB.open(library, shared=True)
     manager = DownloadManager(library, db)
     status = PipelineStatus()
-    server = VidlibServer(manager, port=0, pipeline=status)
+    server = ClipvaultServer(manager, port=0, pipeline=status)
     manager.start()
     server.start()
     port = server.server_address[1]
@@ -217,7 +217,7 @@ def test_thumbnails_are_made_once_and_cached(client, library, make_video):
     assert status == 200 and image[:2] == b"\xff\xd8"          # a JPEG
     # Just the one frame (the indexer makes the filmstrip and fingerprint), named after the
     # file's size and mtime rather than its path, so renaming or filing it keeps it.
-    cached = [p.name for p in (library / ".vidlib-cache" / "thumbs").glob("*.jpg")]
+    cached = [p.name for p in (library / ".clipvault-cache" / "thumbs").glob("*.jpg")]
     assert len(cached) == 1 and "strip" not in cached[0]
     status, strip = client("GET", "/api/strip?path=" + quote("Peaks/Dee - Real - Peaks.mp4"))
     assert status == 200 and strip[:2] == b"\xff\xd8"
@@ -337,7 +337,7 @@ def test_the_hover_filmstrip_is_made_once_and_cached(client, library, make_video
     status, image = client("GET", f"/api/strip?path={path}")
     assert status == 200 and image[:2] == b"\xff\xd8"
     import subprocess
-    strip = next((library / ".vidlib-cache" / "thumbs").glob("*-strip12.jpg"))
+    strip = next((library / ".clipvault-cache" / "thumbs").glob("*-strip12.jpg"))
     size = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height",
                            "-of", "csv=p=0", str(strip)], capture_output=True, text=True).stdout
     assert size.strip() == "3840,180"                   # twelve 320-wide frames side by side
@@ -384,15 +384,15 @@ def test_parts_are_offered_and_a_dismissal_sticks(client, library):
 
 
 def test_rename_wont_file_into_an_ignored_folder(client, library):
-    (library / "Peaks" / ".vidlib-ignore").write_text("")
+    (library / "Peaks" / ".clipvault-ignore").write_text("")
     status, err = client("POST", "/api/library/rename", {
         "path": "Odd name.mp4", "people": "Dee", "title": "Hike", "collection": "Peaks"})
-    assert status == 409 and ".vidlib-ignore" in err["error"]
+    assert status == 409 and ".clipvault-ignore" in err["error"]
     assert (library / "Odd name.mp4").exists()
 
 
 def test_sort_orders_put_videos_with_nothing_to_sort_by_last():
-    from toolboxcli.vidlib.library import sort_videos
+    from clipvault.library import sort_videos
     videos = [
         Video(path="b.mp4", size=0, duration=30, mtime=200),
         Video(path="Peaks/Carol - Hike - Peaks.mp4", size=50, duration=0, mtime=100),

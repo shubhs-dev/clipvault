@@ -1,4 +1,4 @@
-"""vidlib's download engine and progress parsing, against a fake yt-dlp."""
+"""clipvault's download engine and progress parsing, against a fake yt-dlp."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from toolboxcli.vidlib import fetcher as engine
-from toolboxcli.vidlib.fetcher import Progress, parse_progress, rate_bytes
+from clipvault import fetcher as engine
+from clipvault.fetcher import Progress, parse_progress, rate_bytes
 
 
 @pytest.mark.parametrize("line, expected", [
@@ -192,7 +192,7 @@ def test_aria2c_reports_progress_every_second_and_its_summary_noise_is_dropped()
 @posix_only
 def test_stop_kills_a_download_that_ignores_the_terminate(fake_ytdlp):
     # Python waits for the pool's threads before it exits, so a download that shrugs off
-    # SIGTERM kept vidlib open after "Stopped." until it finished. stop() is bounded.
+    # SIGTERM kept clipvault open after "Stopped." until it finished. stop() is bounded.
     running = threading.Event()
     eng = engine.Engine(2, on_line=lambda *_a: running.set())
     job = engine.Job(1, "https://x/stubborn", fake_ytdlp / "1", "S")

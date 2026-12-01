@@ -1,4 +1,4 @@
-// vidlib's downloads page. All naming logic lives on the server (vidlib/naming.py); this
+// clipvault's downloads page. All naming logic lives on the server (clipvault/naming.py); this
 // script only sends what the user typed or clicked and renders what comes back.
 "use strict";
 
@@ -446,8 +446,8 @@ function renderState(state) {
   $("overall-bar").style.width = `${o.percent}%`;
   renderPipeline(state.pipeline);
   const enc = renderEncodeOverall(state.pipeline);
-  document.title = o.running ? `vidlib · ${Math.round(o.percent)}%`
-    : enc !== null ? `vidlib · encoding ${Math.round(enc)}%` : "vidlib";
+  document.title = o.running ? `clipvault · ${Math.round(o.percent)}%`
+    : enc !== null ? `clipvault · encoding ${Math.round(enc)}%` : "clipvault";
   renderIndex(state.index);
   const count = $("review-count");
   count.hidden = !state.review_count;
@@ -794,7 +794,7 @@ function thumbUrl(path) {
 // A light hover preview: after a short pause on a card, step through a filmstrip of frames
 // from across the video (one cached JPEG, made on first hover). Only where there's a real
 // pointer, and without the stepping when reduced motion is asked for.
-const STRIP_FRAMES = 12;   // as vidlib/library.py makes them
+const STRIP_FRAMES = 12;   // as clipvault/library.py makes them
 const canHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -1401,7 +1401,7 @@ function problemItems(data) {
   if (data.same_as && data.same_as.length) {
     const li = document.createElement("li");
     li.className = "same";
-    li.textContent = `Already in the library as ${data.same_as.join(", ")} — vidlib will treat ` +
+    li.textContent = `Already in the library as ${data.same_as.join(", ")} — clipvault will treat ` +
       "them as the same video and keep only the better copy. If they're different videos, " +
       "change the title.";
     items.push(li);
@@ -1621,10 +1621,10 @@ function showOrder(desc) {
   b.setAttribute("aria-label", desc ? "Descending" : "Ascending");
 }
 function saveSort() {
-  try { localStorage.setItem("vidlib-sort", JSON.stringify({ sort: lib.sort, desc: lib.desc })); } catch { /* private mode */ }
+  try { localStorage.setItem("clipvault-sort", JSON.stringify({ sort: lib.sort, desc: lib.desc })); } catch { /* private mode */ }
 }
 try {
-  const saved = JSON.parse(localStorage.getItem("vidlib-sort") || "null");
+  const saved = JSON.parse(localStorage.getItem("clipvault-sort") || "null");
   if (saved && [...$("lib-sort").options].some((o) => o.value === saved.sort)) {
     lib.sort = saved.sort;
     lib.desc = typeof saved.desc === "boolean" ? saved.desc : null;

@@ -5,12 +5,12 @@ and each frame it lands on goes both into the hover filmstrip (side by side, one
 shrunk to 9x8 greyscale, into the fingerprint (core.dhash); one more seek, a tenth of the
 way in, is the thumbnail. A fast seek costs the same however long the video is.
 
-Images are cached in `.vidlib-cache/thumbs/` under a key made from the file's size and
+Images are cached in `.clipvault-cache/thumbs/` under a key made from the file's size and
 modified time, not its path: renaming or filing a video keeps its images, and a re-encode
 (new size and mtime) gets fresh ones. prune_cache() drops the images no video has any more.
 
 The Indexer is the web page's background worker: it walks every video still missing
-something, one at a time and at low priority, so browsing finds everything ready; `vidlib
+something, one at a time and at low priority, so browsing finds everything ready; `clipvault
 -I` does the same pass in the terminal and exits.
 """
 
@@ -28,10 +28,10 @@ from typing import Any, cast
 
 from toolboxcli._common.console import warn
 from toolboxcli._common.tooling import detached_kwargs
-from toolboxcli.vidlib import core
-from toolboxcli.vidlib.db import Video
 
-CACHE_DIR = ".vidlib-cache"
+from clipvault import core
+from clipvault.db import CACHE_DIR, Video
+
 THUMB_WIDTH = 480
 STRIP_FRAMES = core.FP_FRAMES       # the filmstrip's frames are the fingerprint's
 STRIP_WIDTH = 320
@@ -279,7 +279,7 @@ def needs(video: Video, cached: set[str]) -> bool:
 
 def prune_cache(root: Path, videos: list[Video]) -> tuple[int, int]:
     """Delete the cached images no video has any more (deleted, re-encoded, or named by an
-    older vidlib after the file's path). Returns (files, bytes) removed."""
+    older clipvault after the file's path). Returns (files, bytes) removed."""
     keep: set[str] = set()
     for v in videos:
         thumb, strip = cache_paths(Path(), v.size, v.mtime)
@@ -340,7 +340,7 @@ class Indexer:
         self._thread: threading.Thread | None = None
 
     def start(self) -> None:
-        self._thread = threading.Thread(target=self._loop, name="vidlib-index", daemon=True)
+        self._thread = threading.Thread(target=self._loop, name="clipvault-index", daemon=True)
         self._thread.start()
 
     def wake(self) -> None:

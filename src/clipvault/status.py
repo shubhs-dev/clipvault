@@ -234,9 +234,9 @@ class PipelineStatus:
 
 
 class KeepAwake:
-    """Hold a macOS `caffeinate -i` assertion while vidlib has work, so a MacBook doesn't
+    """Hold a macOS `caffeinate -i` assertion while clipvault has work, so a MacBook doesn't
     idle-sleep mid-download or mid-encode. `-w` ties it to this process, so it can never
-    outlive vidlib. Does nothing elsewhere, or without caffeinate."""
+    outlive clipvault. Does nothing elsewhere, or without caffeinate."""
 
     def __init__(self) -> None:
         self._proc: subprocess.Popen[bytes] | None = None

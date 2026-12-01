@@ -1,5 +1,5 @@
 """
-vidlib — A video library: download new videos, optimise them to 1080p, tag and sort them.
+clipvault — A video library: download new videos, optimise them to 1080p, tag and sort them.
 
 Runs continuously next to the library. While it runs, a web page at http://127.0.0.1:8642/
 (opened in your browser on start) downloads videos into the library: paste a URL and the
@@ -29,9 +29,9 @@ For every video that appears directly in the library root it will:
 Only files sitting directly in the root are touched. Subfolders — including the trip
 folders and any folder you use to stage files by hand — are left completely alone.
 _incoming/ is skipped entirely: it holds downloads that are still being written. So is any
-folder holding an empty file named .vidlib-ignore: what's in it isn't part of the library —
+folder holding an empty file named .clipvault-ignore: what's in it isn't part of the library —
 never recorded, shown, compared as a duplicate or filed into. Rows already recorded there
-(or for files you move into one) are forgotten.
+(or for files you move into one) are forgotten. The old name, .vidlib-ignore, works too.
 
 While a batch runs, an overall progress bar is pinned beneath the current file's: files
 done and left, a tally of outcomes (done / review / skipped / failed), elapsed time and ETA.
@@ -46,13 +46,16 @@ an addsub-style " - Sub" filename suffix. This works both for a subtitle already
 to a brand-new video, and for one dropped in later for a video that's already been optimised
 and filed into a trip folder.
 
-Everything vidlib knows lives in .vidlib.db, an SQLite file in the library root
+Everything clipvault knows lives in .clipvault.db, an SQLite file in the library root
 (no server). Before each poll it syncs that with the disk: a file you renamed or moved by
 hand keeps its history (so it's never re-encoded), files you add to folders yourself are
 recorded as they are, and files that have gone are marked missing. An old .optimiselib.json
 log is imported on the first run and kept as .optimiselib.json.migrated, and a library last
-used as optimiselib has its .optimiselib.db renamed .vidlib.db. A dry run works on an
-in-memory copy, so it changes nothing.
+used as optimiselib has its .optimiselib.db renamed .clipvault.db. A library last used as
+vidlib has its .vidlib.db renamed .clipvault.db and its .vidlib-cache/ renamed
+.clipvault-cache/ (only when the new name isn't there yet; with both, the old one is left alone
+and a warning says so). A dry run works on an in-memory copy, reading an old-named database
+where it is and renaming nothing.
 
 DOWNLOADS
 
@@ -76,10 +79,11 @@ The page also shows the pipeline: the file being encoded (preset, encoder, progr
 left), what's next, and what happened to recent files. Pause stops after the current file;
 Stop now also stops its encode, leaving the file in the root as it was. While anything
 downloads or encodes, the Mac is kept from idle-sleeping (caffeinate). If the library's disk
-is unplugged, vidlib waits — nothing is synced, so nothing is marked missing — until it's back.
+is unplugged, clipvault waits — nothing is synced, so nothing is marked missing — until it's back.
 
-One vidlib runs per library: a second one started on the same library (other than -n, -r,
--l or -D, which only read) stops and says where the first one's page is. vidlibs on
+One clipvault runs per library, and not beside an old vidlib either: it takes both
+.clipvault.lock and .vidlib.lock. A second one started on the same library (other than -n, -r,
+-l or -D, which only read) stops and says where the first one's page is. clipvaults on
 different libraries run side by side — when the port is taken, the page moves to the next
 free one, with a warning.
 
@@ -94,7 +98,7 @@ tiny greyscale picture, which stays the same through re-encoding, resizing and r
 ffmpeg pass per video makes it together with the thumbnail and the hover preview. While the
 page is open this happens in the background, at low priority, for every video still missing
 one (the Library tab shows how far it's got); -I does the whole library in one go and exits.
-The images are cached in .vidlib-cache/ (roughly 0.1–0.3 MB a video) under the file's size
+The images are cached in .clipvault-cache/ (roughly 0.1–0.3 MB a video) under the file's size
 and modified time, so renaming or filing a video keeps them; images of videos that have gone
 are deleted.
 
@@ -107,7 +111,7 @@ page, "Not the same video" hides a wrong match.
 With -A FILE... (adopt), videos you already have in good shape join the library without
 being encoded: each is moved into the root (from anywhere — another disk, a library folder)
 and recorded as already compressed, then tagged, compared against the library's copies and
-filed like any other arrival. If vidlib is running on the library, that happens on its next
+filed like any other arrival. If clipvault is running on the library, that happens on its next
 poll; if not, right away. A name the root already has is refused, never overwritten.
 
 Requires:
@@ -116,25 +120,25 @@ Requires:
     addsub (optional — enables automatic subtitle merging when present)
 
 Usage:
-    vidlib /Volumes/Media/Library         # watch, poll every 30s, serve the web page
-    vidlib -W                             # just the pipeline, no web page
-    vidlib -X ~/Downloads/tmp             # download only, into that folder
-    vidlib /Volumes/Media/Library -A ~/Desktop/clip.mp4   # add as is: tag and file, no encode
-    vidlib -P 9000 -b                     # web page on port 9000, don't open a browser
-    vidlib -O                             # process what's there, then exit
-    vidlib -n                             # dry run: show what would happen
-    vidlib -r                             # report sub-1080p files and the review queue
-    vidlib -l                             # list every video in the library, alphabetically
-    vidlib -l library.txt                 # write that list to library.txt instead
-    vidlib -a alice                       # everything with Alice in it
-    vidlib -R 720p -c Lakes               # filters combine: 720p videos in Lakes
-    vidlib -T Restored                    # by [tag]
-    vidlib -U                             # files not named People - Title - Collection
-    vidlib -D                             # videos the library holds more than once
-    vidlib -I                             # make every preview and fingerprint now
-    vidlib -H 01:00-07:00 -L 4            # only encode off-hours, and back off under load
-    vidlib -S                             # don't scan for or merge subtitle files
-    vidlib -s                             # merge waiting subtitles only, then exit
+    clipvault /Volumes/Media/Library         # watch, poll every 30s, serve the web page
+    clipvault -W                             # just the pipeline, no web page
+    clipvault -X ~/Downloads/tmp             # download only, into that folder
+    clipvault /Volumes/Media/Library -A ~/Desktop/clip.mp4   # add as is: tag and file, no encode
+    clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
+    clipvault -O                             # process what's there, then exit
+    clipvault -n                             # dry run: show what would happen
+    clipvault -r                             # report sub-1080p files and the review queue
+    clipvault -l                             # list every video in the library, alphabetically
+    clipvault -l library.txt                 # write that list to library.txt instead
+    clipvault -a alice                       # everything with Alice in it
+    clipvault -R 720p -c Lakes               # filters combine: 720p videos in Lakes
+    clipvault -T Restored                    # by [tag]
+    clipvault -U                             # files not named People - Title - Collection
+    clipvault -D                             # videos the library holds more than once
+    clipvault -I                             # make every preview and fingerprint now
+    clipvault -H 01:00-07:00 -L 4            # only encode off-hours, and back off under load
+    clipvault -S                             # don't scan for or merge subtitle files
+    clipvault -s                             # merge waiting subtitles only, then exit
 """
 
 from __future__ import annotations
@@ -167,7 +171,6 @@ from rich.progress import (
     TimeRemainingColumn,
 )
 from rich.table import Table
-
 from toolboxcli._common import ffprobe as ffprobe_common
 from toolboxcli._common.confirm import confirm
 from toolboxcli._common.console import console, die, info, ok, warn
@@ -182,33 +185,49 @@ from toolboxcli._common.humanize import human_size as fmt_size
 from toolboxcli._common.progress import bar as progress_bar
 from toolboxcli._common.tooling import detached_kwargs, require_tool
 from toolboxcli._common.trash import move_to_trash
-from toolboxcli.vidlib import core, index
-from toolboxcli.vidlib.db import (
+
+from clipvault import core, index
+from clipvault.db import (
     DUPLICATE_WHY,
     IGNORE_FILE,
     INCOMING_DIR,
-    LEGACY_DB_NAME,
     REVIEW_DIR,
     LibraryDB,
     Video,
     import_json_log,
+    is_ignored,
     legacy_db_conflict,
 )
-from toolboxcli.vidlib.downloads import DownloadManager, move_file
-from toolboxcli.vidlib.instance import LibraryBusy, LibraryLock
-from toolboxcli.vidlib.library import Library
-from toolboxcli.vidlib.server import (
+from clipvault.downloads import DownloadManager, move_file, remove_old_partials
+from clipvault.instance import LibraryBusy, LibraryLock
+from clipvault.library import Library
+from clipvault.server import (
     DEFAULT_PORT,
     PORT_TRIES,
-    VidlibServer,
+    ClipvaultServer,
     bind_server,
     port_busy,
 )
-from toolboxcli.vidlib.status import KeepAwake, MergeJob, PipelineStatus
+from clipvault.status import KeepAwake, MergeJob, PipelineStatus
 
 VIDEO_EXTS = core.VIDEO_EXTS
 
-# Statuses meaning "this file is already compressed": vidlib wrote it, or recorded it
+_warned_env: set[str] = set()
+
+
+def env_setting(name: str) -> str | None:
+    """CLIPVAULT_<name> from the environment; failing that the old VIDLIB_<name>, with a
+    warning (once). Empty counts as unset."""
+    value = os.environ.get(f"CLIPVAULT_{name}")
+    if value:
+        return value
+    old = os.environ.get(f"VIDLIB_{name}")
+    if old and name not in _warned_env:
+        _warned_env.add(name)
+        warn(f"VIDLIB_{name} is the old name of CLIPVAULT_{name}; reading it for now")
+    return old or None
+
+# Statuses meaning "this file is already compressed": clipvault wrote it, or recorded it
 # as compressed (a sync of the library's folders, or the old log's reconciled files).
 DONE_STATUSES = {"sorted", "compressed", "awaiting_trip", "skipped", "review"}
 
@@ -243,12 +262,12 @@ def forget(db: LibraryDB, root: Path, *paths: Path) -> None:
 def _skip_incoming(root: Path, dirpath: str, dirnames: list[str],
                    ignored: list[Path] | None = None) -> None:
     """Prune what isn't part of the library from an os.walk of the root: _incoming/
-    (downloads still being written) and any folder holding a .vidlib-ignore file. Pruned
+    (downloads still being written) and any folder holding a .clipvault-ignore file. Pruned
     ignored folders are appended to *ignored*, when given."""
     if INCOMING_DIR in dirnames and Path(dirpath) == root:
         dirnames.remove(INCOMING_DIR)
     for d in list(dirnames):
-        if (Path(dirpath) / d / IGNORE_FILE).is_file():
+        if is_ignored(Path(dirpath) / d):
             dirnames.remove(d)
             if ignored is not None:
                 ignored.append(Path(dirpath) / d)
@@ -287,12 +306,12 @@ def sync_library(root: Path, db: LibraryDB) -> None:
       renamed or moved by hand: its row (and so its history) follows it, so it's never
       mistaken for a new video and re-encoded.
     - A file in a folder (or _review/) that the database doesn't know is recorded as it is:
-      vidlib never touches subfolders, so whatever is there is already compressed.
+      clipvault never touches subfolders, so whatever is there is already compressed.
     - A file in the root it doesn't know is left alone: that's new input for the pipeline.
     - A row whose file has gone, and wasn't found elsewhere, is marked missing.
     - A known file whose size or mtime changed (e.g. the library was copied to a disk with
       coarser timestamps) has them refreshed, so the rename match above keeps working.
-    - A row in a folder marked with .vidlib-ignore, or whose file was moved into one, is
+    - A row in a folder marked with .clipvault-ignore, or whose file was moved into one, is
       dropped: that folder isn't part of the library.
     """
     ignored: list[Path] = []
@@ -309,7 +328,7 @@ def sync_library(root: Path, db: LibraryDB) -> None:
             if row.path.startswith(prefixes) or moved_in:
                 gone.remove(row)
                 db.remove(row.path)
-                db.log_event(row.path, "ignored", "in a folder marked .vidlib-ignore")
+                db.log_event(row.path, "ignored", "in a folder marked .clipvault-ignore")
 
     unknown_in_folders: list[str] = []
     for path in sorted(p for p in on_disk if p not in known):
@@ -329,7 +348,7 @@ def sync_library(root: Path, db: LibraryDB) -> None:
             continue
         # Keep the stored size + mtime true to the disk, or the next hand rename can't be
         # matched: copying a library to another filesystem changes mtimes (HFS+ keeps whole
-        # seconds, exFAT 10 ms), and nothing else re-reads a file vidlib doesn't touch.
+        # seconds, exFAT 10 ms), and nothing else re-reads a file clipvault doesn't touch.
         changed = row.size != st.st_size or abs(row.mtime - st.st_mtime) >= 0.001
         if changed:
             if row.size != st.st_size:
@@ -645,7 +664,7 @@ def build_encoder_plan(args, preset_stems: list[str]) -> EncoderPlan:
     # Every preset is authored against the same encoder; the first is representative.
     preset_encoder = presets[preset_stems[0]][0]
 
-    preference = args.gpu or os.environ.get("VIDLIB_GPU", "auto")
+    preference = args.gpu or env_setting("GPU") or "auto"
     if preference not in core.GPU_CHOICES:
         die(f"Unknown --gpu value: {preference} (choose from {', '.join(core.GPU_CHOICES)})")
 
@@ -1057,8 +1076,8 @@ def _finish(video: Path, final: Path, root: Path, db: LibraryDB, plan: EncoderPl
                 "original_size": orig_size, "compressed_size": comp_size}
 
     if dest_folder is None:
-        if (root / trip / IGNORE_FILE).is_file():
-            # The collection's folder exists but is marked .vidlib-ignore (find_folder
+        if is_ignored(root / trip):
+            # The collection's folder exists but is marked .clipvault-ignore (find_folder
             # skipped it): filing into it would put a library video among files that
             # aren't part of the library. It waits in the root instead.
             warn(f"{trip}/ is marked {IGNORE_FILE}, leaving in root: {final.name}")
@@ -1120,7 +1139,7 @@ def run_merge(root: Path, db: LibraryDB, job: MergeJob, status: PipelineStatus) 
         return
     rows = [db.get(p) for p in job.paths]
     # The same test the pipeline uses (already_done): a file the library has as done is
-    # compressed, whether or not vidlib's own encoder made it — files found in folders and
+    # compressed, whether or not clipvault's own encoder made it — files found in folders and
     # ones from the old optimiselib log have no `backend`, and must not be encoded again.
     all_encoded = all(r is not None and r.status in DONE_STATUSES for r in rows)
     backend = next((r.backend for r in rows if r is not None and r.backend), "")
@@ -1254,10 +1273,10 @@ def adopt(root: Path, db: LibraryDB, files: list[str], dry_run: bool = False) ->
     it's already compressed, so the pipeline tags, deduplicates and files it like any
     other arrival — but never encodes it (already_done()). Returns the root paths adopted.
 
-    The row is written before the file moves: a vidlib already watching the library could
+    The row is written before the file moves: a clipvault already watching the library could
     otherwise poll in between and take the file for new input. If that poll does land in
     between, it marks the row missing, and the next one finds the file back, as compressed.
-    A file vidlib already knows (in a folder, or in _review/) keeps its row and history.
+    A file clipvault already knows (in a folder, or in _review/) keeps its row and history.
     Nothing is overwritten: a name the root already has is refused.
     """
     adopted: list[Path] = []
@@ -1267,7 +1286,7 @@ def adopt(root: Path, db: LibraryDB, files: list[str], dry_run: bool = False) ->
             warn(f"Not a file: {arg}")
             continue
         if src.suffix.lower() not in VIDEO_EXTS:
-            warn(f"Not a video vidlib handles ({', '.join(sorted(VIDEO_EXTS))}): {arg}")
+            warn(f"Not a video clipvault handles ({', '.join(sorted(VIDEO_EXTS))}): {arg}")
             continue
         dest = root / src.name
         in_root = src.parent == root
@@ -1318,7 +1337,7 @@ def adopt(root: Path, db: LibraryDB, files: list[str], dry_run: bool = False) ->
 
 
 def run_adopt(root: Path, args) -> None:
-    """-A: add the files, then file them now if no vidlib is running on the library, or
+    """-A: add the files, then file them now if no clipvault is running on the library, or
     leave them for the running one's next poll."""
     try:
         db = LibraryDB.open(root, in_memory=args.dry_run)
@@ -1333,11 +1352,11 @@ def run_adopt(root: Path, args) -> None:
         try:
             lock = LibraryLock(root).acquire()
         except LibraryBusy:
-            info("vidlib is running on this library — it tags and files "
+            info("clipvault is running on this library — it tags and files "
                  f"{'it' if len(adopted) == 1 else 'them'} on its next poll")
             return
         except OSError as exc:
-            warn(f"Can't lock the library ({exc}) — the next vidlib run files "
+            warn(f"Can't lock the library ({exc}) — the next clipvault run files "
                  f"{'it' if len(adopted) == 1 else 'them'}")
             return
         try:
@@ -1480,7 +1499,7 @@ def show_report(root: Path, db: LibraryDB) -> None:
     unnamed = [v for v in db.search(unnamed=True) if v.status != "review"]
     if unnamed:
         warn(f"{len(unnamed)} file(s) aren't named People - Title - Collection, so they can't be "
-             "matched as duplicates or searched by person/collection — `vidlib -U` lists them")
+             "matched as duplicates or searched by person/collection — `clipvault -U` lists them")
 
     review = root / REVIEW_DIR
     parked = sorted(review.iterdir()) if review.is_dir() else []
@@ -1619,12 +1638,12 @@ def show_summary(results: list[dict]) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        prog="vidlib",
+        prog="clipvault",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    ap.add_argument("root", nargs="?", default=os.environ.get("VIDLIB_LIBRARY") or ".",
-                    help="Library root, where .vidlib.db lives (default: env VIDLIB_LIBRARY, "
+    ap.add_argument("root", nargs="?", default=env_setting("LIBRARY") or ".",
+                    help="Library root, where .clipvault.db lives (default: env CLIPVAULT_LIBRARY, "
                          "else .)")
     ap.add_argument("-t", "--interval", type=int, default=30,
                     help="Seconds between folder scans (default: 30)")
@@ -1655,14 +1674,14 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("-A", "--adopt", nargs="+", metavar="FILE",
                     help="Add these videos to the library without encoding them: moved "
                          "into the root, then tagged, deduplicated and filed — now, or by "
-                         "the vidlib already running on the library. Give ROOT first")
+                         "the clipvault already running on the library. Give ROOT first")
     ap.add_argument("-I", "--index", action="store_true",
                     help="Make every video's thumbnail, hover preview and duplicate "
                          "fingerprint now, then exit (the web page does it in the background)")
     ap.add_argument("-F", "--force", action="store_true",
                     help="Re-process files the library database already knows as done")
     ap.add_argument("-g", "--gpu", default=None, choices=core.GPU_CHOICES,
-                    help="Encoder backend (default: auto; env VIDLIB_GPU)")
+                    help="Encoder backend (default: auto; env CLIPVAULT_GPU)")
     ap.add_argument("-Q", "--quality", type=float, default=None,
                     help="Override the preset's quality value")
     ap.add_argument("-B", "--bit-depth", default="auto", choices=core.BIT_DEPTH_CHOICES,
@@ -1707,7 +1726,7 @@ def main() -> None:
     if not root.is_dir():
         die(f"Not a directory: {root}")
 
-    # Any filter means "list": `vidlib -a alice` is `vidlib -l -a alice`.
+    # Any filter means "list": `clipvault -a alice` is `clipvault -l -a alice`.
     if args.list_files is None and (args.person or args.collection or args.resolution
                                     or args.tag or args.unnamed):
         args.list_files = ""
@@ -1726,11 +1745,11 @@ def main() -> None:
             die("-A/--adopt only adds files (-n previews it); it can't be combined with "
                 "-F, -X, -l (or its filters), -r, -D or -s")
         # No lock: it only drops files into the root, as a finished download does, so it
-        # works beside a running vidlib. run_adopt() takes the lock only to file them itself.
+        # works beside a running clipvault. run_adopt() takes the lock only to file them itself.
         run_adopt(root, args)
         return
 
-    # Anything that encodes, moves or downloads holds the library's lock, so a second vidlib
+    # Anything that encodes, moves or downloads holds the library's lock, so a second clipvault
     # on the same library can't run its own pipeline over the same files. A dry run, reports
     # and queries only read, and may run alongside.
     lock = None
@@ -1738,11 +1757,11 @@ def main() -> None:
         try:
             lock = LibraryLock(root).acquire()
         except LibraryBusy as busy:
-            die("vidlib is already running on this library"
+            die("clipvault (or an old vidlib) is already running on this library"
                 + (f" ({busy})" if str(busy) else "")
                 + " — use that one, or stop it first")
         except OSError as exc:
-            warn(f"Can't lock the library ({exc}) — nothing stops a second vidlib on it")
+            warn(f"Can't lock the library ({exc}) — nothing stops a second clipvault on it")
     try:
         _run_library(root, args, lock)
     finally:
@@ -1762,9 +1781,12 @@ def _run_library(root: Path, args, lock: LibraryLock | None) -> None:
         db = LibraryDB.open(root, in_memory=args.dry_run)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
-    if legacy_db_conflict(root):
-        warn(f"Both {LEGACY_DB_NAME} and {db.path.name} are in {root} — using {db.path.name}; "
-             f"the old {LEGACY_DB_NAME} is left untouched")
+    old_db = legacy_db_conflict(root)
+    if old_db:
+        warn(f"Both {old_db} and {db.path.name} are in {root} — using {db.path.name}; "
+             f"the old {old_db} is left untouched")
+    if lock is not None:
+        remove_old_partials(root)   # holding the lock, so no old vidlib is mid-copy
     with db:
         try:
             migrated = import_json_log(root, db, rename=not args.dry_run)
@@ -1797,7 +1819,7 @@ def wants_web(args) -> bool:
 
 @dataclass
 class WebUI:
-    server: VidlibServer
+    server: ClipvaultServer
     manager: DownloadManager
     status: PipelineStatus | None
     indexer: index.Indexer | None = None
@@ -1858,7 +1880,7 @@ def web_ui(root: Path, args, dest: Path | None = None,
             die(f"Ports {args.port}–{last} are all in use — pick another with -P")
         die(f"Can't start the web page: {exc}")
     if server.server_address[1] != args.port:
-        warn(f"Port {args.port} is in use (another vidlib, or another app) — "
+        warn(f"Port {args.port} is in use (another clipvault, or another app) — "
              f"using {server.server_address[1]} instead")
     if lock is not None:
         lock.note(f"pid {os.getpid()}, page at {server.url}")
@@ -1896,7 +1918,7 @@ def web_ui(root: Path, args, dest: Path | None = None,
 def _pipeline_settings(args) -> dict[str, object]:
     """The flags the page shows (it can't change them)."""
     return {"interval": args.interval, "hours": args.hours or "", "max_load": args.max_load,
-            "gpu": args.gpu or os.environ.get("VIDLIB_GPU") or "auto",
+            "gpu": args.gpu or env_setting("GPU") or "auto",
             "on_duplicate": args.on_duplicate, "bit_depth": args.bit_depth}
 
 
@@ -1912,7 +1934,7 @@ def run_download_only(root: Path, args, lock: LibraryLock | None = None) -> None
     banner.add_column()
     banner.add_row("Library", str(root))
     banner.add_row("Downloads", f"{dest}  [dim](download only — nothing is encoded)[/]")
-    console.print(Panel(banner, title="[bold cyan]vidlib[/]", border_style="cyan",
+    console.print(Panel(banner, title="[bold cyan]clipvault[/]", border_style="cyan",
                         expand=False))
     with web_ui(root, args, dest=dest, lock=lock):
         console.print("[dim]Ctrl+C to stop; unfinished downloads resume next time.[/]")
@@ -2009,7 +2031,7 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
     if args.dry_run:
         banner.add_row("Dry run", "[yellow]nothing will be changed[/]")
 
-    console.print(Panel(banner, title="[bold cyan]vidlib[/]",
+    console.print(Panel(banner, title="[bold cyan]clipvault[/]",
                         border_style="cyan", expand=False))
     console.print()
 

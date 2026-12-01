@@ -1,4 +1,4 @@
-"""Naming a download from a pasted page title (vidlib/naming.py).
+"""Naming a download from a pasted page title (clipvault/naming.py).
 
 tests/fixtures/vidlib_titles.json pins how page titles are split into segments, which role
 each segment is guessed to have, and the name that makes. To change a rule, change the code
@@ -10,9 +10,9 @@ from __future__ import annotations
 import pytest
 from conftest import load_fixture
 
-from toolboxcli.vidlib import naming
-from toolboxcli.vidlib.core import parse_name
-from toolboxcli.vidlib.naming import Vocabulary, compose, guess_roles, split_segments
+from clipvault import naming
+from clipvault.core import parse_name
+from clipvault.naming import Vocabulary, compose, guess_roles, split_segments
 
 FIXTURE = load_fixture("vidlib_titles.json")
 VOCAB = Vocabulary.from_spellings(FIXTURE["known"]["people"], FIXTURE["known"]["collections"],
@@ -114,7 +114,7 @@ def test_suggestions_contain_the_query_loosely_prefix_first():
     ("Alice", "Day 1", "", "no collection"),
     ("Alice", "", "", "no title, collection"),
 ])
-def test_problems_name_what_vidlib_would_miss(people, title, collection, problem):
+def test_problems_name_what_clipvault_would_miss(people, title, collection, problem):
     assert naming.from_fields(people, title, collection).problems()[0].startswith(problem)
 
 

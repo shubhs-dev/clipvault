@@ -1,4 +1,4 @@
-"""vidlib's library identity rules (core) and its SQLite database (db)."""
+"""clipvault's library identity rules (core) and its SQLite database (db)."""
 
 from __future__ import annotations
 
@@ -6,16 +6,16 @@ import json
 
 import pytest
 
-from toolboxcli.vidlib import core
-from toolboxcli.vidlib.db import (
+from clipvault import core
+from clipvault.db import (
     DB_NAME,
     JSON_LOG_NAME,
-    LEGACY_DB_NAME,
     SCHEMA_VERSION,
     Download,
     LibraryDB,
     Video,
     import_json_log,
+    is_ignored,
     legacy_db_conflict,
 )
 
@@ -271,46 +271,84 @@ def test_reopening_keeps_data_and_rejects_a_newer_schema(tmp_path):
     with LibraryDB.open(tmp_path) as db:
         assert len(db.all()) == 1
         db.conn.execute("PRAGMA user_version = 99")
-    with pytest.raises(RuntimeError, match="newer vidlib"):
+    with pytest.raises(RuntimeError, match="newer clipvault"):
         LibraryDB.open(tmp_path)
 
 
-# ── The database's old name ──────────────────────────────────────────
+# ── The database's old names ──────────────────────────────────────────
+
+OLD_NAMES = [".vidlib.db", ".optimiselib.db"]
 
 
-def _legacy_db(root):
-    """A database as optimiselib left it: under its old name, with an unflushed WAL."""
+def _old_db(root, old):
+    """A database as an earlier version left it: under its old name, with an unflushed WAL."""
     with LibraryDB.open(root) as db:
         db.upsert(Video(path="A - B - C.mp4"))
-    (root / DB_NAME).rename(root / LEGACY_DB_NAME)
-    (root / f"{LEGACY_DB_NAME}-wal").write_bytes(b"")
+    (root / DB_NAME).rename(root / old)
+    (root / f"{old}-wal").write_bytes(b"")
+    (root / f"{old}-shm").write_bytes(b"")
 
 
-def test_an_optimiselib_database_is_renamed_on_first_open(tmp_path):
-    _legacy_db(tmp_path)
+@pytest.mark.parametrize("old", OLD_NAMES)
+def test_an_old_named_database_is_renamed_on_first_open(tmp_path, old):
+    _old_db(tmp_path, old)
     with LibraryDB.open(tmp_path) as db:
         assert [v.path for v in db.all()] == ["A - B - C.mp4"]
-    assert not (tmp_path / LEGACY_DB_NAME).exists()
-    assert not (tmp_path / f"{LEGACY_DB_NAME}-wal").exists()
+    for suffix in ("", "-wal", "-shm"):
+        assert not (tmp_path / f"{old}{suffix}").exists()
     assert (tmp_path / DB_NAME).is_file()
 
 
-def test_a_dry_run_reads_the_old_database_without_renaming_it(tmp_path):
-    _legacy_db(tmp_path)
+@pytest.mark.parametrize("old", OLD_NAMES)
+def test_a_dry_run_reads_the_old_database_without_renaming_it(tmp_path, old):
+    _old_db(tmp_path, old)
     with LibraryDB.open(tmp_path, in_memory=True) as db:
         assert len(db.all()) == 1
-    assert (tmp_path / LEGACY_DB_NAME).is_file() and not (tmp_path / DB_NAME).exists()
+    assert (tmp_path / old).is_file() and not (tmp_path / DB_NAME).exists()
 
 
-def test_with_both_databases_the_old_one_is_left_alone(tmp_path):
-    _legacy_db(tmp_path)
+def test_a_dry_run_renames_nothing_else_either(tmp_path):
+    _old_db(tmp_path, ".vidlib.db")
+    (tmp_path / ".vidlib-cache" / "thumbs").mkdir(parents=True)
+    with LibraryDB.open(tmp_path, in_memory=True):
+        pass
+    assert (tmp_path / ".vidlib-cache").is_dir() and not (tmp_path / ".clipvault-cache").exists()
+
+
+@pytest.mark.parametrize("old", OLD_NAMES)
+def test_with_both_databases_the_old_one_is_left_alone(tmp_path, old):
+    _old_db(tmp_path, old)
     with LibraryDB.open(tmp_path):                                # adopts it
         pass
-    (tmp_path / LEGACY_DB_NAME).write_bytes(b"stale")
-    assert legacy_db_conflict(tmp_path)
+    (tmp_path / old).write_bytes(b"stale")
+    assert legacy_db_conflict(tmp_path) == old
     with LibraryDB.open(tmp_path) as db:
         assert len(db.all()) == 1
-    assert (tmp_path / LEGACY_DB_NAME).read_bytes() == b"stale"
+    assert (tmp_path / old).read_bytes() == b"stale"
+
+
+def test_the_cache_folder_is_renamed_on_open_unless_the_new_one_exists(tmp_path):
+    (tmp_path / ".vidlib-cache" / "thumbs").mkdir(parents=True)
+    (tmp_path / ".vidlib-cache" / "thumbs" / "a.jpg").write_bytes(b"x")
+    with LibraryDB.open(tmp_path):
+        pass
+    assert (tmp_path / ".clipvault-cache" / "thumbs" / "a.jpg").is_file()
+    assert not (tmp_path / ".vidlib-cache").exists()
+
+    (tmp_path / ".vidlib-cache").mkdir()
+    with LibraryDB.open(tmp_path):
+        pass
+    assert (tmp_path / ".vidlib-cache").is_dir()                  # both: the old is left alone
+
+
+def test_both_ignore_markers_take_a_folder_out_of_the_library(tmp_path):
+    for name in (".clipvault-ignore", ".vidlib-ignore"):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / name).write_text("")
+        assert is_ignored(folder)
+    (tmp_path / "plain").mkdir()
+    assert not is_ignored(tmp_path / "plain")
 
 
 # ── JSON log import ────────────────────────────────────────────────────

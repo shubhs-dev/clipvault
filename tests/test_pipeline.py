@@ -10,13 +10,13 @@ import time
 
 import pytest
 from conftest import needs
-
 from toolboxcli._common import handbrake
-from toolboxcli.vidlib import cli as vidlib
-from toolboxcli.vidlib.db import Download, LibraryDB, Video
-from toolboxcli.vidlib.downloads import DownloadManager
-from toolboxcli.vidlib.server import VidlibServer
-from toolboxcli.vidlib.status import KeepAwake, PipelineStatus
+
+from clipvault import cli as clipvault
+from clipvault.db import Download, LibraryDB, Video
+from clipvault.downloads import DownloadManager
+from clipvault.server import ClipvaultServer
+from clipvault.status import KeepAwake, PipelineStatus
 
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fake binaries are POSIX scripts")
 
@@ -71,7 +71,7 @@ def server(tmp_path):
     def start(pipeline=None):
         db = LibraryDB.open(tmp_path, shared=True)
         manager = DownloadManager(tmp_path, db)
-        srv = VidlibServer(manager, port=0, pipeline=pipeline)
+        srv = ClipvaultServer(manager, port=0, pipeline=pipeline)
         if pipeline is not None:
             pipeline.on_change = manager.notify
         manager.start()
@@ -162,9 +162,9 @@ def test_an_unplugged_library_marks_nothing_missing(tmp_path):
     with LibraryDB.open(tmp_path) as db:
         db.upsert(Video(path="C/A - B - C.mp4"))
         root = tmp_path / "Volumes" / "Media"
-        args = vidlib.build_parser().parse_args([str(root), "-O", "-n", "-S"])
+        args = clipvault.build_parser().parse_args([str(root), "-O", "-n", "-S"])
         status = PipelineStatus()
-        vidlib.run(root, db, args, status)
+        clipvault.run(root, db, args, status)
         assert status.snapshot()["state"] == "disk_missing"
         assert db.get("C/A - B - C.mp4").status == "sorted"
 
@@ -176,9 +176,9 @@ def test_the_loop_reports_each_file_and_where_it_went(tmp_path, make_video, monk
     make_video(root / "Alice - Day 1 - Lakes.mp4", "640x480")
     settled: list[tuple[str, str]] = []
     status = PipelineStatus()
-    args = vidlib.build_parser().parse_args([str(root), "-O", "-S", "-g", "cpu"])
+    args = clipvault.build_parser().parse_args([str(root), "-O", "-S", "-g", "cpu"])
     with LibraryDB.open(root) as db:
-        vidlib.run(root, db, args, status, lambda name, path: settled.append((name, path)))
+        clipvault.run(root, db, args, status, lambda name, path: settled.append((name, path)))
     snap = status.snapshot()
     assert snap["batch_total"] == 1 and snap["batch_done"] == 1
     assert snap["recent"][0]["status"] == "sorted"
@@ -197,10 +197,10 @@ def test_stop_now_leaves_the_file_untouched_and_unfailed(tmp_path, make_video, m
     def stop_midway(*a, **kw):
         threading.Timer(0.5, status.stop_now).start()
         return real(*a, **kw)
-    monkeypatch.setattr(vidlib, "transcode", stop_midway)
-    args = vidlib.build_parser().parse_args([str(root), "-O", "-S", "-g", "cpu"])
+    monkeypatch.setattr(clipvault, "transcode", stop_midway)
+    args = clipvault.build_parser().parse_args([str(root), "-O", "-S", "-g", "cpu"])
     with LibraryDB.open(root) as db:
-        vidlib.run(root, db, args, status)
+        clipvault.run(root, db, args, status)
         assert video.exists() and video.stat().st_size == before
         assert not list(root.glob("*.tmp")) and not list(root.glob("*.processing"))
         row = db.get(video.name)

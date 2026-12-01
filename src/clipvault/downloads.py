@@ -1,4 +1,4 @@
-"""The download manager behind vidlib's web UI: the queue, its statuses, and moving finished
+"""The download manager behind clipvault's web UI: the queue, its statuses, and moving finished
 downloads into the library.
 
 Every download is a row in the library database's `downloads` table, so history lives with
@@ -32,8 +32,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from toolboxcli.vidlib import core, fetcher, naming
-from toolboxcli.vidlib.db import INCOMING_DIR, Download, LibraryDB
+from clipvault import core, fetcher, naming
+from clipvault.db import INCOMING_DIR, Download, LibraryDB
 
 LEGACY_QUEUE_FILE = ".video-download-queue.json"
 MIGRATED_SUFFIX = ".migrated"
@@ -60,6 +60,23 @@ def url_key(url: str) -> str:
     return urlunsplit((parts.scheme.lower(), host, parts.path.rstrip("/"), parts.query, ""))
 
 
+PARTIAL_SUFFIX = ".clipvault-partial"
+OLD_PARTIAL_SUFFIX = ".vidlib-partial"
+
+
+def remove_old_partials(folder: Path) -> int:
+    """Delete half-copied `.name.vidlib-partial` files an old vidlib left in *folder* (not
+    below it). Only call it while holding the library's lock: a live copy would be one."""
+    removed = 0
+    for leftover in folder.glob(f".*{OLD_PARTIAL_SUFFIX}"):
+        try:
+            leftover.unlink()
+            removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def move_file(src: Path, dest_dir: Path) -> Path:
     """Move *src* into *dest_dir* under its own name, never overwriting.
 
@@ -79,7 +96,8 @@ def move_file(src: Path, dest_dir: Path) -> Path:
             return dest
     except OSError:
         pass   # fall through to copying
-    tmp = dest_dir / f".{src.name}.vidlib-partial"
+    tmp = dest_dir / f".{src.name}{PARTIAL_SUFFIX}"
+    (dest_dir / f".{src.name}{OLD_PARTIAL_SUFFIX}").unlink(missing_ok=True)   # an old run's
     try:
         shutil.copy2(src, tmp)
         if tmp.stat().st_size != src.stat().st_size:
@@ -111,7 +129,7 @@ class _Live:
 class DownloadManager:
     """Downloads for one library. Call start() once, shutdown() at the end."""
 
-    library: Path                       # the library root, where .vidlib.db lives
+    library: Path                       # the library root, where .clipvault.db lives
     db: LibraryDB                       # opened with shared=True; used under self.lock only
     dest: Path | None = None            # download-only: where files go; None = the library
     workers: int = 2
@@ -474,7 +492,7 @@ class DownloadManager:
                     self.db.save_download(item)
                 self._bump()
 
-        threading.Thread(target=work, name=f"vidlib-title-{download_id}", daemon=True).start()
+        threading.Thread(target=work, name=f"clipvault-title-{download_id}", daemon=True).start()
 
     def _job_item(self, job: fetcher.Job) -> Download | None:
         download_id = job.id

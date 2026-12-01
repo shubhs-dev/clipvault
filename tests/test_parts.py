@@ -1,4 +1,4 @@
-"""Finding videos that are parts of one (vidlib/parts.py).
+"""Finding videos that are parts of one (clipvault/parts.py).
 
 tests/fixtures/vidlib_parts.json pins how part markers are read from titles. When a new way
 of numbering parts turns up, add a row there.
@@ -9,7 +9,7 @@ from __future__ import annotations
 import pytest
 from conftest import load_fixture
 
-from toolboxcli.vidlib.parts import Video, find_groups, parse_part
+from clipvault.parts import Video, find_groups, parse_part
 
 MARKERS = load_fixture("vidlib_parts.json")["markers"]
 

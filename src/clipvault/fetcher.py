@@ -1,4 +1,4 @@
-"""Runs yt-dlp downloads for vidlib's web server.
+"""Runs yt-dlp downloads for clipvault's web server.
 
 yt-dlp (with aria2c doing the transfer) runs in worker threads, at most `workers` at a time,
 and reports through callbacks rather than printing. Every output line is passed on; lines
@@ -227,7 +227,7 @@ class Engine:
 
         Bounded on purpose. aria2c answers a terminate with a "graceful" shutdown that can
         take its time, and Python waits for every worker thread before it exits, so an
-        unbounded wait left vidlib hanging after "Stopped." — and a second Ctrl+C then
+        unbounded wait left clipvault hanging after "Stopped." — and a second Ctrl+C then
         landed in the interpreter's own shutdown as a traceback. A Ctrl+C during the grace
         period skips straight to the kill."""
         self.shutdown(cancel=True, wait=False)

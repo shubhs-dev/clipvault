@@ -22,9 +22,10 @@ from typing import Any
 
 from toolboxcli._common.tooling import detached_kwargs
 from toolboxcli._common.trash import move_to_trash
-from toolboxcli.vidlib import core, index, naming, parts
-from toolboxcli.vidlib.db import DUPLICATE_WHY, IGNORE_FILE, LibraryDB, Video
-from toolboxcli.vidlib.status import PipelineStatus
+
+from clipvault import core, index, naming, parts
+from clipvault.db import DUPLICATE_WHY, IGNORE_FILE, LibraryDB, Video, is_ignored
+from clipvault.status import PipelineStatus
 
 STRIP_FRAMES = index.STRIP_FRAMES
 PAGE_SIZE = 60
@@ -32,7 +33,7 @@ VIEWS = ("all", "duplicates", "unnamed", "review")
 
 # The Library tab's sort orders, each with the direction it starts in (True = descending).
 # "added" is the file's mtime: when it was downloaded or last encoded into the library —
-# vidlib doesn't know when a video was watched. The duplicates view keeps its grouping.
+# clipvault doesn't know when a video was watched. The duplicates view keeps its grouping.
 SORTS: dict[str, bool] = {
     "name": False, "added": True, "people": False, "collection": False, "size": True,
     "duration": True, "resolution": True,
@@ -257,7 +258,7 @@ class Library:
         """Give a video a new People - Title - Collection name, keeping its [tags], and move
         it into its collection's folder (an existing one, matched as the pipeline matches
         it, or a new one). Its row moves with it."""
-        from toolboxcli.vidlib.cli import find_folder  # cli imports the server, which imports this
+        from clipvault.cli import find_folder  # cli imports the server, which imports this
 
         row, file = self._known(path)
         self._not_busy(row)
@@ -270,7 +271,7 @@ class Library:
         else:
             folder = find_folder(self.root, draft.collection.text) or (
                 self.root / draft.collection.text)
-            if (folder / IGNORE_FILE).is_file():
+            if is_ignored(folder):
                 raise LibraryError(f"{folder.name}/ is marked {IGNORE_FILE} — it isn't part "
                                    "of the library, so nothing is filed into it")
         dest = folder / f"{stem}{file.suffix}"

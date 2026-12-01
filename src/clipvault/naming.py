@@ -23,6 +23,10 @@ The Vocabulary also holds the segments the user has skipped before (by loose key
 recurring "Official Video" or channel name is guessed skip next time (`skip_changes`).
 """
 
+# toolbox has no py.typed marker, so strict mode rejects importing it; its code is annotated
+# and pyright reads the types from source.
+# pyright: reportMissingTypeStubs=false
+
 from __future__ import annotations
 
 import re
@@ -32,7 +36,8 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from toolboxcli._common.pathsafe import sanitize_for_path
-from toolboxcli.vidlib.core import FIELD_SEP, normalize, parse_name
+
+from clipvault.core import FIELD_SEP, normalize, parse_name
 
 Role = Literal["people", "title", "collection", "skip"]
 ROLES: tuple[Role, ...] = ("people", "title", "collection", "skip")
@@ -285,17 +290,17 @@ class Draft:
         return FIELD_SEP.join(p for p in parts if p)
 
     def problems(self) -> list[str]:
-        """Why vidlib couldn't sort this name; empty when it can."""
+        """Why clipvault couldn't sort this name; empty when it can."""
         missing = [label for label, value in (
             ("people", self.people), ("title", self.title), ("collection", self.collection),
         ) if not value]
         if missing:
-            return [f"no {', '.join(missing)} — vidlib won't be able to sort it"]
+            return [f"no {', '.join(missing)} — clipvault won't be able to sort it"]
         assert self.collection is not None
         parsed = parse_name(self.stem)
         if (not parsed.complete or tuple(parsed.people) != tuple(p.text for p in self.people)
                 or parsed.title != self.title or parsed.collection != self.collection.text):
-            return ["vidlib would read this name differently"]
+            return ["clipvault would read this name differently"]
         return []
 
     @property

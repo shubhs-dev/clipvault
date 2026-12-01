@@ -1,0 +1,30 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+*~
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Scratch work and tool caches (see AGENTS.md)
+claude-resources/
+
+# clipvault state, if it is ever run inside the repo
+.clipvault.db*
+.clipvault.lock
+.clipvault-cache/
+.vidlib.db*
+.vidlib.lock
+.vidlib-cache/

@@ -1,4 +1,4 @@
-"""vidlib/index.py: thumbnails, hover previews and content fingerprints in one ffmpeg run,
+"""clipvault/index.py: thumbnails, hover previews and content fingerprints in one ffmpeg run,
 the cache they live in, and the background indexer — on small clips made with ffmpeg."""
 
 from __future__ import annotations
@@ -9,9 +9,9 @@ import time
 
 from conftest import needs
 
-from toolboxcli.vidlib import core, index
-from toolboxcli.vidlib.db import LibraryDB, Video
-from toolboxcli.vidlib.library import Library
+from clipvault import core, index
+from clipvault.db import LibraryDB, Video
+from clipvault.library import Library
 
 
 @needs("ffmpeg")

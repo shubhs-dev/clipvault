@@ -1,4 +1,4 @@
-"""vidlib's web server and download manager, driven over HTTP against a fake yt-dlp."""
+"""clipvault's web server and download manager, driven over HTTP against a fake yt-dlp."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from urllib.parse import quote
 
 import pytest
 
-from toolboxcli.vidlib.db import Download, LibraryDB, Video
-from toolboxcli.vidlib.downloads import LEGACY_QUEUE_FILE, DownloadManager, move_file
-from toolboxcli.vidlib.server import VidlibServer
+from clipvault.db import Download, LibraryDB, Video
+from clipvault.downloads import LEGACY_QUEUE_FILE, DownloadManager, move_file
+from clipvault.server import ClipvaultServer
 
 FAKE_YTDLP = """\
 #!{python}
@@ -56,7 +56,7 @@ def fake_ytdlp(tmp_path, monkeypatch):
 
 
 class Client:
-    def __init__(self, server: VidlibServer) -> None:
+    def __init__(self, server: ClipvaultServer) -> None:
         self.port = server.server_address[1]
 
     def request(self, method: str, path: str, body=None, headers=None):
@@ -115,7 +115,7 @@ def serve(library):
         db = LibraryDB.open(library, shared=True)
         kwargs = {"title_fetcher": title_fetcher} if title_fetcher else {}
         manager = DownloadManager(library, db, dest=dest, workers=2, **kwargs)
-        server = VidlibServer(manager, port=0)
+        server = ClipvaultServer(manager, port=0)
         manager.start()
         server.start()
         started.append((server, manager, db))
@@ -133,7 +133,7 @@ def serve(library):
 
 def test_the_page_and_its_files_are_served(serve):
     client, _ = serve()
-    for path, needle in (("/", b"vidlib"), ("/app.js", b"EventSource"), ("/app.css", b":root")):
+    for path, needle in (("/", b"clipvault"), ("/app.js", b"EventSource"), ("/app.css", b":root")):
         status, body = client.get(path)
         assert status == 200 and needle in body
 
@@ -159,7 +159,7 @@ def test_naming_with_chosen_roles_and_with_fields(serve):
     _, data = client.post("/api/name", {"title": "A - B", "roles": ["nonsense", "x"]})
     assert [s["role"] for s in data["segments"]] == ["people", "title"]   # bad roles: guessed
     _, data = client.post("/api/name/fields", {"people": "Alice", "title": "T", "collection": ""})
-    assert data["problems"] == ["no collection — vidlib won't be able to sort it"]
+    assert data["problems"] == ["no collection — clipvault won't be able to sort it"]
 
 
 @posix_only
@@ -390,7 +390,7 @@ def test_move_file_never_overwrites_and_copies_across_disks(tmp_path, monkeypatc
     assert (dest_dir / "x.mp4").read_text() == "old"
 
     (dest_dir / "x.mp4").unlink()
-    import toolboxcli.vidlib.downloads as downloads
+    import clipvault.downloads as downloads
 
     def no_rename(*_args):
         raise OSError("cross-device link")   # what a rename between disks does
@@ -398,6 +398,18 @@ def test_move_file_never_overwrites_and_copies_across_disks(tmp_path, monkeypatc
     moved = move_file(src_dir / "x.mp4", dest_dir)
     assert moved.read_text() == "new" and not (src_dir / "x.mp4").exists()
     assert [p.name for p in dest_dir.iterdir()] == ["x.mp4"]   # no temp file left
+
+
+def test_move_file_clears_an_old_runs_partial_copy(tmp_path, monkeypatch):
+    src_dir, dest_dir = tmp_path / "a", tmp_path / "b"
+    src_dir.mkdir()
+    dest_dir.mkdir()
+    (src_dir / "x.mp4").write_text("new")
+    (dest_dir / ".x.mp4.vidlib-partial").write_text("half")
+    import clipvault.downloads as downloads
+    monkeypatch.setattr(downloads.os, "rename", lambda *_a: (_ for _ in ()).throw(OSError("xdev")))
+    move_file(src_dir / "x.mp4", dest_dir)
+    assert [p.name for p in dest_dir.iterdir()] == ["x.mp4"]
 
 
 def test_a_garbled_request_or_hang_up_prints_no_traceback(serve, capsys):
@@ -412,7 +424,7 @@ def test_a_garbled_request_or_hang_up_prints_no_traceback(serve, capsys):
 
 
 def test_an_unplugged_target_is_never_recreated(tmp_path):
-    from toolboxcli.vidlib import fetcher
+    from clipvault import fetcher
     gone = tmp_path / "Volumes" / "Media"                  # the disk's mount point, missing
     with fetcher.Engine(1) as eng:
         job = eng.submit(fetcher.Job(1, "https://x/a", gone / "_incoming" / "1")).result()
@@ -433,12 +445,12 @@ def test_an_unplugged_target_is_never_recreated(tmp_path):
     ("https://Example.com/videos/123/", "https://example.com/videos/123#comments"),
 ])
 def test_links_to_the_same_video_share_a_key(a, b):
-    from toolboxcli.vidlib.downloads import url_key
+    from clipvault.downloads import url_key
     assert url_key(a) == url_key(b)
 
 
 def test_different_videos_dont():
-    from toolboxcli.vidlib.downloads import url_key
+    from clipvault.downloads import url_key
     assert url_key("https://youtu.be/dQw4w9WgXcQ") != url_key("https://youtu.be/aaaaaaaaaaa")
     assert url_key("https://example.com/v?id=1") != url_key("https://example.com/v?id=2")
 
