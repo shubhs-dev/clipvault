@@ -25,6 +25,7 @@ import os
 import re
 import shutil
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,12 +62,25 @@ PARTIAL_SUFFIX = ".clipvault-partial"
 OLD_PARTIAL_SUFFIX = ".vidlib-partial"
 
 
-def remove_old_partials(folder: Path) -> int:
+# How long a partial copy must have sat unchanged before it counts as abandoned. A copy in
+# progress is written to all the time, so its modified time stays current.
+PARTIAL_STALE_AFTER = 15 * 60
+
+
+def remove_old_partials(folder: Path, now: float | None = None) -> int:
     """Delete half-copied `.name.vidlib-partial` files an old vidlib left in *folder* (not
-    below it). Only call it while holding the library's lock: a live copy would be one."""
+    below it). They're only ever copies: move_file removes its source after the rename into
+    place, so a leftover means the source is still where it was.
+
+    Call it while holding the library's lock, which keeps out an old vidlib's pipeline and
+    downloads — but not its -A, which copies into the root without the lock. So a partial
+    written to in the last PARTIAL_STALE_AFTER seconds is left alone: it may be a live copy."""
+    cutoff = (time.time() if now is None else now) - PARTIAL_STALE_AFTER
     removed = 0
     for leftover in folder.glob(f".*{OLD_PARTIAL_SUFFIX}"):
         try:
+            if leftover.stat().st_mtime > cutoff:
+                continue
             leftover.unlink()
             removed += 1
         except OSError:

@@ -205,7 +205,11 @@ def adopt_legacy_db(root: Path) -> bool:
     old = old_db_name(root)
     if (root / DB_NAME).exists() or old is None:
         return False
-    for suffix in _DB_SIDECARS:
+    # The -wal (and -shm) first, the main file last: until the main file moves, the old name
+    # is still the database, so an interruption leaves it to be adopted again next time. The
+    # other order could strand a WAL holding the latest commits beside a renamed main file
+    # that then opens without them.
+    for suffix in reversed(_DB_SIDECARS):
         src = root / f"{old}{suffix}"
         if src.exists():
             src.rename(root / f"{DB_NAME}{suffix}")
@@ -325,14 +329,17 @@ class LibraryDB:
             raise
 
     @classmethod
-    def open(cls, root: Path, in_memory: bool = False, shared: bool = False) -> LibraryDB:
+    def open(cls, root: Path, in_memory: bool = False, shared: bool = False,
+             rename_old: bool = False) -> LibraryDB:
         """The library's database; with in_memory, a throwaway copy of it (for -n).
 
-        A library last used as vidlib has `.vidlib.db`; it's renamed `.clipvault.db` here, and
-        so is its `.vidlib-cache/` (a dry run reads the old database where it is instead,
-        renaming nothing)."""
+        A library last used as vidlib has `.vidlib.db`. With *rename_old* (only for a caller
+        holding the library's lock) it's renamed `.clipvault.db` here, and so is its
+        `.vidlib-cache/`. Otherwise — a dry run, a report or query, -A — the old database is
+        read where it is and nothing is renamed: an old vidlib may still be running on it, and
+        renaming its files from under it would split its connections across two names."""
         path = root / DB_NAME
-        if in_memory:
+        if in_memory or not rename_old:
             old = old_db_name(root)
             if not path.exists() and old is not None:
                 path = root / old

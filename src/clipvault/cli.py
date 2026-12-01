@@ -51,9 +51,10 @@ Everything clipvault knows lives in .clipvault.db, an SQLite file in the library
 hand keeps its history (so it's never re-encoded), files you add to folders yourself are
 recorded as they are, and files that have gone are marked missing. A library last used as
 vidlib has its .vidlib.db renamed .clipvault.db and its .vidlib-cache/ renamed
-.clipvault-cache/ (only when the new name isn't there yet; with both, the old one is left alone
-and a warning says so). A dry run works on an in-memory copy, reading an old-named database
-where it is and renaming nothing.
+.clipvault-cache/ by the first run that takes the library's lock (only when the new name isn't
+there yet; with both, the old one is left alone and a warning says so). A dry run, a report,
+a query or -A reads an old-named database where it is and renames nothing; a dry run works on
+an in-memory copy.
 
 DOWNLOADS
 
@@ -1774,8 +1775,10 @@ def read_only(args) -> bool:
 def _run_library(root: Path, args, lock: LibraryLock | None) -> None:
     # A dry run works on an in-memory copy of the database, so syncing
     # the library changes nothing on disk.
+    # Old-named files (.vidlib.db, .vidlib-cache/) are renamed only while holding the lock,
+    # which an old vidlib running on the library would hold too.
     try:
-        db = LibraryDB.open(root, in_memory=args.dry_run)
+        db = LibraryDB.open(root, in_memory=args.dry_run, rename_old=lock is not None)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
     old_db = legacy_db_conflict(root)
@@ -1783,7 +1786,7 @@ def _run_library(root: Path, args, lock: LibraryLock | None) -> None:
         warn(f"Both {old_db} and {db.path.name} are in {root} — using {db.path.name}; "
              f"the old {old_db} is left untouched")
     if lock is not None:
-        remove_old_partials(root)   # holding the lock, so no old vidlib is mid-copy
+        remove_old_partials(root)
     with db:
         if args.download_only is not None:
             run_download_only(root, args, lock)
