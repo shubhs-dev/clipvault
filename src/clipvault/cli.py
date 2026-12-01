@@ -49,9 +49,7 @@ and filed into a trip folder.
 Everything clipvault knows lives in .clipvault.db, an SQLite file in the library root
 (no server). Before each poll it syncs that with the disk: a file you renamed or moved by
 hand keeps its history (so it's never re-encoded), files you add to folders yourself are
-recorded as they are, and files that have gone are marked missing. An old .optimiselib.json
-log is imported on the first run and kept as .optimiselib.json.migrated, and a library last
-used as optimiselib has its .optimiselib.db renamed .clipvault.db. A library last used as
+recorded as they are, and files that have gone are marked missing. A library last used as
 vidlib has its .vidlib.db renamed .clipvault.db and its .vidlib-cache/ renamed
 .clipvault-cache/ (only when the new name isn't there yet; with both, the old one is left alone
 and a warning says so). A dry run works on an in-memory copy, reading an old-named database
@@ -194,7 +192,6 @@ from clipvault.db import (
     REVIEW_DIR,
     LibraryDB,
     Video,
-    import_json_log,
     is_ignored,
     legacy_db_conflict,
 )
@@ -228,7 +225,7 @@ def env_setting(name: str) -> str | None:
     return old or None
 
 # Statuses meaning "this file is already compressed": clipvault wrote it, or recorded it
-# as compressed (a sync of the library's folders, or the old log's reconciled files).
+# as compressed (a sync of the library's folders).
 DONE_STATUSES = {"sorted", "compressed", "awaiting_trip", "skipped", "review"}
 
 
@@ -1139,8 +1136,8 @@ def run_merge(root: Path, db: LibraryDB, job: MergeJob, status: PipelineStatus) 
         return
     rows = [db.get(p) for p in job.paths]
     # The same test the pipeline uses (already_done): a file the library has as done is
-    # compressed, whether or not clipvault's own encoder made it — files found in folders and
-    # ones from the old optimiselib log have no `backend`, and must not be encoded again.
+    # compressed, whether or not clipvault's own encoder made it — files found in folders
+    # have no `backend`, and must not be encoded again.
     all_encoded = all(r is not None and r.status in DONE_STATUSES for r in rows)
     backend = next((r.backend for r in rows if r is not None and r.backend), "")
 
@@ -1775,8 +1772,8 @@ def read_only(args) -> bool:
 
 
 def _run_library(root: Path, args, lock: LibraryLock | None) -> None:
-    # A dry run works on an in-memory copy of the database, so importing the old log or
-    # syncing the library changes nothing on disk.
+    # A dry run works on an in-memory copy of the database, so syncing
+    # the library changes nothing on disk.
     try:
         db = LibraryDB.open(root, in_memory=args.dry_run)
     except (RuntimeError, OSError) as exc:
@@ -1788,12 +1785,6 @@ def _run_library(root: Path, args, lock: LibraryLock | None) -> None:
     if lock is not None:
         remove_old_partials(root)   # holding the lock, so no old vidlib is mid-copy
     with db:
-        try:
-            migrated = import_json_log(root, db, rename=not args.dry_run)
-        except RuntimeError as exc:
-            die(f"Can't migrate the old log: {exc}")
-        if migrated:
-            info(f"Imported {migrated} entries from the old log into {db.path.name}")
         if args.download_only is not None:
             run_download_only(root, args, lock)
             return
@@ -1886,9 +1877,7 @@ def web_ui(root: Path, args, dest: Path | None = None,
         lock.note(f"pid {os.getpid()}, page at {server.url}")
     indexer: index.Indexer | None = None
     try:
-        imported = manager.start()
-        if imported:
-            info(f"Imported {imported} entries from the old video-download queue")
+        manager.start()
         # Thumbnails, previews and fingerprints, made ahead in the background — not in
         # download-only mode, where the library's disk may be the one that's full.
         indexer = None

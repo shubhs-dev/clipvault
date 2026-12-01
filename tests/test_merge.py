@@ -87,7 +87,7 @@ def test_encoded_parts_merge_into_the_root_for_sorting_only(lib):
 @needs("ffmpeg", "ffprobe")
 def test_parts_the_library_has_as_done_are_never_re_encoded(lib):
     # "lake part 3.mp4" has no encoder recorded — like a file clipvault found already sitting in
-    # a folder, or one from the old optimiselib log. The pipeline counts it as compressed by
+    # a folder. The pipeline counts it as compressed by
     # its status, so the merge must too: re-encoding it would only lose quality.
     library, root, status = lib
     ids = _ids(library, "Trips/Alice - Lake P1 - Trips.mp4", "lake part 3.mp4")

@@ -303,12 +303,8 @@ The old name, `.vidlib-ignore`, is still honoured.
 root: a single SQLite file, no server, and you can open it with any SQLite viewer. Before each
 poll it's synced with the disk — a file you rename or move by hand keeps its history and is
 never re-encoded (it's recognised by its size and modified time), files you add to folders
-yourself are recorded as they are, and files that have gone are marked missing. The old
-`.optimiselib.json` log is imported on the first run and kept as
-`.optimiselib.json.migrated`, and a library last used as `optimiselib` has its `.optimiselib.db`
-renamed `.clipvault.db` (a `.video-download-queue.json` in the download folder is imported the
-same way, once). A library last used as `vidlib` has its `.vidlib.db` and `.vidlib-cache/`
-renamed `.clipvault.db` and `.clipvault-cache/` when it is opened, only if the new name isn't
+yourself are recorded as they are, and files that have gone are marked missing. A library last used as `vidlib` has its `.vidlib.db` and
+`.vidlib-cache/` renamed `.clipvault.db` and `.clipvault-cache/` when it is opened, only if the new name isn't
 there yet (with both, the old one is left alone and a warning says so). A dry run (`-n`) works
 on an in-memory copy, reading an old-named database where it is and renaming nothing. The old
 env vars `VIDLIB_GPU` and `VIDLIB_LIBRARY` are still read, with a warning.

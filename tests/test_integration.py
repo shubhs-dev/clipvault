@@ -6,7 +6,6 @@ isn't installed is skipped. Its web page and downloads are tested in test_clipva
 
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -43,14 +42,12 @@ def library(tmp_path, make_video):
 
 @needs("ffmpeg", "ffprobe")
 def test_dry_run_plans_but_changes_nothing(library, run_cli):
-    (library / ".optimiselib.json").write_text("{}")
     before = _files(library)
     result = run_cli("clipvault", [str(library), "-n", "-O", "-S"])
     assert result.returncode == 0, result.stderr
     assert "Dave - Hike - Lakes [720p].mp4" in result.stdout
     assert _files(library) == before
     assert not (library / ".clipvault.db").exists()       # worked on an in-memory copy
-    assert (library / ".optimiselib.json").exists()          # old log not migrated away
 
 
 @needs("ffmpeg", "ffprobe")
@@ -62,35 +59,6 @@ def test_dry_run_finds_a_duplicate_with_reordered_people_in_another_folder(tmp_p
     result = run_cli("clipvault", [str(root), "-n", "-O", "-S"])
     assert result.returncode == 0, result.stderr
     assert "downgrade of Staging/Alice, Bob - Day 1 - Lakes [1080p].mp4" in result.stdout
-
-
-@needs("ffmpeg", "ffprobe", "HandBrakeCLI")
-def test_old_log_migrates_and_reconciled_files_sort_without_encoding(library, run_cli):
-    # Entries as the since-removed -R/--reconcile wrote them, in the old JSON log.
-    (library / ".optimiselib.json").write_text(json.dumps({
-        "Alice - Day 1 - Lakes.mp4": {"status": "sorted", "reconciled": True,
-                                      "dest": "Lakes/Alice - Day 1 - Lakes.mp4"},
-        "Dave - Hike - Lakes.mp4": {"status": "reconciled", "reconciled": True},
-        "Eve - Untitled.mp4": {"status": "reconciled", "reconciled": True},
-    }))
-    result = run_cli("clipvault", [str(library), "-O", "-S", "-g", "cpu"])
-    assert result.returncode == 0, result.stderr
-    assert "Imported 3 entries" in result.stdout
-    assert (library / ".optimiselib.json.migrated").exists()
-    assert _files(library) == {
-        "Lakes/Alice - Day 1 - Lakes.mp4",
-        "Lakes/Dave - Hike - Lakes [720p].mp4",
-        "Eve - Untitled [480p].mp4",            # no collection field: stays in root
-        "_review/Parked - A - B.mp4",
-    }
-    with _db(library) as db:
-        dave = db.get("Lakes/Dave - Hike - Lakes [720p].mp4")
-        assert dave is not None and dave.status == "sorted" and dave.backend == ""  # not encoded
-        assert db.get("Dave - Hike - Lakes.mp4") is None
-        eve = db.get("Eve - Untitled [480p].mp4")
-        assert eve is not None and eve.status == "awaiting_trip"
-        parked = db.get("_review/Parked - A - B.mp4")         # found by the library sync
-        assert parked is not None and parked.status == "review"
 
 
 @needs("ffmpeg", "ffprobe", "HandBrakeCLI")

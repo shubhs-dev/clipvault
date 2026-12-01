@@ -13,7 +13,7 @@ from urllib.parse import quote
 import pytest
 
 from clipvault.db import Download, LibraryDB, Video
-from clipvault.downloads import LEGACY_QUEUE_FILE, DownloadManager, move_file
+from clipvault.downloads import DownloadManager, move_file
 from clipvault.server import ClipvaultServer
 
 FAKE_YTDLP = """\
@@ -354,26 +354,6 @@ def test_download_only_waits_in_its_folder_until_moved(serve, library, tmp_path,
     assert row["status"] == "imported" and row["library_path"] == "A - B - C.mp4"
     assert (library / "A - B - C.mp4").read_text() == "https://x/a"
     assert not (elsewhere / "A - B - C.mp4").exists()
-
-
-def test_an_old_video_download_queue_is_imported_once(serve, library, tmp_path):
-    folder = tmp_path / "dl"
-    folder.mkdir()
-    (folder / "Alice - Day 1 - Lakes.mkv").write_text("v")
-    (folder / LEGACY_QUEUE_FILE).write_text(json.dumps({"version": 1, "items": [
-        {"url": "https://x/done", "name": "Alice - Day 1 - Lakes", "status": "done"},
-        {"url": "https://x/bad", "name": "B", "status": "failed", "error": "HTTP 403"},
-        {"name": "no url"},
-    ]}))
-    client, manager = serve(dest=folder)
-    manager.shutdown()   # nothing queued here, but don't let anything start
-    rows = client.downloads()
-    assert [(r["url"], r["status"]) for r in rows] == [
-        ("https://x/done", "downloaded"), ("https://x/bad", "failed")]
-    assert rows[0]["file"] == str(folder / "Alice - Day 1 - Lakes.mkv")
-    assert rows[1]["error"] == "HTTP 403"
-    assert (folder / f"{LEGACY_QUEUE_FILE}.migrated").exists()
-    assert not (folder / LEGACY_QUEUE_FILE).exists()
 
 
 # ── moving files ───────────────────────────────────────────────────────

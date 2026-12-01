@@ -35,15 +35,11 @@ video look new.
 The v2 step rewrites rows through today's columns, so it adds the fingerprint column first
 (`_add_fingerprint_column`, idempotent).
 
-One-off imports from earlier tools:
-
-- `import_json_log` migrates a `.optimiselib.json` log once, renaming it `.migrated`.
-
 ## Old names (the rename from vidlib)
 
 |Old|New|Handled by|
 |---|---|---|
-|`.vidlib.db` (+ `-wal`/`-shm`), `.optimiselib.db`|`.clipvault.db`|`adopt_legacy_db`, in `LibraryDB.open`|
+|`.vidlib.db` (+ `-wal`/`-shm`)|`.clipvault.db`|`adopt_legacy_db`, in `LibraryDB.open`|
 |`.vidlib-cache/`|`.clipvault-cache/`|`adopt_legacy_cache`, in `LibraryDB.open`|
 |`.vidlib-ignore`|`.clipvault-ignore`|Both honoured everywhere (`is_ignored`)|
 |`.name.vidlib-partial`|`.name.clipvault-partial`|`downloads.remove_old_partials` (under the lock) and `move_file`|

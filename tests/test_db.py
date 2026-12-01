@@ -2,19 +2,15 @@
 
 from __future__ import annotations
 
-import json
-
 import pytest
 
 from clipvault import core
 from clipvault.db import (
     DB_NAME,
-    JSON_LOG_NAME,
     SCHEMA_VERSION,
     Download,
     LibraryDB,
     Video,
-    import_json_log,
     is_ignored,
     legacy_db_conflict,
 )
@@ -277,7 +273,7 @@ def test_reopening_keeps_data_and_rejects_a_newer_schema(tmp_path):
 
 # ── The database's old names ──────────────────────────────────────────
 
-OLD_NAMES = [".vidlib.db", ".optimiselib.db"]
+OLD_NAMES = [".vidlib.db"]
 
 
 def _old_db(root, old):
@@ -349,52 +345,6 @@ def test_both_ignore_markers_take_a_folder_out_of_the_library(tmp_path):
         assert is_ignored(folder)
     (tmp_path / "plain").mkdir()
     assert not is_ignored(tmp_path / "plain")
-
-
-# ── JSON log import ────────────────────────────────────────────────────
-
-
-def test_import_json_log(tmp_path):
-    (tmp_path / "Lakes").mkdir()
-    (tmp_path / "Lakes" / "Alice - Day 1 - Lakes [1080p].mp4").write_bytes(b"x" * 10)
-    (tmp_path / "Dave - Hike - Lakes.mp4").write_bytes(b"y" * 7)
-    log = {
-        "Alice - Day 1 - Lakes [1080p].mp4": {
-            "status": "sorted", "resolution": "1080p", "source_height": 1440, "duration": 60.0,
-            "bit_depth": 10, "has_sub": True, "backend": "amd", "original_size": 99,
-            "compressed_size": 10, "trip": "Lakes", "dest": "Lakes\\Alice - Day 1 - Lakes [1080p].mp4",
-            "ts": "2026-01-01T00:00:00",
-        },
-        "Dave - Hike - Lakes.mp4": {"status": "reconciled", "reconciled": True,
-                                     "resolution": "720p"},
-        "Bob - Late - Lakes.mp4": {"status": "review", "reason": "downgrade",
-                                    "compared_with": "x.mp4"},
-        "Broken.mp4": {"status": "failed", "failures": 3},
-    }
-    (tmp_path / JSON_LOG_NAME).write_text(json.dumps(log), encoding="utf-8")
-
-    with LibraryDB.open(tmp_path) as db:
-        assert import_json_log(tmp_path, db) == 4
-        alice = db.get("Lakes/Alice - Day 1 - Lakes [1080p].mp4")   # dest, '/'-separated
-        assert alice is not None
-        assert (alice.source_height, alice.bit_depth, alice.has_sub, alice.size) == (1440, 10, True, 10)
-        assert alice.mtime > 0                                       # read from the file
-        dave = db.get("Dave - Hike - Lakes.mp4")
-        assert dave is not None and dave.status == "compressed"      # marker retired
-        bob = db.get("_review/Bob - Late - Lakes.mp4")
-        assert bob is not None and bob.reason == "downgrade"
-        broken = db.get("Broken.mp4")
-        assert broken is not None and broken.failures == 3
-        assert [e["action"] for e in db.events()] == ["migrated"]
-
-        assert not (tmp_path / JSON_LOG_NAME).exists()
-        assert (tmp_path / (JSON_LOG_NAME + ".migrated")).exists()
-        assert import_json_log(tmp_path, db) == 0                    # only ever once
-
-
-def test_import_without_a_log_is_a_no_op(tmp_path):
-    with LibraryDB.open(tmp_path) as db:
-        assert import_json_log(tmp_path, db) == 0
 
 
 # ── fingerprints and duplicate sets ────────────────────────────────────

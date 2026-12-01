@@ -76,5 +76,5 @@ same `concatvid.core` checks.
   gone, i.e. concatvid's length check passed. Otherwise it stays there, `unverified`, for the
   page to discard.
 - In the root it's `compressed` (sort only) when every part's status is in `DONE_STATUSES`, and
-  new input otherwise. ⚠️ Not keyed on `backend`: rows recorded from folders or the JSON log have
+  new input otherwise. ⚠️ Not keyed on `backend`: rows recorded from folders have
   none, so keying on it would re-encode merges of already-compressed videos.
