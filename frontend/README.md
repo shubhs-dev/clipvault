@@ -68,12 +68,29 @@ the project's TypeScript 6.
   `queue.tsx` (groups by id from the live state; each row reads its own cache entry, so its
   buttons stay the same elements across updates), `pipeline-panel.tsx`, `overview.tsx`
   (downloads and encoding bars, the tab title), `state.ts` (grouping, batch percent).
+- `src/routes/library/`: the Library screen. Its whole state is the URL (`search.ts`: `view`,
+  `q`, `person`, `collection`, `resolution`, `tag`, `sort`, `order`, and `video` for the open
+  dialog), so a view is bookmarkable and Back steps through filters. `filters.tsx` (views, search
+  box that reaches the URL after a pause, person/collection comboboxes that pick from the
+  library's lists so the server matches exactly, resolution, sort with the direction the server
+  reported; behind a Filters button on a phone), `index.tsx` (the list as an infinite query, a
+  page at a time by the API's `offset`, a "Show more" button that presses itself when scrolled
+  into view; merge selection), `video-card.tsx` (the card is one button; its merge checkbox is a
+  sibling), `duplicates.tsx` (sets with why, "Not the same video"), `parts-view.tsx` (sets,
+  "Not parts", Merge), `merge-dialog.tsx` (parts in join order, concatvid's notes, the name
+  form, a confirmation), `video-dialog.tsx` (details, Open and Show in Finder when `/api/me`
+  says `local`, otherwise Download; Trash through `ConfirmDialog`; Rename with the shared name
+  form). Merge progress is the live state's `pipeline.merges` (`components/merge-jobs.tsx`,
+  also on Downloads). `useEvents()` refetches the Library when a merge finishes, the pipeline
+  files a video or the review count changes (`refreshLibraryOnChange`).
 - Shared, for every screen:
   - `components/naming/`: `NameFields` (People / Title / Collection with library
     autocomplete, the server's match chips, known-name pills applied only while the title is
     the one they were worked out on, fill-ins), `NamePreview` (stem, problems, `same_as`),
     `SegmentRoles`, `SuggestInput`. The rename and merge forms reuse `NameFields` +
-    `NamePreview` with `/api/name/fields`.
+    `NamePreview` through `use-name-form.ts` (react-hook-form + zod, and the server's verdict
+    from `/api/name/fields` with `fill_unknown`, plus the video's `path` so it isn't its own
+    duplicate).
   - `components/confirm-dialog.tsx`: "preview, then confirm" for anything that changes files;
     stays open with the error if the action fails.
   - `components/thumbnail.tsx`: thumbnail + filmstrip (hover plays and scrubs with a mouse;
@@ -83,4 +100,5 @@ the project's TypeScript 6.
   - `components/route-error.tsx`: what a page shows when it couldn't load ("Can't reach
     clipvault" when the login check got no answer), with Try again.
 - Tests (`*.test.ts(x)`, Vitest + Testing Library): `src/test/render.tsx` has
-  `renderWithClient` and `stubApi` (a fetch stub keyed by `"METHOD /path"`).
+  `renderWithClient`, `stubApi` (a fetch stub keyed by `"METHOD /path"`) and `record` (keeps a
+  request's JSON body in `posted`); `src/test/fixtures.ts` builds videos, pages and name drafts.

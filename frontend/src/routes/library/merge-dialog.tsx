@@ -1,0 +1,253 @@
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowDown, ArrowUp, Info, OctagonX, TriangleAlert, CircleCheck } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { endpoints } from '@/api/endpoints'
+import { keys } from '@/api/keys'
+import type { MergeNote, Video } from '@/api/models'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { NameFields } from '@/components/naming/name-fields'
+import { NamePreview } from '@/components/naming/name-preview'
+import { useNameForm } from '@/components/naming/use-name-form'
+import { Thumbnail } from '@/components/thumbnail'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { humanDuration } from '@/lib/format'
+import { cn } from '@/lib/utils'
+import { isPart, partLabel } from './helpers'
+
+/** What to merge: the videos in the order to join them, and the part numbers known to be
+ * missing (merging without them needs saying so). */
+export interface MergeRequest {
+  members: Video[]
+  gaps: number[]
+}
+
+interface MergeDialogProps {
+  request: MergeRequest
+  onClose: () => void
+  /** The merge was queued (the dialog closes too). */
+  onQueued?: () => void
+}
+
+const idsOf = (videos: Video[]) => videos.flatMap((v) => v.id ?? [])
+
+/**
+ * The merge screen: the parts in join order (tick, reorder, add), what clipvault would have
+ * to do for them (the notes come from concatvid's own checks), the name of the joined file,
+ * and a confirmation. clipvault never joins anything itself: it queues the merge, which runs
+ * between encodes.
+ */
+export function MergeDialog({ request, onClose, onQueued }: MergeDialogProps) {
+  const ids = idsOf(request.members)
+  const first = useQuery({ queryKey: keys.mergePlan(ids), queryFn: () => endpoints.mergePlan(ids) })
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Merge videos</DialogTitle>
+          <DialogDescription>
+            Joins the ticked videos, in this order, into one file. The parts go to the Trash only after the join checks out.
+          </DialogDescription>
+        </DialogHeader>
+        {first.data ? (
+          <MergeForm request={request} initialName={first.data.name} onClose={onClose} onQueued={onQueued} />
+        ) : first.error ? (
+          <p className="text-destructive text-sm">{first.error.message}</p>
+        ) : (
+          <Skeleton className="h-48 w-full" />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+interface Item {
+  video: Video
+  include: boolean
+}
+
+function MergeForm({
+  request,
+  initialName,
+  onClose,
+  onQueued,
+}: {
+  request: MergeRequest
+  initialName: { people: string; title: string; collection: string }
+  onClose: () => void
+  onQueued?: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [items, setItems] = useState<Item[]>(() => request.members.map((video) => ({ video, include: true })))
+  const [gapOk, setGapOk] = useState(false)
+  const ids = idsOf(items.filter((i) => i.include).map((i) => i.video))
+
+  const plan = useQuery({
+    queryKey: keys.mergePlan(ids),
+    queryFn: () => endpoints.mergePlan(ids),
+    enabled: ids.length >= 2,
+    placeholderData: keepPreviousData,
+  })
+  const { values, edit, draft, basis, settled } = useNameForm(initialName)
+
+  const move = (from: number, to: number) =>
+    setItems((list) => {
+      if (to < 0 || to >= list.length) return list
+      const next = [...list]
+      next.splice(to, 0, ...next.splice(from, 1))
+      return next
+    })
+  const toggle = (index: number, include: boolean) =>
+    setItems((list) => list.map((item, i) => (i === index ? { ...item, include } : item)))
+
+  const gaps = request.gaps
+  const blocking = ids.length < 2 || plan.data?.blocking !== false || plan.isPlaceholderData
+  const ready = !blocking && Boolean(draft?.complete) && settled && (gaps.length === 0 || gapOk)
+
+  const queue = () =>
+    endpoints.queueMerge({ ids, ...values }).then(() => {
+      toast.success('Merge queued: it runs between encodes')
+      void queryClient.invalidateQueries({ queryKey: keys.libraryAll })
+      onQueued?.()
+      onClose()
+    })
+
+  return (
+    <div className="flex flex-col gap-5">
+      <ol aria-label="Parts to join" className="flex flex-col gap-2">
+        {items.map((item, index) => (
+          <li key={item.video.path} className={cn('flex items-center gap-2 rounded-lg border p-2', !item.include && 'opacity-50')}>
+            <Checkbox
+              checked={item.include}
+              onCheckedChange={(checked) => toggle(index, checked)}
+              aria-label={`Include ${item.video.filename}`}
+            />
+            <Thumbnail video={item.video} still className="w-16 shrink-0" />
+            <span className="flex min-w-0 flex-1 flex-col text-sm">
+              <span className="line-clamp-2 font-medium break-words">{item.video.filename}</span>
+              <span className="text-muted-foreground truncate text-xs">
+                {[
+                  isPart(item.video) ? partLabel(item.video) : '',
+                  item.video.resolution,
+                  item.video.duration ? humanDuration(item.video.duration) : '',
+                  item.video.folder === '.' ? 'library root' : item.video.folder,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Move ${item.video.filename} up`}
+              disabled={index === 0}
+              onClick={() => move(index, index - 1)}
+            >
+              <ArrowUp />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Move ${item.video.filename} down`}
+              disabled={index === items.length - 1}
+              onClick={() => move(index, index + 1)}
+            >
+              <ArrowDown />
+            </Button>
+          </li>
+        ))}
+      </ol>
+
+      <AddPart have={new Set(items.map((i) => i.video.path))} onAdd={(video) => setItems((list) => [...list, { video, include: true }])} />
+
+      {plan.data && plan.data.notes.length > 0 && (
+        <ul aria-label="What the merge will do" className="flex flex-col gap-1.5 text-sm">
+          {plan.data.notes.map((note, i) => (
+            <Note key={i} note={note} />
+          ))}
+        </ul>
+      )}
+
+      <NameFields idPrefix="merge" values={values} onEdit={edit} draft={draft} basis={basis} />
+      <NamePreview draft={draft} empty="Name the joined video" ext={plan.data?.ext} />
+
+      {gaps.length > 0 && (
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={gapOk} onCheckedChange={setGapOk} />
+          Merge anyway: Part {gaps.join(', ')} is missing
+        </label>
+      )}
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <ConfirmDialog
+          trigger={<Button type="button" disabled={!ready}>{`Merge ${ids.length} videos…`}</Button>}
+          title="Queue this merge?"
+          description="The join runs between encodes. Once its length checks out the parts move to the Trash; if it doesn't, the join waits on the Downloads page for you to discard."
+          confirmLabel="Queue merge"
+          onConfirm={queue}
+        >
+          <p className="text-sm break-words">
+            {ids.length} videos → <code className="bg-muted rounded px-1.5 py-0.5 break-all">{`${draft?.stem ?? ''}${plan.data?.ext ?? ''}`}</code>
+          </p>
+        </ConfirmDialog>
+      </div>
+    </div>
+  )
+}
+
+const NOTE_ICON = { ok: CircleCheck, info: Info, warn: TriangleAlert, block: OctagonX } as const
+
+function Note({ note }: { note: MergeNote }) {
+  const Icon = NOTE_ICON[note.level]
+  return (
+    <li className={cn('flex gap-2', note.level === 'block' ? 'text-destructive' : note.level === 'warn' ? 'font-medium' : 'text-muted-foreground')}>
+      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span>
+        <span className="sr-only">{note.level}: </span>
+        {note.text}
+      </span>
+    </li>
+  )
+}
+
+/** Search the library for one more video to join. */
+function AddPart({ have, onAdd }: { have: Set<string>; onAdd: (video: Video) => void }) {
+  const [text, setText] = useState('')
+  const q = useDebouncedValue(text.trim(), 200)
+  const { data } = useQuery({
+    queryKey: ['library', 'add-to-merge', q],
+    queryFn: () => endpoints.library({ q, view: 'all' }),
+    enabled: q !== '',
+  })
+  const found = (q ? (data?.videos ?? []) : []).filter((v) => !have.has(v.path) && v.id != null).slice(0, 8)
+
+  return (
+    <Field>
+      <FieldLabel htmlFor="merge-add">Add another video</FieldLabel>
+      <Input id="merge-add" type="search" placeholder="Search names" value={text} onChange={(e) => setText(e.target.value)} />
+      {found.length > 0 && (
+        <ul className="flex flex-col gap-1">
+          {found.map((v) => (
+            <li key={v.path}>
+              <Button type="button" variant="ghost" size="sm" className="h-auto w-full justify-start py-1 text-left break-words whitespace-normal" onClick={() => { onAdd(v); setText('') }}>
+                + {v.filename}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Field>
+  )
+}

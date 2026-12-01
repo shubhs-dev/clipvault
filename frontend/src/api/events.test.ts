@@ -118,3 +118,48 @@ describe('connectEvents', () => {
     expect(qc.getQueryData(keys.connected)).toBe(false)
   })
 })
+
+describe('refreshing the Library from the live state', () => {
+  const withPipeline = (merges: number, recent = 1, review = 0): State => ({
+    ...state([], review),
+    pipeline: {
+      state: 'idle', detail: '', paused: false, batch_total: 0, batch_done: 0, current: null, waiting: [], next_poll: null,
+      settings: {},
+      recent: Array.from({ length: recent }, (_, i) => ({
+        file: 'a.mp4', status: 'sorted', reason: '', path: 'a.mp4', original_size: 1, compressed_size: 1, at: 100 + recent - i,
+      })),
+      merges: Array.from({ length: merges }, (_, id) => ({
+        id, paths: ['a', 'b'], name: 'x', state: 'done' as const, detail: '', output: '',
+      })),
+    },
+  })
+
+  it('refetches the Library when a merge finishes or the pipeline files a video, not on every update', () => {
+    const qc = new QueryClient()
+    const stop = connectEvents(qc, { createSource: (u) => new FakeSource(u) })
+    const source = FakeSource.all[0]!
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+
+    source.send(withPipeline(0))
+    expect(invalidate).not.toHaveBeenCalled() // the first state has nothing to compare with
+    source.send(withPipeline(0))
+    expect(invalidate).not.toHaveBeenCalled()
+    source.send(withPipeline(1))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.libraryAll })
+    invalidate.mockClear()
+    source.send(withPipeline(1, 2))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.libraryAll })
+    stop()
+  })
+
+  it('refetches Review when its count changes', () => {
+    const qc = new QueryClient()
+    const stop = connectEvents(qc, { createSource: (u) => new FakeSource(u) })
+    const source = FakeSource.all[0]!
+    const invalidate = vi.spyOn(qc, 'invalidateQueries')
+    source.send(state([], 0))
+    source.send(state([], 1))
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.review })
+    stop()
+  })
+})

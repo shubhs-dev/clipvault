@@ -9,7 +9,13 @@ export const keys = {
   overall: ['overall'] as const,
   pipeline: ['pipeline'] as const,
   reviewCount: ['review', 'count'] as const,
-  library: (query: object) => ['library', query] as const,
+  // Everything the Library screen reads shares the `library` prefix, so one invalidation
+  // after a rename, trash, merge or dismissal refreshes all of it.
+  libraryAll: ['library'] as const,
+  library: (query: object) => ['library', 'list', query] as const,
+  libraryVideo: (id: number) => ['library', 'video', id] as const,
+  parts: ['library', 'parts'] as const,
+  mergePlan: (ids: number[]) => ['library', 'merge-plan', ids] as const,
   review: ['review', 'items'] as const,
   seen: (url: string) => ['downloads', 'seen', url] as const,
   suggest: (kind: string, q: string) => ['suggest', kind, q] as const,

@@ -1,0 +1,182 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Download, FolderSearch, Play, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { downloadUrl } from '@/api/client'
+import { endpoints } from '@/api/endpoints'
+import { keys } from '@/api/keys'
+import type { VideoDetail } from '@/api/models'
+import { meQuery, useLibraryVideo } from '@/api/queries'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { NameFields } from '@/components/naming/name-fields'
+import { NamePreview } from '@/components/naming/name-preview'
+import { useNameForm } from '@/components/naming/use-name-form'
+import { Thumbnail } from '@/components/thumbnail'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Skeleton } from '@/components/ui/skeleton'
+import { humanDuration, humanSize } from '@/lib/format'
+
+interface VideoDialogProps {
+  id: number
+  onClose: () => void
+  /** Show only videos with this tag (closes the dialog). */
+  onTag: (tag: string) => void
+}
+
+/** One video: a preview and its facts, Open (on the Mac) or Download (anywhere else), Trash,
+ * and Rename with the same name form as a download. Open from the URL's `video` param. */
+export function VideoDialog({ id, onClose, onTag }: VideoDialogProps) {
+  const video = useLibraryVideo(id)
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-xl">
+        {video.data ? (
+          <VideoDetails video={video.data} onClose={onClose} onTag={onTag} />
+        ) : (
+          <>
+            <DialogHeader>
+              <DialogTitle>Video</DialogTitle>
+              <DialogDescription>{video.error ? 'Could not load this video.' : 'Loading…'}</DialogDescription>
+            </DialogHeader>
+            {video.error ? <p className="text-destructive text-sm">{video.error.message}</p> : <Skeleton className="h-40 w-full" />}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Facts({ video: v, onTag }: { video: VideoDetail; onTag: (tag: string) => void }) {
+  const facts: [string, string][] = [
+    ['Folder', v.folder === '.' ? 'library root' : v.folder],
+    ['People', v.people.join(', ')],
+    ['Title', v.title],
+    ['Collection', v.collection],
+    ['Video', [v.resolution, v.bit_depth > 8 ? `${v.bit_depth}-bit` : '', v.has_sub ? 'subtitles' : ''].filter(Boolean).join(' · ')],
+    ['Length', v.duration ? humanDuration(v.duration) : ''],
+    ['Size', v.size ? humanSize(v.size) : ''],
+    ['In review', v.status === 'review' ? `${v.reason}: compared with ${v.compared_with}` : ''],
+  ]
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+      {facts
+        .filter(([, value]) => value)
+        .map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="break-words">{value}</dd>
+          </div>
+        ))}
+      {v.tags.length > 0 && (
+        <div className="contents">
+          <dt className="text-muted-foreground">Tags</dt>
+          <dd className="flex flex-wrap gap-1">
+            {v.tags.map((tag) => (
+              <Button key={tag} type="button" variant="outline" size="xs" title={`Show videos tagged ${tag}`} onClick={() => onTag(tag)}>
+                {tag}
+              </Button>
+            ))}
+          </dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
+function VideoDetails({ video: v, onClose, onTag }: { video: VideoDetail; onClose: () => void; onTag: (tag: string) => void }) {
+  const queryClient = useQueryClient()
+  const me = useQuery(meQuery)
+  const local = me.data?.local === true
+  const id = v.id
+  const ref = { id, path: v.path }
+
+  const tags = v.tags.length ? ` [${v.tags.join(' ')}]` : ''
+  const extension = /\.[^.]+$/.exec(v.filename)?.[0] ?? ''
+  const { form, values, edit, draft, basis, settled } = useNameForm(
+    { people: v.people.join(', '), title: v.title, collection: v.collection },
+    { path: v.path },
+  )
+  const unchanged = draft ? `${draft.stem}${tags}` === v.filename.replace(/\.[^.]+$/, '') : true
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: keys.libraryAll })
+  const rename = useMutation({
+    mutationFn: () => {
+      if (id == null) throw new Error('This video has no id yet')
+      return endpoints.rename(id, values)
+    },
+    meta: { quiet: true },
+    onSuccess: (moved) => {
+      toast.success(`Renamed: now in ${moved.folder === '.' ? 'the library root' : moved.folder}`)
+      // The id survives a rename, so the dialog stays on this video, with its new name.
+      void refresh()
+    },
+  })
+  const file = useMutation({ mutationFn: (call: () => Promise<unknown>) => call() })
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle className="break-words">{v.filename}</DialogTitle>
+        <DialogDescription className="sr-only">Details, rename and trash for this video</DialogDescription>
+      </DialogHeader>
+
+      <Thumbnail video={ref} className="w-full" />
+      <Facts video={v} onTag={onTag} />
+
+      <div className="flex flex-wrap gap-2">
+        {id != null && local ? (
+          <>
+            <Button type="button" disabled={file.isPending} onClick={() => file.mutate(() => endpoints.open(id))}>
+              <Play /> Open
+            </Button>
+            <Button type="button" variant="outline" disabled={file.isPending} onClick={() => file.mutate(() => endpoints.reveal(id))}>
+              <FolderSearch /> Show in Finder
+            </Button>
+          </>
+        ) : (
+          <Button nativeButton={false} render={<a href={downloadUrl(ref)} target="_blank" rel="noreferrer" />}>
+            <Download /> Download
+          </Button>
+        )}
+        {id != null && (
+          <ConfirmDialog
+            trigger={
+              <Button type="button" variant="outline">
+                <Trash2 /> Move to Trash
+              </Button>
+            }
+            title="Move this video to the Trash?"
+            description="It leaves the library; you can put it back from the Trash."
+            confirmLabel="Move to Trash"
+            destructive
+            onConfirm={async () => {
+              await endpoints.trash(id)
+              await refresh()
+              onClose()
+            }}
+          >
+            <p className="text-sm font-medium break-words">{v.filename}</p>
+          </ConfirmDialog>
+        )}
+      </div>
+
+      <form
+        aria-label="Rename"
+        autoComplete="off"
+        className="flex flex-col gap-4 border-t pt-4"
+        onSubmit={form.handleSubmit(() => settled && draft?.complete && !unchanged && rename.mutate())}
+      >
+        <h3 className="text-sm font-medium">Rename</h3>
+        <NameFields idPrefix="rename" values={values} onEdit={edit} draft={draft} basis={basis} />
+        <NamePreview draft={draft} empty="Fill in at least one field" ext={`${tags}${extension}`} />
+        {rename.error && <p className="text-destructive text-sm">{rename.error.message}</p>}
+        <div>
+          <Button type="submit" disabled={id == null || !settled || !draft?.complete || unchanged || rename.isPending}>
+            Rename
+          </Button>
+        </div>
+      </form>
+    </>
+  )
+}

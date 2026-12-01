@@ -13,7 +13,9 @@ export const endpoints = {
 
   name: (title: string, roles: Role[] | null) =>
     unwrap(client.POST('/api/name', { body: { title, roles } })),
-  nameFields: (fields: { people: string; title: string; collection: string }) =>
+  /** `fill_unknown`: blanks become "Unknown" (a rename); `path`: the video being renamed, so
+   * it isn't reported as a duplicate of itself. */
+  nameFields: (fields: { people: string; title: string; collection: string; fill_unknown?: boolean; path?: string }) =>
     unwrap(client.POST('/api/name/fields', { body: fields })),
   suggest: (kind: 'people' | 'collections', q: string) =>
     unwrap(client.GET('/api/suggest', { params: { query: { kind, q } } })).then((r) => r.suggestions),
@@ -50,5 +52,20 @@ export const endpoints = {
   },
 
   library: (query: LibraryQuery = {}) => unwrap(client.GET('/api/library', { params: { query } })),
+  video: (id: number) => unwrap(client.GET('/api/library/video', { params: { query: { id } } })),
+  parts: () => unwrap(client.GET('/api/library/parts')).then((r) => r.groups),
+  dismissDuplicates: (ids: number[]) => unwrap(client.POST('/api/library/duplicates/dismiss', { body: { ids } })),
+  dismissParts: (ids: number[]) => unwrap(client.POST('/api/library/parts/dismiss', { body: { ids } })),
+  mergePlan: (ids: number[]) => unwrap(client.POST('/api/library/merge/plan', { body: { ids } })),
+  queueMerge: (body: { ids: number[]; people: string; title: string; collection: string }) =>
+    unwrap(client.POST('/api/library/merge', { body })),
+  rename: (id: number, fields: { people: string; title: string; collection: string }) =>
+    unwrap(client.POST('/api/library/rename', { body: { id, ...fields } })),
+  trash: (id: number) => unwrap(client.POST('/api/library/trash', { body: { id } })),
+  /** Run on the Mac itself: the server refuses both from any other Host. */
+  open: (id: number) => unwrap(client.POST('/api/library/open', { body: { id } })),
+  reveal: (id: number) => unwrap(client.POST('/api/library/reveal', { body: { id } })),
   review: () => unwrap(client.GET('/api/library/review')).then((r) => r.items),
+  decide: (id: number, keep: 'new' | 'old' | 'both', fields?: { people: string; title: string; collection: string }) =>
+    unwrap(client.POST('/api/library/decide', { body: { id, keep, ...fields } })),
 }

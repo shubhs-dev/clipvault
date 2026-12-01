@@ -90,3 +90,6 @@ function imageUrl(route: string, video: VideoRef): string {
 /** Image URLs are plain GETs the browser makes itself. */
 export const thumbUrl = (video: VideoRef) => imageUrl('/api/thumb', video)
 export const stripUrl = (video: VideoRef) => imageUrl('/api/strip', video)
+
+/** The file itself, streamed with Range support (what Open becomes off the Mac). */
+export const downloadUrl = (video: VideoRef) => imageUrl('/api/library/download', video)

@@ -1,0 +1,85 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { detail, draft } from '@/test/fixtures'
+import { json, posted, record, renderWithClient, resetPosted, stubApi } from '@/test/render'
+import { VideoDialog } from './video-dialog'
+
+afterEach(() => vi.unstubAllGlobals())
+
+function api(local: boolean, extra: Parameters<typeof stubApi>[0] = {}) {
+  resetPosted()
+  return stubApi({
+    'GET /api/me': () => json(200, { logged_in: true, local }),
+    'GET /api/library/video': () => json(200, detail(7)),
+    'POST /api/name/fields': () => json(200, draft('Alice - Clip 7 - Lakes')),
+    'GET /api/suggest': () => json(200, { suggestions: [] }),
+    ...extra,
+  })
+}
+
+describe('the video dialog', () => {
+  it('opens and reveals the file on the Mac itself', async () => {
+    api(true, { 'POST /api/library/open': record('open', () => json(200, { ok: true })) })
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }))
+    expect(screen.getByRole('button', { name: 'Show in Finder' })).toBeInTheDocument()
+    expect(screen.queryByText('Download', { selector: 'a' })).not.toBeInTheDocument()
+    await vi.waitFor(() => expect(posted.open).toEqual([{ id: 7 }]))
+  })
+
+  it('offers Download, by id, from any other device, and neither Open nor Show in Finder', async () => {
+    api(false)
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />)
+    const download = await screen.findByText('Download', { selector: 'a' })
+    expect(new URL(download.getAttribute('href')!, 'http://x').search).toBe('?id=7')
+    expect(new URL(download.getAttribute('href')!, 'http://x').pathname).toBe('/api/library/download')
+    expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show in Finder' })).not.toBeInTheDocument()
+  })
+
+  it('asks before trashing, then trashes by id and closes', async () => {
+    const onClose = vi.fn()
+    api(true, { 'POST /api/library/trash': record('trash', () => json(200, { ok: true })) })
+    renderWithClient(<VideoDialog id={7} onClose={onClose} onTag={vi.fn()} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Move to Trash' }))
+    const sure = await screen.findByRole('alertdialog', { name: 'Move this video to the Trash?' })
+    expect(posted.trash).toBeUndefined()
+    await userEvent.click(within(sure).getByRole('button', { name: 'Move to Trash' }))
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(posted.trash).toEqual([{ id: 7 }])
+  })
+
+  it('renames with the name form, keeping the tags, and previews the new name first', async () => {
+    api(true, {
+      'POST /api/name/fields': async (r) => {
+        const body = (await r.json()) as { title: string }
+        ;(posted.fields ??= []).push(body)
+        return json(200, draft(`Alice - ${body.title} - Lakes`))
+      },
+      'POST /api/library/rename': record('rename', () => json(200, { ...detail(7), folder: 'Lakes' })),
+    })
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />)
+    const save = await screen.findByRole('button', { name: 'Rename' })
+    await vi.waitFor(() => expect(save).toBeDisabled()) // the name hasn't changed
+    const title = screen.getByRole('textbox', { name: 'Title' })
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Sunset')
+    expect(await screen.findByText('Alice - Sunset - Lakes [1080p].mp4')).toBeInTheDocument()
+    await vi.waitFor(() => expect(save).toBeEnabled())
+    await userEvent.click(save)
+    await vi.waitFor(() =>
+      expect(posted.rename).toEqual([{ id: 7, people: 'Alice', title: 'Sunset', collection: 'Lakes' }]),
+    )
+    // The preview asked the server with fill_unknown and the video's own path.
+    expect(posted.fields?.at(-1)).toMatchObject({ fill_unknown: true, path: detail(7).path })
+  })
+
+  it('turns a tag into a filter', async () => {
+    api(true)
+    const onTag = vi.fn()
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={onTag} />)
+    await userEvent.click(await screen.findByRole('button', { name: '1080p' }))
+    expect(onTag).toHaveBeenCalledWith('1080p')
+  })
+})
