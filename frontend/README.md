@@ -61,5 +61,26 @@ the project's TypeScript 6.
 - `src/lib/session.ts` `endSession()`: Log out and a 401 both clear the cache and go to the login.
 - `src/components/app-shell.tsx`: bottom nav on phones, side nav from `md`; theme toggle
   (follows the device) and Log out. `src/components/ui/` is shadcn CLI output, untouched.
+- `src/routes/downloads/`: the Downloads screen. `add-form.tsx` (link, page title, segment
+  roles, People / Title / Collection; answers from `/api/name` and `/api/name/fields` are
+  queries keyed by what was asked, so a superseded answer is never shown as current; the form
+  is remounted by key to start empty or to name a bulk-pasted row), `bulk-paste.tsx`,
+  `queue.tsx` (groups by id from the live state; each row reads its own cache entry, so its
+  buttons stay the same elements across updates), `pipeline-panel.tsx`, `overview.tsx`
+  (downloads and encoding bars, the tab title), `state.ts` (grouping, batch percent).
+- Shared, for every screen:
+  - `components/naming/`: `NameFields` (People / Title / Collection with library
+    autocomplete, the server's match chips, known-name pills applied only while the title is
+    the one they were worked out on, fill-ins), `NamePreview` (stem, problems, `same_as`),
+    `SegmentRoles`, `SuggestInput`. The rename and merge forms reuse `NameFields` +
+    `NamePreview` with `/api/name/fields`.
+  - `components/confirm-dialog.tsx`: "preview, then confirm" for anything that changes files;
+    stays open with the error if the action fails.
+  - `components/thumbnail.tsx`: thumbnail + filmstrip (hover plays and scrubs with a mouse;
+    press and drag sideways on touch). `filmstrip.ts` holds the frame count (the server's
+    `STRIP_FRAMES`, 12).
+  - Toasts: a failed mutation toasts the server's message (see `lib/query-client.ts`).
+  - `components/route-error.tsx`: what a page shows when it couldn't load ("Can't reach
+    clipvault" when the login check got no answer), with Try again.
 - Tests (`*.test.ts(x)`, Vitest + Testing Library): `src/test/render.tsx` has
   `renderWithClient` and `stubApi` (a fetch stub keyed by `"METHOD /path"`).

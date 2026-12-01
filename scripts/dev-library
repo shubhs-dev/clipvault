@@ -13,7 +13,8 @@ FOLDER gets:
              into the library)
   downloads/ where download-only mode (-X) saves
   config/    a throwaway CLIPVAULT_CONFIG_DIR with the password set (never the real one)
-  bin/       a fake yt-dlp: titles and "downloads" come from here, never the network
+  bin/       a fake yt-dlp (titles and "downloads" come from here, never the network) and a
+             stand-in aria2c
   samples/   the clip the fake yt-dlp hands out
 
 Then it prints how to start clipvault on it and the Vite dev server. Needs ffmpeg.
@@ -210,6 +211,10 @@ def main() -> None:
     script.write_text(FAKE_YTDLP.format(python=sys.executable, titles=TITLES,
                                         sample=str(samples / SAMPLE[0])), encoding="utf-8")
     script.chmod(0o755)
+    # Download-only mode checks for aria2c before starting; the fake yt-dlp never calls it.
+    aria2c = bin_dir / "aria2c"
+    aria2c.write_text("#!/bin/sh\necho 'aria2c stand-in (scripts/dev-library)'\n", encoding="utf-8")
+    aria2c.chmod(0o755)
     config.set_password(PASSWORD, conf)
 
     env = f"CLIPVAULT_CONFIG_DIR='{conf}' PATH='{bin_dir}':\"$PATH\""

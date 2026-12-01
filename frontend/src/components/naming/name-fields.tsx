@@ -1,0 +1,187 @@
+import type { ReactNode } from 'react'
+import type { Draft, NamedPart } from '@/api/models'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { SuggestInput } from './suggest-input'
+
+export interface NameValues {
+  people: string
+  title: string
+  collection: string
+}
+export type NameField = keyof NameValues
+
+// The user's own fill-ins for a field they can't name yet, beside what the title gives away.
+const FILL_INS: Record<NameField, string[]> = {
+  people: ['Unknown'],
+  title: ['Unknown'],
+  collection: ['Unknown', 'Clips'],
+}
+
+interface NameFieldsProps {
+  idPrefix: string
+  values: NameValues
+  /** A typed edit, or a chip/pill choice (which can change two fields at once). */
+  onEdit: (patch: Partial<NameValues>) => void
+  /** The server's answer for these fields (or the page title they came from). */
+  draft: Draft | undefined
+  /** The title the answer's `found` was worked out on: its pills apply only while the Title
+   * field still says that (a click on one clears them all until the fresh answer). */
+  basis: string | undefined
+}
+
+/**
+ * People / Title / Collection, as every naming form shows them: People and Collection
+ * complete from the library; under each, the server's verdict on the names (known, "did you
+ * mean", new) and pills for known names the title gives away plus the fill-ins. Holds no
+ * naming rules: everything shown comes from the server's answer.
+ */
+export function NameFields({ idPrefix, values, onEdit, draft, basis }: NameFieldsProps) {
+  const fresh = draft !== undefined && basis === values.title
+  const found = fresh ? draft.found : []
+
+  const fillIns = (field: NameField) =>
+    FILL_INS[field].map((fill) => {
+      const chosen = values[field].trim().toLowerCase() === fill.toLowerCase()
+      return (
+        <Pill key={`fill-${fill}`} pressed={chosen} onClick={() => !chosen && onEdit({ [field]: fill })}>
+          {fill}
+        </Pill>
+      )
+    })
+
+  const personPills = found
+    .filter((f) => f.kind === 'people')
+    .map((f) => (
+      <Pill
+        key={`found-${f.name}`}
+        kind="found"
+        onClick={() => {
+          const now = values.people.trim()
+          onEdit({ people: now && now !== 'Unknown' ? `${now}, ${f.name}` : f.name, title: f.title_without })
+        }}
+      >
+        {f.name}
+      </Pill>
+    ))
+  const collectionPills = found
+    .filter((f) => f.kind === 'collection')
+    .map((f) => (
+      <Pill key={`found-${f.name}`} kind="found" onClick={() => onEdit({ collection: f.name, title: f.title_without })}>
+        {f.name}
+      </Pill>
+    ))
+
+  const people = draft?.people ?? []
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-people`}>People</FieldLabel>
+        <SuggestInput
+          id={`${idPrefix}-people`}
+          kind="people"
+          placeholder="Alice, Bob"
+          value={values.people}
+          onChange={(people) => onEdit({ people })}
+        />
+        {people.length > 0 && (
+          <Chips>
+            {people.map((part, i) => (
+              <PartChip
+                key={`${i}-${part.text}`}
+                part={part}
+                onAccept={(spelling) =>
+                  onEdit({ people: people.map((p) => (p === part ? spelling : p.text)).join(', ') })
+                }
+              />
+            ))}
+          </Chips>
+        )}
+        <Pills label="People in the title">
+          {personPills}
+          {fillIns('people')}
+        </Pills>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-title`}>Title</FieldLabel>
+        <Input id={`${idPrefix}-title`} value={values.title} onChange={(e) => onEdit({ title: e.target.value })} />
+        <Pills label="Title fill-ins">
+          {fillIns('title')}
+        </Pills>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-collection`}>Collection</FieldLabel>
+        <SuggestInput
+          id={`${idPrefix}-collection`}
+          kind="collections"
+          value={values.collection}
+          onChange={(collection) => onEdit({ collection })}
+        />
+        {draft?.collection && (
+          <Chips>
+            <PartChip part={draft.collection} onAccept={(collection) => onEdit({ collection })} />
+          </Chips>
+        )}
+        <Pills label="Collections in the title">
+          {collectionPills}
+          {fillIns('collection')}
+        </Pills>
+      </Field>
+    </div>
+  )
+}
+
+function Chips({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap gap-1.5">{children}</div>
+}
+
+/** One name as the server matched it against the library. */
+function PartChip({ part, onAccept }: { part: NamedPart; onAccept: (spelling: string) => void }) {
+  return (
+    <span className="bg-muted inline-flex min-h-6 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs">
+      <span>{part.text}</span>
+      {part.match === 'new' && <Badge variant="outline">new</Badge>}
+      {part.match === 'loose' && part.suggestion && (
+        <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => onAccept(part.suggestion)}>
+          did you mean {part.suggestion}?
+        </Button>
+      )}
+    </span>
+  )
+}
+
+function Pills({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+      {children}
+    </div>
+  )
+}
+
+function Pill({
+  children,
+  onClick,
+  pressed,
+  kind = 'fill',
+}: {
+  children: ReactNode
+  onClick: () => void
+  pressed?: boolean
+  kind?: 'fill' | 'found'
+}) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant={kind === 'found' ? 'secondary' : pressed ? 'default' : 'outline'}
+      className="rounded-full"
+      aria-pressed={kind === 'fill' ? Boolean(pressed) : undefined}
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  )
+}

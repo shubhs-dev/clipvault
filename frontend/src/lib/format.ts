@@ -17,3 +17,40 @@ export function humanDuration(seconds: number): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
 }
+
+/** Bytes per second as the page shows a download speed (decimal units, as yt-dlp's are). */
+export function humanRate(bytesPerSecond: number): string {
+  if (!bytesPerSecond) return ''
+  const units = ['B/s', 'KB/s', 'MB/s', 'GB/s']
+  let value = bytesPerSecond
+  let unit = 0
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000
+    unit++
+  }
+  return `${value.toFixed(value < 10 && unit > 0 ? 1 : 0)} ${units[unit]}`
+}
+
+/** A time left: "45s", "3m 07s", "1h 05m". */
+export function humanTimeLeft(seconds: number): string {
+  const total = Math.max(0, Math.round(seconds))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  if (h) return `${h}h ${pad(m)}m`
+  return m ? `${m}m ${pad(s)}s` : `${s}s`
+}
+
+/** A Unix time (seconds) as a local clock time. */
+export function clockTime(epochSeconds: number): string {
+  return new Date(epochSeconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+/** An ISO date as "3 Dec 2026". */
+export function shortDate(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
+}

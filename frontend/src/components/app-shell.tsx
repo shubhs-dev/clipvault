@@ -3,7 +3,8 @@ import { Link, Outlet, useRouter } from '@tanstack/react-router'
 import { Download, Film, Inbox, LogOut } from 'lucide-react'
 import { endpoints } from '@/api/endpoints'
 import { useEvents } from '@/api/events'
-import { useReviewCount } from '@/api/queries'
+import type { State } from '@/api/models'
+import { useConnected, useLiveSelect, useReviewCount } from '@/api/queries'
 import { endSession } from '@/lib/session'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
@@ -38,6 +39,29 @@ function NavLinks({ layout }: { layout: 'side' | 'bottom' }) {
   ))
 }
 
+const libraryOf = (s: State) => ({ downloadOnly: s.mode === 'download-only', name: s.library_name, target: s.target })
+
+/** Which library this is (or download-only mode), and whether live updates are arriving. */
+function LibraryStatus() {
+  const library = useLiveSelect(libraryOf)
+  const connected = useConnected()
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <span
+        role="status"
+        aria-label={connected === false ? 'Reconnecting' : 'Live'}
+        title={connected === false ? 'Reconnecting…' : 'Live updates'}
+        className={connected === false ? 'bg-destructive size-2 shrink-0 animate-pulse rounded-full' : 'bg-primary/60 size-2 shrink-0 rounded-full'}
+      />
+      {library && (
+        <Badge variant={library.downloadOnly ? 'outline' : 'secondary'} className="max-w-40 truncate" title={library.target}>
+          {library.downloadOnly ? 'download only' : library.name}
+        </Badge>
+      )}
+    </span>
+  )
+}
+
 export function AppShell() {
   useEvents()
 
@@ -51,7 +75,10 @@ export function AppShell() {
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
       <aside className="bg-card hidden w-56 shrink-0 flex-col gap-1 border-r p-3 md:flex">
-        <div className="px-3 py-2 text-lg font-semibold">clipvault</div>
+        <div className="flex flex-col gap-1 px-3 py-2">
+          <span className="text-lg font-semibold">clipvault</span>
+          <LibraryStatus />
+        </div>
         <nav className="flex flex-col gap-1">
           <NavLinks layout="side" />
         </nav>
@@ -64,7 +91,10 @@ export function AppShell() {
       </aside>
 
       <header className="bg-card sticky top-0 z-10 flex items-center justify-between border-b px-4 py-2 md:hidden">
-        <span className="font-semibold">clipvault</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="font-semibold">clipvault</span>
+          <LibraryStatus />
+        </span>
         <div className="flex">
           <ThemeToggle />
           <Button variant="ghost" size="icon" aria-label="Log out" onClick={() => logout()}>
