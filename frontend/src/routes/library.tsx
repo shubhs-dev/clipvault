@@ -1,6 +1,6 @@
 import { getRouteApi } from '@tanstack/react-router'
-import { thumbUrl } from '@/api/client'
 import { useLibrary } from '@/api/queries'
+import { Thumbnail } from '@/components/thumbnail'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { humanDuration, humanSize } from '@/lib/format'
@@ -37,12 +37,7 @@ export function LibraryPage() {
               {data.videos.map((v) => (
                 <TableRow key={v.path}>
                   <TableCell>
-                    <img
-                      src={thumbUrl(v)}
-                      alt=""
-                      loading="lazy"
-                      className="bg-muted aspect-video w-20 rounded object-cover"
-                    />
+                    <Thumbnail video={v} className="w-24" />
                   </TableCell>
                   <TableCell className="whitespace-normal">{v.filename}</TableCell>
                   <TableCell className="hidden sm:table-cell">{humanDuration(v.duration)}</TableCell>

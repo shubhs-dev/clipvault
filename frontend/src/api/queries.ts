@@ -19,6 +19,19 @@ function useLive<T>(queryKey: readonly unknown[]): T | undefined {
 }
 
 export const useLiveState = () => useLive<State>(keys.state)
+
+/** Part of the live state. `select`'s result is structurally shared, so the component
+ * re-renders only when that part changes; pass a function defined outside the component. */
+export function useLiveSelect<T>(select: (state: State) => T): T | undefined {
+  return useQuery({
+    queryKey: keys.state,
+    queryFn: (): Promise<State> => Promise.reject(new Error('live value: filled by useEvents()')),
+    enabled: false,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    select,
+  }).data
+}
 export const useConnected = () => useLive<boolean>(keys.connected)
 export const useDownloadIds = () => useLive<number[]>(keys.downloadIds)
 export const useDownload = (id: number) => useLive<DownloadRow>(keys.download(id))

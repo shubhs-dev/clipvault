@@ -4,6 +4,7 @@ import { setUnauthorizedHandler } from '@/api/client'
 import type { LibraryView } from '@/api/models'
 import { meQuery } from '@/api/queries'
 import { AppShell } from '@/components/app-shell'
+import { RouteError } from '@/components/route-error'
 import { endSession } from '@/lib/session'
 import { DownloadsPage } from '@/routes/downloads'
 import { LibraryPage } from '@/routes/library'
@@ -26,6 +27,7 @@ const appRoute = createRoute({
     if (!me.logged_in) throw redirect({ to: '/login' })
   },
   component: AppShell,
+  errorComponent: RouteError,
 })
 
 const indexRoute = createRoute({
@@ -71,6 +73,7 @@ const loginRoute = createRoute({
     if (me.logged_in) throw redirect({ to: '/downloads' })
   },
   component: LoginPage,
+  errorComponent: RouteError,
 })
 
 const routeTree = rootRoute.addChildren([

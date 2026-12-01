@@ -16,7 +16,7 @@ createRoot(document.getElementById('root')!).render(
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
-        <Toaster />
+        <Toaster position="top-center" />
       </QueryClientProvider>
     </ThemeProvider>
   </StrictMode>,
