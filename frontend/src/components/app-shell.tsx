@@ -1,9 +1,10 @@
-import { Link, Outlet } from '@tanstack/react-router'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link, Outlet, useRouter } from '@tanstack/react-router'
 import { Download, Film, Inbox, LogOut } from 'lucide-react'
-import { toast } from 'sonner'
+import { endpoints } from '@/api/endpoints'
 import { useEvents } from '@/api/events'
-import { endpoints } from '@/api/client'
 import { useReviewCount } from '@/api/queries'
+import { endSession } from '@/lib/session'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -40,14 +41,12 @@ function NavLinks({ layout }: { layout: 'side' | 'bottom' }) {
 export function AppShell() {
   useEvents()
 
-  const logout = async () => {
-    try {
-      await endpoints.logout()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not sign out')
-    }
-    window.location.assign('/login')
-  }
+  const queryClient = useQueryClient()
+  const router = useRouter()
+  const { mutate: logout } = useMutation({
+    mutationFn: endpoints.logout,
+    onSuccess: () => endSession(queryClient, router),
+  })
 
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
@@ -58,7 +57,7 @@ export function AppShell() {
         </nav>
         <div className="mt-auto flex items-center justify-between">
           <ThemeToggle />
-          <Button variant="ghost" size="icon" aria-label="Sign out" onClick={logout}>
+          <Button variant="ghost" size="icon" aria-label="Log out" onClick={() => logout()}>
             <LogOut className="size-4" />
           </Button>
         </div>
@@ -68,7 +67,7 @@ export function AppShell() {
         <span className="font-semibold">clipvault</span>
         <div className="flex">
           <ThemeToggle />
-          <Button variant="ghost" size="icon" aria-label="Sign out" onClick={logout}>
+          <Button variant="ghost" size="icon" aria-label="Log out" onClick={() => logout()}>
             <LogOut className="size-4" />
           </Button>
         </div>

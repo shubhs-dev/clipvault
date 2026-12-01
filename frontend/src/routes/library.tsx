@@ -5,7 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { humanDuration, humanSize } from '@/lib/format'
 
-const route = getRouteApi('/library')
+const route = getRouteApi('/_app/library')
 
 export function LibraryPage() {
   // Filters live in the URL (`/library?person=…`), so a filtered view can be bookmarked.
@@ -38,7 +38,7 @@ export function LibraryPage() {
                 <TableRow key={v.path}>
                   <TableCell>
                     <img
-                      src={thumbUrl(v.path)}
+                      src={thumbUrl(v)}
                       alt=""
                       loading="lazy"
                       className="bg-muted aspect-video w-20 rounded object-cover"

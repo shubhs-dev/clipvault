@@ -1,7 +1,9 @@
 // Query-cache keys. `useEvents()` writes the server's state under these, split so that a
 // component subscribed to one download row re-renders only when that row changes.
 export const keys = {
+  me: ['me'] as const,
   state: ['state'] as const,
+  connected: ['events', 'connected'] as const,
   downloadIds: ['downloads', 'ids'] as const,
   download: (id: number) => ['downloads', 'row', id] as const,
   overall: ['overall'] as const,
@@ -9,4 +11,6 @@ export const keys = {
   reviewCount: ['review', 'count'] as const,
   library: (query: object) => ['library', query] as const,
   review: ['review', 'items'] as const,
+  seen: (url: string) => ['downloads', 'seen', url] as const,
+  suggest: (kind: string, q: string) => ['suggest', kind, q] as const,
 }

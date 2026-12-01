@@ -1,21 +1,25 @@
-// A small typed fetch wrapper for vidlib's /api/* routes. Types are hand-written in
-// ./types.ts for now; `schema.d.ts` will be generated from FastAPI's /openapi.json with
-// openapi-typescript in step 2/3, and this file moves to openapi-fetch then.
+// The typed API client: openapi-fetch over `schema.d.ts`, which `npm run api` generates from
+// the backend's /openapi.json (`npm run check-api` fails when it is stale).
 //
-// Rules the server enforces that shape this wrapper:
-//  - every write takes a JSON body (a cross-site form POST must not work), so POST/DELETE
-//    always send `Content-Type: application/json`, with `{}` when there is nothing to say;
+// Rules the server enforces that shape this file:
+//  - every POST takes a JSON body (a cross-site form POST must not work), so writes with
+//    nothing to say send `{}`;
 //  - errors come back as `{"error": "..."}` with a non-2xx status;
-//  - a 401 (step 2's login) means "sign in again".
+//  - a 401 means the session ended (logged out elsewhere, expired, new password): go to the
+//    login. Except from /api/login itself, where a 401 is the answer "wrong password".
 
-import type { ApiErrorBody, AppState, LibraryPage, LibraryQuery, ReviewItem } from './types'
+import createClient, { type Middleware } from 'openapi-fetch'
+import type { paths } from './schema'
 
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** Seconds, from a 429's `Retry-After`. */
+  readonly retryAfter: number | undefined
+  constructor(status: number, message: string, retryAfter?: number) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.retryAfter = retryAfter
   }
 }
 
@@ -34,71 +38,55 @@ export function handleUnauthorized(): void {
   onUnauthorized()
 }
 
-interface RequestOptions {
-  method?: 'GET' | 'POST' | 'DELETE'
-  body?: unknown
-  /** A 401 here is an answer (wrong password), not a lost session: don't redirect. */
-  redirectOn401?: boolean
-  signal?: AbortSignal
+const sessionEnded: Middleware = {
+  onResponse({ request, response }) {
+    if (response.status === 401 && new URL(request.url).pathname !== '/api/login') onUnauthorized()
+  },
 }
 
-export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const method = options.method ?? 'GET'
-  const init: RequestInit = { method, credentials: 'same-origin', signal: options.signal ?? null }
-  if (method !== 'GET') {
-    init.headers = { 'Content-Type': 'application/json' }
-    init.body = JSON.stringify(options.body ?? {})
+export const client = createClient<paths>({
+  // openapi-fetch builds a Request, which needs an absolute URL outside a browser (tests).
+  baseUrl: globalThis.location?.origin ?? '',
+  credentials: 'same-origin',
+  // Looked up per call, so a test's stubbed fetch is the one used.
+  fetch: (request) => globalThis.fetch(request),
+})
+client.use(sessionEnded)
+
+interface Answer<T> {
+  data?: T
+  error?: unknown
+  response: Response
+}
+
+function errorMessage(error: unknown, response: Response): string {
+  if (typeof error === 'object' && error !== null && 'error' in error && typeof error.error === 'string') {
+    return error.error
   }
-  const response = await fetch(path, init)
-  if (response.status === 401 && options.redirectOn401 !== false) {
-    onUnauthorized()
-  }
-  const text = await response.text()
-  let data: unknown = null
-  if (text) {
-    try {
-      data = JSON.parse(text)
-    } catch {
-      data = null
-    }
-  }
+  return `${response.status} ${response.statusText}`.trim()
+}
+
+/** The answer's data, or an ApiError carrying the server's `error` message. */
+export async function unwrap<T>(call: Promise<Answer<T>>): Promise<T> {
+  const { data, error, response } = await call
   if (!response.ok) {
-    const message = (data as Partial<ApiErrorBody> | null)?.error ?? `${response.status} ${response.statusText}`
-    throw new ApiError(response.status, message)
+    const retry = Number(response.headers.get('Retry-After'))
+    throw new ApiError(response.status, errorMessage(error, response), retry > 0 ? retry : undefined)
   }
   return data as T
 }
 
-export function qs(params: Record<string, string | number | undefined>): string {
-  const search = new URLSearchParams()
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') search.set(key, String(value))
-  }
-  const text = search.toString()
-  return text ? `?${text}` : ''
+/** A library video as the image routes take it: by id (survives renames), else by path. */
+export interface VideoRef {
+  id: number | null
+  path: string
 }
 
-const post = <T>(path: string, body?: unknown) => api<T>(path, { method: 'POST', body })
-
-export const endpoints = {
-  state: () => api<AppState>('/api/state'),
-  login: (password: string) =>
-    api<{ ok: boolean }>('/api/login', { method: 'POST', body: { password }, redirectOn401: false }),
-  logout: () => post<{ ok: boolean }>('/api/logout'),
-  library: (query: LibraryQuery = {}) => api<LibraryPage>(`/api/library${qs({ ...query })}`),
-  review: () => api<{ items: ReviewItem[] }>('/api/library/review'),
-  pipeline: {
-    pause: () => post<{ ok: boolean }>('/api/pipeline/pause'),
-    stop: () => post<{ ok: boolean }>('/api/pipeline/stop'),
-    resume: () => post<{ ok: boolean }>('/api/pipeline/resume'),
-  },
-  downloads: {
-    cancel: (id: number) => post<{ ok: boolean }>(`/api/downloads/${id}/cancel`),
-    retry: (id: number) => post<{ ok: boolean }>(`/api/downloads/${id}/retry`),
-    remove: (id: number) => api<{ ok: boolean }>(`/api/downloads/${id}`, { method: 'DELETE' }),
-  },
+function imageUrl(route: string, video: VideoRef): string {
+  const query = video.id != null ? ['id', String(video.id)] : ['path', video.path]
+  return `${route}?${new URLSearchParams([query])}`
 }
 
-/** Image URLs are plain GETs the browser loads itself. */
-export const thumbUrl = (path: string) => `/api/thumb${qs({ path })}`
-export const stripUrl = (path: string) => `/api/strip${qs({ path })}`
+/** Image URLs are plain GETs the browser makes itself. */
+export const thumbUrl = (video: VideoRef) => imageUrl('/api/thumb', video)
+export const stripUrl = (video: VideoRef) => imageUrl('/api/strip', video)
