@@ -122,7 +122,12 @@ export function LibraryPage() {
       )}
 
       {search.video != null && (
-        <VideoDialog key={search.video} id={search.video} onClose={() => void navigate({ search: (prev) => ({ ...prev, video: undefined }) })} />
+        <VideoDialog
+          key={search.video}
+          id={search.video}
+          onClose={() => void navigate({ search: (prev) => ({ ...prev, video: undefined }) })}
+          onTag={(tag) => void navigate({ search: (prev) => ({ ...prev, tag, video: undefined }) })}
+        />
       )}
       {merge && (
         <MergeDialog

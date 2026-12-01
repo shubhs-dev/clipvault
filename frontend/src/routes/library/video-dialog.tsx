@@ -19,18 +19,20 @@ import { humanDuration, humanSize } from '@/lib/format'
 interface VideoDialogProps {
   id: number
   onClose: () => void
+  /** Show only videos with this tag (closes the dialog). */
+  onTag: (tag: string) => void
 }
 
 /** One video: a preview and its facts, Open (on the Mac) or Download (anywhere else), Trash,
  * and Rename with the same name form as a download. Open from the URL's `video` param. */
-export function VideoDialog({ id, onClose }: VideoDialogProps) {
+export function VideoDialog({ id, onClose, onTag }: VideoDialogProps) {
   const video = useLibraryVideo(id)
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-xl">
         {video.data ? (
-          <VideoDetails video={video.data} onClose={onClose} />
+          <VideoDetails video={video.data} onClose={onClose} onTag={onTag} />
         ) : (
           <>
             <DialogHeader>
@@ -45,13 +47,12 @@ export function VideoDialog({ id, onClose }: VideoDialogProps) {
   )
 }
 
-function Facts({ video: v }: { video: VideoDetail }) {
+function Facts({ video: v, onTag }: { video: VideoDetail; onTag: (tag: string) => void }) {
   const facts: [string, string][] = [
     ['Folder', v.folder === '.' ? 'library root' : v.folder],
     ['People', v.people.join(', ')],
     ['Title', v.title],
     ['Collection', v.collection],
-    ['Tags', v.tags.join(' ')],
     ['Video', [v.resolution, v.bit_depth > 8 ? `${v.bit_depth}-bit` : '', v.has_sub ? 'subtitles' : ''].filter(Boolean).join(' · ')],
     ['Length', v.duration ? humanDuration(v.duration) : ''],
     ['Size', v.size ? humanSize(v.size) : ''],
@@ -67,11 +68,23 @@ function Facts({ video: v }: { video: VideoDetail }) {
             <dd className="break-words">{value}</dd>
           </div>
         ))}
+      {v.tags.length > 0 && (
+        <div className="contents">
+          <dt className="text-muted-foreground">Tags</dt>
+          <dd className="flex flex-wrap gap-1">
+            {v.tags.map((tag) => (
+              <Button key={tag} type="button" variant="outline" size="xs" title={`Show videos tagged ${tag}`} onClick={() => onTag(tag)}>
+                {tag}
+              </Button>
+            ))}
+          </dd>
+        </div>
+      )}
     </dl>
   )
 }
 
-function VideoDetails({ video: v, onClose }: { video: VideoDetail; onClose: () => void }) {
+function VideoDetails({ video: v, onClose, onTag }: { video: VideoDetail; onClose: () => void; onTag: (tag: string) => void }) {
   const queryClient = useQueryClient()
   const me = useQuery(meQuery)
   const local = me.data?.local === true
@@ -109,7 +122,7 @@ function VideoDetails({ video: v, onClose }: { video: VideoDetail; onClose: () =
       </DialogHeader>
 
       <Thumbnail video={ref} className="w-full" />
-      <Facts video={v} />
+      <Facts video={v} onTag={onTag} />
 
       <div className="flex flex-wrap gap-2">
         {id != null && local ? (

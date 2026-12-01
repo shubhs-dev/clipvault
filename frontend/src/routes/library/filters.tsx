@@ -1,6 +1,7 @@
-import { ArrowDown, ArrowUp, ChevronDown, Search, SlidersHorizontal } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useState } from 'react'
 import type { Facet } from './facets'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Combobox,
@@ -90,6 +91,15 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
               <ChevronDown className={open ? 'rotate-180' : ''} />
             </Button>
           )}
+        </div>
+      )}
+
+      {search.tag && filtering && (
+        <div className="flex items-center gap-2 text-sm">
+          <Badge variant="secondary">Tagged {search.tag}</Badge>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange({ tag: undefined })}>
+            <X /> Clear tag
+          </Button>
         </div>
       )}
 

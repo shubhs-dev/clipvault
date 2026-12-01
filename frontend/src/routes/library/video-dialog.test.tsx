@@ -21,7 +21,7 @@ function api(local: boolean, extra: Parameters<typeof stubApi>[0] = {}) {
 describe('the video dialog', () => {
   it('opens and reveals the file on the Mac itself', async () => {
     api(true, { 'POST /api/library/open': record('open', () => json(200, { ok: true })) })
-    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} />)
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />)
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }))
     expect(screen.getByRole('button', { name: 'Show in Finder' })).toBeInTheDocument()
     expect(screen.queryByText('Download', { selector: 'a' })).not.toBeInTheDocument()
@@ -30,7 +30,7 @@ describe('the video dialog', () => {
 
   it('offers Download, by id, from any other device, and neither Open nor Show in Finder', async () => {
     api(false)
-    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} />)
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />)
     const download = await screen.findByText('Download', { selector: 'a' })
     expect(new URL(download.getAttribute('href')!, 'http://x').search).toBe('?id=7')
     expect(new URL(download.getAttribute('href')!, 'http://x').pathname).toBe('/api/library/download')
@@ -41,7 +41,7 @@ describe('the video dialog', () => {
   it('asks before trashing, then trashes by id and closes', async () => {
     const onClose = vi.fn()
     api(true, { 'POST /api/library/trash': record('trash', () => json(200, { ok: true })) })
-    renderWithClient(<VideoDialog id={7} onClose={onClose} />)
+    renderWithClient(<VideoDialog id={7} onClose={onClose} onTag={vi.fn()} />)
     await userEvent.click(await screen.findByRole('button', { name: 'Move to Trash' }))
     const sure = await screen.findByRole('alertdialog', { name: 'Move this video to the Trash?' })
     expect(posted.trash).toBeUndefined()
@@ -59,7 +59,7 @@ describe('the video dialog', () => {
       },
       'POST /api/library/rename': record('rename', () => json(200, { ...detail(7), folder: 'Lakes' })),
     })
-    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} />)
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />)
     const save = await screen.findByRole('button', { name: 'Rename' })
     await vi.waitFor(() => expect(save).toBeDisabled()) // the name hasn't changed
     const title = screen.getByRole('textbox', { name: 'Title' })
@@ -73,5 +73,13 @@ describe('the video dialog', () => {
     )
     // The preview asked the server with fill_unknown and the video's own path.
     expect(posted.fields?.at(-1)).toMatchObject({ fill_unknown: true, path: detail(7).path })
+  })
+
+  it('turns a tag into a filter', async () => {
+    api(true)
+    const onTag = vi.fn()
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={onTag} />)
+    await userEvent.click(await screen.findByRole('button', { name: '1080p' }))
+    expect(onTag).toHaveBeenCalledWith('1080p')
   })
 })
