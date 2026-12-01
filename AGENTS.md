@@ -104,6 +104,28 @@ Package data is declared in `[tool.setuptools.package-data]` and read with
 `importlib.resources.files(...)`; ⚠️ never `Path(__file__)`-relative, which points into
 site-packages once installed.
 
+## Frontend (`frontend/`)
+
+React 19 + Vite + TypeScript + Tailwind v4 + shadcn/ui (`base-nova` style, Base UI), TanStack
+Query and Router. Being rebuilt from `src/clipvault/data/web/` (the page served today); the switch
+happens in one release. `npm run dev` proxies `/api` to a local clipvault on 8642; `npm run
+typecheck`, `lint`, `test`, `build` must pass before merging.
+
+Rules (shadcn was misused in an earlier project):
+
+- Latest versions, checked with `npm view` when installing; TypeScript stays on the newest
+  version typescript-eslint supports.
+- shadcn only through its CLI (`npx shadcn@latest add …`); never the old `shadcn-ui` package or
+  hand-copied components. `src/components/ui/*` stays as generated; app components compose them.
+- Theme only through shadcn's CSS variables (`bg-background`, `text-muted-foreground`, …); no
+  hard-coded colours. Dark mode is the `.dark` class (next-themes).
+- Base UI's `render` prop (`<Button render={<Link … />}>`), not Radix's `asChild`; no
+  `<a><button>` nesting. Every Dialog/Sheet has a title. Toasts with `sonner`. Forms with `Field`
+  + react-hook-form `Controller` + zod.
+- React 19 idioms: no `React.FC`/`defaultProps`/`forwardRef` in app code; no `useEffect` for data
+  fetching (TanStack Query); StrictMode on.
+- The page holds no naming logic: it asks the server (`/api/name`).
+
 ## Git workflow
 
 Standing permission from the repo owner, no need to ask each time:
