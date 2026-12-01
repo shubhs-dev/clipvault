@@ -229,6 +229,7 @@ Start clipvault on it (in the repo; the fake yt-dlp comes first on PATH):
   Download-only mode instead:  … uv run clipvault -b -X '{folder / "downloads"}' '{root}'
 
 Then the React app:  cd frontend && npm run dev   →  http://localhost:5173
+(or, after npm run build, the page clipvault serves itself: http://127.0.0.1:8642)
 Password: {PASSWORD}
 
 Links the fake yt-dlp knows (paste them on Downloads; "fail" or "slow" in a link fails or

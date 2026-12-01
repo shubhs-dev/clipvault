@@ -243,8 +243,7 @@ def test_a_garbled_sessions_file_logs_everyone_out_but_works(private_config):
 
 # ── what needs a session ───────────────────────────────────────────────
 
-PUBLIC = {"/api/login", "/api/logout", "/api/me", "/login", "/app.js", "/app.css", "/login.js",
-          "/openapi.json", "/"}
+PUBLIC = {"/api/login", "/api/logout", "/api/me", "/openapi.json"}
 
 
 def test_every_other_route_needs_a_session(server):
@@ -263,15 +262,45 @@ def test_every_other_route_needs_a_session(server):
     assert checked > 30
 
 
-def test_the_page_sends_you_to_log_in(server):
+def test_the_app_is_served_without_a_session_and_the_api_is_not(server, built_app):
+    """The app's own /login route needs its index.html, so pages and assets are public (they
+    hold only code); the app then asks /api/me."""
     c = client(server)
-    res = c.get("/")
-    assert res.status_code == 303 and res.headers["location"] == "/login"
-    assert c.get("/login").status_code == 200 and b"/login.js" in c.get("/login").content
-    assert c.get("/app.css").status_code == 200
-    c.headers["Cookie"] = f"{COOKIE}={token_of(login(c))}"
-    assert c.get("/").status_code == 200
-    assert c.get("/login").headers["location"] == "/"
+    for path in ("/", "/login", "/downloads", "/library", "/review", "/assets/index-abc.js"):
+        assert c.get(path).status_code == 200, path
+    assert c.get("/api/state").status_code == 401
+    assert c.get("/api/nope").json() == {"error": "no such endpoint"}
+    assert c.get("/api/nope").status_code == 404
+    assert c.get("/assets/missing.js").status_code == 404
+    assert c.post("/downloads", json={}).status_code == 404
+
+
+def test_the_app_never_serves_files_outside_its_folder(server, built_app):
+    c = client(server)
+    for path in ("/assets/../../secret.txt", "/..%2fsecret.txt", "/%2e%2e/secret.txt",
+                 "/assets/%2e%2e/%2e%2e/secret.txt"):
+        res = c.get(path)
+        assert b"not for the web" not in res.content, path
+
+
+def test_a_missing_build_says_so(server, tmp_path, monkeypatch):
+    monkeypatch.setattr("clipvault.server.app_dir", lambda: tmp_path / "nothing-built")
+    c = client(server)
+    for path in ("/", "/login"):
+        res = c.get(path)
+        assert res.status_code == 503 and b"npm run build" in res.content
+    assert c.get("/api/me").status_code == 200
+
+
+def test_the_apps_requests_pass_the_checks_on_the_mac_and_under_a_name(server, built_app):
+    """What the browser sends from the page itself: its own Origin, a JSON body."""
+    c = client(server)
+    own = {"Origin": f"http://127.0.0.1:{server.port}"}
+    assert login(c).status_code == 200
+    assert c.post("/api/login", json={"password": PASSWORD}, headers=own).status_code == 200
+    ts = client(server, TS)
+    assert ts.post("/api/login", json={"password": PASSWORD},
+                   headers={"Origin": f"https://{TS}"}).status_code == 200
 
 
 def test_a_foreign_origin_is_refused_even_with_a_session(server):

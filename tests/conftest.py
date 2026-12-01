@@ -34,6 +34,20 @@ def private_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
+def built_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A stand-in for the built web app (`npm run build` makes the real one), so the server
+    tests need no Node."""
+    folder = tmp_path / "app"
+    (folder / "assets").mkdir(parents=True)
+    (folder / "index.html").write_text("<!doctype html><title>clipvault</title>"
+                                       '<div id="root"></div>')
+    (folder / "assets" / "index-abc.js").write_text("console.log('app')")
+    (folder.parent / "secret.txt").write_text("not for the web")
+    monkeypatch.setattr("clipvault.server.app_dir", lambda: folder)
+    return folder
+
+
+@pytest.fixture
 def web_password(private_config: Path) -> str:
     """A password for the web page, so a `clipvault` run in a test may start it."""
     from clipvault import config

@@ -7,7 +7,8 @@ and depends on that package for its shared modules (HandBrake, ffprobe, Trash, `
 
 ## Installation
 
-Needs [uv](https://docs.astral.sh/uv/) (`brew install uv`) and these tools on `PATH`:
+Needs [uv](https://docs.astral.sh/uv/) (`brew install uv`), git (the toolbox dependency is
+fetched from GitHub) and these tools on `PATH`:
 
 | Tool | Used for |
 |------|----------|
@@ -16,14 +17,31 @@ Needs [uv](https://docs.astral.sh/uv/) (`brew install uv`) and these tools on `P
 | `yt-dlp`, `aria2c` | downloads |
 | `addsub` (from toolbox; optional) | merging subtitle files |
 
+**From a release** (what runs on the server Mac; no Node needed, the web app is inside the wheel).
+The first install names the wheel of a [release](https://github.com/shubhs-dev/clipvault/releases):
+
+```bash
+uv tool install --managed-python https://github.com/shubhs-dev/clipvault/releases/download/v0.1.0/clipvault-0.1.0-py3-none-any.whl
+```
+
+After that, `clipvault -u` installs the latest release (`clipvault -u 0.1.0` a given one, which
+is also how you roll back), and `clipvault -V` shows what is installed. Updating changes the
+installed program only: restart a running clipvault in its terminal (Ctrl+C, then run it again)
+to use it.
+
+**From a checkout** (development): the web app is built with Node, into the package, before the
+page works:
+
 ```bash
 git clone git@github.com:shubhs-dev/clipvault.git
 cd clipvault
+(cd frontend && npm ci && npm run build)
 uv tool install --managed-python -e .
 ```
 
 Source edits take effect at once; after a change to `pyproject.toml` run the install again with
-`--reinstall`. See [AGENTS.md](AGENTS.md) for development.
+`--reinstall`, and after a change to `frontend/` run `npm run build` again. Without the build,
+the page says the app isn't built (the API still works). See [AGENTS.md](AGENTS.md) for development.
 
 ## Usage
 
@@ -40,6 +58,7 @@ clipvault . -A ~/Desktop/clip.mp4        # add a video as is: tagged and filed, 
 clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
 clipvault -E mac.tailnet.ts.net          # also answer to the Mac's Tailscale name
 clipvault -k                             # set the web page's password
+clipvault -u                             # install the latest release (then restart clipvault)
 clipvault -O                             # process what's there, then exit
 clipvault -n                             # dry run: show what would happen
 clipvault -r                             # report sub-1080p files and the review queue
@@ -175,6 +194,8 @@ size and folder. It's a report only: nothing is moved or deleted.
 | `-X, --download-only` | off | Serve only downloads, into `DIR` (default: `.`); encode nothing |
 | `-P, --port` | `8642` | Port for the web page on 127.0.0.1 |
 | `-E, --host` | — | Another name the web page answers to besides localhost, e.g. the Mac's Tailscale name (repeatable); env `CLIPVAULT_HOSTS`, else `"hosts"` in the config folder's `config.json` |
+| `-u, --update` | — | Install the latest release from GitHub with uv (`-u 0.1.0`: that version), then exit; restart clipvault to use it. (`-U` is `--unnamed`) |
+| `-V, --version` | — | Show the installed version and exit |
 | `-k, --set-password` | — | Set the web page's password (asked twice), log every device out, and exit |
 | `-b, --no-browser` | off | Don't open the web page in a browser on start |
 | `-j, --jobs` | `2` | Downloads to run at once |
