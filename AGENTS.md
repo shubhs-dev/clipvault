@@ -18,12 +18,21 @@ uv run python -m clipvault.cli --help                # run from source
 uv run ruff check src tests                          # all three must pass before a merge
 uv run pyright
 uv run pytest
+(cd frontend && npm ci && npm run build)             # the web app, into src/clipvault/data/app/ (git-ignored)
 uv tool install --managed-python -e .                # install `clipvault` on PATH; --reinstall after pyproject.toml changes
 ```
 
+The server serves the built app from `src/clipvault/data/app/`. An editable install from a
+checkout has none until `npm run build`; until then `/` answers 503 with that instruction (and
+the terminal warns), while the API works. The server tests don't need the build: they point
+`server.app_dir` at a stand-in (`built_app` fixture).
+
 Integration tests need `ffmpeg` and `HandBrakeCLI` (`brew install ffmpeg handbrake`); without
-them those tests skip. `tests/test_ui.py` is a Playwright smoke test that skips unless run with
-`uv run --with playwright pytest tests/test_ui.py` (`CHROMIUM_PATH` picks the browser).
+them those tests skip. `tests/test_e2e.py` drives the built app in a real browser against a real
+clipvault on a dev library (log in, add a download, rename, decide a Review item); it skips
+unless the app is built and it is run with `uv run --with playwright pytest tests/test_e2e.py`
+(`CHROMIUM_PATH` picks the browser). Run it locally before merging a frontend or server change;
+CI doesn't.
 
 ## Toolbox dependency
 
@@ -48,10 +57,30 @@ HandBrake presets live in its package data.
   `uv tool install -e .` installs the pinned toolbox; toolbox's own commands aren't exposed by it
   (uv links only the main package's entry points), so it doesn't clash with a toolbox install.
 
+## Releases
+
+The server Mac installs releases and never builds. `pyproject.toml`'s `version` is the one
+source of the version (`clipvault -V` reads the installed metadata).
+
+1. PR that bumps `version` in `pyproject.toml` (and `uv.lock`: `uv lock`), merged to `main`.
+2. Tag `main` as `vX.Y.Z` and push the tag (`git tag vX.Y.Z`, then
+   push `origin vX.Y.Z` over the SSH alias).
+3. `.github/workflows/release.yml` builds the app (`npm ci && npm run build` into the package),
+   checks the tag equals the version, runs `uv build`, checks the wheel holds
+   `clipvault/data/app/index.html`, and creates the GitHub release with the wheel and sdist.
+4. On the server Mac: `clipvault -u`, then restart clipvault in its terminal. Rolling back is
+   `clipvault -u X.Y.Z`.
+
+`clipvault -u [VERSION]` (`update.py`) asks the releases API (no token; the repo is public),
+takes the release's `.whl` and runs `uv tool install --managed-python --force <wheel URL>`.
+`-U` is already `--unnamed`, hence the lowercase flag. ⚠️ `uv tool install` from a wheel ignores
+`uv.lock`, so the toolbox dependency is pinned by commit in `pyproject.toml` itself (see above).
+
 ## CI
 
 `.github/workflows/ci.yml`: one macOS job (where it runs): `uv sync --locked`, ruff, pyright,
-pytest, with ffmpeg and HandBrakeCLI from Homebrew. No Windows or Linux runners, no Dependabot.
+pytest, with ffmpeg and HandBrakeCLI from Homebrew, then the frontend's typecheck, lint, Vitest
+and build. `release.yml` runs on version tags only. No Windows or Linux runners, no Dependabot.
 Never skip or disable a test to get green.
 
 - ruff is a linter only. ⚠️ No `ruff format`: it would explode the paired argument layout
@@ -99,9 +128,10 @@ src/clipvault/
 ├── schemas.py     # the API's answers as Pydantic models (/openapi.json)
 ├── config.py      # the config folder (~/Library/Application Support/clipvault): password hash, hosts
 ├── auth.py        # the web page's login: sessions, the wait after wrong passwords
+├── update.py      # -u/--update: install a release's wheel with uv
 ├── status.py      # PipelineStatus, KeepAwake, merge queue
 ├── instance.py    # LibraryLock
-└── data/web/      # index.html, app.js, app.css, login.html, login.js (package data; no build step)
+└── data/app/      # the built web app (npm run build; git-ignored, in the wheel; package data)
 ```
 
 Package data is declared in `[tool.setuptools.package-data]` and read with
@@ -111,9 +141,10 @@ site-packages once installed.
 ## Frontend (`frontend/`)
 
 React 19 + Vite + TypeScript + Tailwind v4 + shadcn/ui (`base-nova` style, Base UI), TanStack
-Query and Router. Being rebuilt from `src/clipvault/data/web/` (the page served today); the switch
-happens in one release. `npm run dev` proxies `/api` to a local clipvault on 8642; `npm run
-typecheck`, `lint`, `test`, `build` must pass before merging. `frontend/README.md` has the rest.
+Query and Router. `npm run build` writes the app into `src/clipvault/data/app/`, which the server
+serves at `/`. `npm run dev` proxies `/api` to a local clipvault on 8642; `npm run typecheck`,
+`lint`, `test`, `build` and `check-api` must pass before merging, plus `tests/test_e2e.py` after
+a change that touches screens or the server. `frontend/README.md` has the rest.
 
 - The API types are generated: `src/api/schema.d.ts` comes from the backend's OpenAPI
   description (`npm run api`, no server needed; `scripts/openapi.py`). A change to
@@ -137,6 +168,8 @@ Rules (shadcn was misused in an earlier project):
 - React 19 idioms: no `React.FC`/`defaultProps`/`forwardRef` in app code; no `useEffect` for data
   fetching (TanStack Query); StrictMode on.
 - The page holds no naming logic: it asks the server (`/api/name`).
+- Routes are lazy chunks (`router.tsx`, `lazyRouteComponent`) and `vite.config.ts` splits the
+  shared libraries (react, base-ui, tanstack) so no chunk passes Vite's 500 kB warning.
 
 ## Git workflow
 

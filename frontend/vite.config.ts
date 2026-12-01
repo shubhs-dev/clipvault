@@ -24,7 +24,24 @@ export default defineConfig({
       },
     },
   },
-  build: { outDir: 'dist' },
+  // The built app is package data: the server serves it from src/clipvault/data/app/.
+  build: {
+    outDir: '../src/clipvault/data/app',
+    emptyOutDir: true,
+    rolldownOptions: {
+      output: {
+        // Routes are lazy chunks (router.tsx); the libraries every page shares are split by
+        // family so none passes Vite's 500 kB warning and a code change doesn't re-download them.
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 30 },
+            { name: 'base-ui', test: /node_modules[\\/]@base-ui[\\/]/, priority: 20 },
+            { name: 'tanstack', test: /node_modules[\\/]@tanstack[\\/]/, priority: 10 },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

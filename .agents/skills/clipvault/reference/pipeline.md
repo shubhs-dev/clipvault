@@ -10,7 +10,7 @@ Downloads, Library and Review tabs, and yt-dlp worker threads.
 |---|---|
 |One process|The page reads pipeline state in memory: no IPC, no second daemon|
 |Listens on `127.0.0.1` only, behind a login|Other devices reach it through `tailscale serve` (HTTPS, the Mac's ts.net name); there's no plain-HTTP LAN address. The login applies on the Mac too, and the Host/Origin/JSON checks in `server.py` keep other websites out; don't loosen them (`web.md`)|
-|Few dependencies|FastAPI + uvicorn with Server-Sent Events, a plain HTML/CSS/JS page in `data/web/`, no build step; the dependencies are `rich`, `fastapi`, `uvicorn` and `shubhs-toolbox`. The page holds no naming logic; it asks the server|
+|Few dependencies|FastAPI + uvicorn with Server-Sent Events, a React app built by Vite into `data/app/` (no Node at run time: releases carry the build); the Python dependencies are `rich`, `fastapi`, `uvicorn` and `shubhs-toolbox`. The page holds no naming logic; it asks the server|
 |Downloads staged in `_incoming/`|Every library walk prunes it (`db.md`). Download-only mode (`-X DIR`) is for a full library disk; its files are imported later from the page|
 |The disk can be unplugged any time|⚠️ Nothing may create a missing target's parents, and the loop doesn't sync a missing root (gotchas §1)|
 |No `urls.txt` batch download, no TUI|Bulk paste on the page covers both|

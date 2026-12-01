@@ -26,7 +26,7 @@ clipvault = "clipvault.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-clipvault = ["data/web/*"]
+clipvault = ["data/app/*", "data/app/assets/*"]
 
 [dependency-groups]
 dev = [

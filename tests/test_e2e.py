@@ -1,0 +1,207 @@
+"""End-to-end test of the web app in a real browser, against a real clipvault process.
+
+Skipped where Playwright isn't installed (CI doesn't install it); run it locally, after
+`cd frontend && npm run build`:
+
+    uv run --with playwright pytest tests/test_e2e.py
+
+CHROMIUM_PATH points it at a Chromium binary other than the one Playwright downloads.
+
+It makes a dev library (`scripts/dev-library`: ffmpeg clips, a Review item, downloads), starts
+`clipvault` on it with a throwaway CLIPVAULT_CONFIG_DIR, a fake `yt-dlp` first on PATH and HOME
+inside the test's tmp dir (so a trashed file never reaches the real Trash), then drives the
+built app: log in, add a download, rename a video, decide a Review item. The requests are the
+app's own, same-origin ones, so this is also what checks the server's Host/Origin/JSON rules
+against a real browser.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+from conftest import needs
+
+from clipvault.server import app_dir
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+
+REPO = Path(__file__).resolve().parent.parent
+PASSWORD = "dev-library"
+
+pytestmark = [
+    needs("ffmpeg", "ffprobe"),
+    pytest.mark.skipif(sys.platform == "win32", reason="the fake yt-dlp is a POSIX script"),
+    pytest.mark.skipif(not (app_dir() / "index.html").is_file(),
+                       reason="the app isn't built: cd frontend && npm ci && npm run build"),
+]
+
+
+def free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def clipvault(tmp_path_factory: pytest.TempPathFactory):
+    """A running clipvault on a fresh dev library: (base URL, library root, trash folder)."""
+    folder = tmp_path_factory.mktemp("e2e")
+    made = subprocess.run([sys.executable, str(REPO / "scripts" / "dev-library"), str(folder)],
+                          capture_output=True, text=True)
+    assert made.returncode == 0, made.stderr
+    root = folder / "library"
+    # The pipeline would encode this one a few seconds in; the test doesn't want it moving.
+    (root / "Frank - Rooftop Timelapse - City Walks.mp4").unlink()
+    home = folder / "home"
+    home.mkdir()
+    port = free_port()
+    env = dict(os.environ, HOME=str(home), CLIPVAULT_CONFIG_DIR=str(folder / "config"),
+               PATH=f"{folder / 'bin'}{os.pathsep}{os.environ['PATH']}", NO_COLOR="1",
+               PYTHONUTF8="1")
+    log = (folder / "clipvault.log").open("w")
+    proc = subprocess.Popen([sys.executable, "-m", "clipvault.cli", "-b", "-P", str(port),
+                             str(root)], env=env, stdout=log, stderr=subprocess.STDOUT)
+    url = f"http://127.0.0.1:{port}"
+    try:
+        end = time.monotonic() + 60
+        while True:
+            try:
+                urllib.request.urlopen(f"{url}/api/me", timeout=2).read()
+                break
+            except (urllib.error.URLError, ConnectionError):
+                assert proc.poll() is None, (folder / "clipvault.log").read_text()
+                assert time.monotonic() < end, "clipvault didn't start"
+                time.sleep(0.3)
+        yield url, root, home
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        log.close()
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_api.sync_playwright() as p:
+        try:
+            chromium = p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+        except Exception as exc:  # noqa: BLE001 — no browser binary: nothing to drive
+            pytest.skip(f"no Chromium for Playwright: {exc}")
+        yield chromium
+        chromium.close()
+
+
+@pytest.fixture
+def page(browser, clipvault):
+    context = browser.new_context(viewport={"width": 1100, "height": 800})
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    # A wrong password and the logged-out checks are 401s the browser logs; script errors fail.
+    page.on("console", lambda m: errors.append(m.text) if m.type == "error"
+            and not m.text.startswith("Failed to load resource") else None)
+    yield page
+    context.close()
+    assert errors == []
+
+
+def log_in(page, url: str) -> None:
+    page.goto(url)
+    expect(page).to_have_url(f"{url}/login")
+    page.get_by_label("Password").fill(PASSWORD)
+    page.get_by_role("button", name="Log in").click()
+    expect(page).to_have_url(f"{url}/downloads")
+
+
+def test_login_gate(page, clipvault):
+    url, _, _ = clipvault
+    # Not logged in: every route lands on the app's own login, and the API stays shut.
+    for route in ("/", "/library", "/review"):
+        page.goto(url + route)
+        expect(page).to_have_url(f"{url}/login")
+    assert page.request.get(f"{url}/api/state").status == 401
+
+    page.get_by_label("Password").fill("not the password")
+    page.get_by_role("button", name="Log in").click()
+    expect(page.get_by_text(re.compile("password", re.I)).nth(1)).to_be_visible()
+    expect(page).to_have_url(f"{url}/login")
+
+    log_in(page, url)
+    page.reload()                                  # a client-side route served by the server
+    expect(page).to_have_url(f"{url}/downloads")
+    expect(page.get_by_role("link", name="Library").first).to_be_visible()
+    page.get_by_role("button", name="Log out").first.click()
+    expect(page).to_have_url(f"{url}/login")
+
+
+def test_add_a_download(page, clipvault):
+    url, root, _ = clipvault
+    log_in(page, url)
+    page.get_by_label("Link").fill("https://devtube.example/watch/new-person")
+    page.get_by_label("Page title").fill("Grace Hopper - Compilers Explained - Lectures | DevTube")
+    expect(page.get_by_text("Grace Hopper - Compilers Explained - Lectures").first).to_be_visible()
+    page.get_by_role("button", name="Add to queue").click()   # a same-origin JSON POST
+    expect(page.get_by_role("button", name="Add to queue")).to_be_visible()
+
+    # The fake yt-dlp finishes in about six seconds; the file then reaches the library.
+    end = time.monotonic() + 60
+    while time.monotonic() < end:
+        if list(root.rglob("Grace Hopper - Compilers Explained - Lectures*.mp4")):
+            break
+        time.sleep(0.5)
+    else:
+        raise AssertionError("the download never reached the library")
+    assert page.request.get(f"{url}/api/state").ok
+
+
+def test_rename_a_video(page, clipvault):
+    url, root, _ = clipvault
+    log_in(page, url)
+    page.goto(f"{url}/library?q=Boathouse")
+    page.get_by_role("button", name=re.compile("Boathouse Tour")).first.click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_role("heading", name=re.compile("Boathouse Tour"))).to_be_visible()
+    title = dialog.get_by_role("textbox", name="Title")
+    title.fill("Boathouse Tour Again")
+    rename = dialog.get_by_role("button", name="Rename", exact=True)
+    expect(rename).to_be_enabled()
+    rename.click()
+    renamed = root / "Lakes" / "Bob - Boathouse Tour Again - Lakes [720p 10bit].mp4"
+    end = time.monotonic() + 15
+    while not renamed.exists() and time.monotonic() < end:
+        time.sleep(0.2)
+    assert renamed.exists()
+    assert not (root / "Lakes" / "Bob - Boathouse Tour - Lakes [720p 10bit].mp4").exists()
+
+
+def test_decide_a_review_item(page, clipvault):
+    url, root, home = clipvault
+    parked = root / "_review" / "Alice - Sunset Paddle - Lakes.mp4"
+    assert parked.exists()
+    log_in(page, url)
+    page.goto(f"{url}/review")
+    expect(page.get_by_text("Waiting in review")).to_be_visible()
+    page.get_by_role("button", name="Keep the library's, trash this one").click()
+    dialog = page.get_by_role("alertdialog")
+    expect(dialog.get_by_text("Keeps")).to_be_visible()
+    dialog.get_by_role("button", name="Trash this one").click()
+    end = time.monotonic() + 15
+    while parked.exists() and time.monotonic() < end:
+        time.sleep(0.2)
+    assert not parked.exists()
+    expect(page.get_by_text("Waiting in review")).to_have_count(0)
+    assert (root / "Lakes" / "Alice - Sunset Paddle - Lakes [1080p].mp4").exists()

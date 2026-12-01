@@ -1,15 +1,18 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router'
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  lazyRouteComponent,
+  Outlet,
+  redirect,
+} from '@tanstack/react-router'
 import { setUnauthorizedHandler } from '@/api/client'
 import { meQuery } from '@/api/queries'
 import { AppShell } from '@/components/app-shell'
 import { RouteError } from '@/components/route-error'
 import { endSession } from '@/lib/session'
-import { DownloadsPage } from '@/routes/downloads'
-import { LibraryPage } from '@/routes/library'
 import { parseSearch } from '@/routes/library/search'
-import { LoginPage } from '@/routes/login'
-import { ReviewPage } from '@/routes/review'
 
 interface RouterContext {
   queryClient: QueryClient
@@ -17,6 +20,7 @@ interface RouterContext {
 
 const rootRoute = createRootRouteWithContext<RouterContext>()({ component: Outlet })
 
+// Each page is its own chunk, loaded when its route is first visited.
 // Every page but /login sits in the shell, which also owns the event stream, so the stream is
 // never opened before logging in. /api/me answers whether this browser is logged in.
 const appRoute = createRoute({
@@ -40,19 +44,19 @@ const indexRoute = createRoute({
 const downloadsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/downloads',
-  component: DownloadsPage,
+  component: lazyRouteComponent(() => import('@/routes/downloads'), 'DownloadsPage'),
 })
 
 const libraryRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/library',
   validateSearch: parseSearch,
-  component: LibraryPage,
+  component: lazyRouteComponent(() => import('@/routes/library'), 'LibraryPage'),
 })
 const reviewRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/review',
-  component: ReviewPage,
+  component: lazyRouteComponent(() => import('@/routes/review'), 'ReviewPage'),
 })
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -61,7 +65,7 @@ const loginRoute = createRoute({
     const me = await context.queryClient.ensureQueryData(meQuery)
     if (me.logged_in) throw redirect({ to: '/downloads' })
   },
-  component: LoginPage,
+  component: lazyRouteComponent(() => import('@/routes/login'), 'LoginPage'),
   errorComponent: RouteError,
 })
 

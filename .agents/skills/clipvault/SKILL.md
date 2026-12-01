@@ -18,7 +18,7 @@ file for the area you're changing before you change it.
 |`reference/db.md`|`.clipvault.db`: match keys, schema versions and migrations, `sync_library`, `_incoming/`, ignore markers, the old vidlib names|
 |`reference/naming-and-parts.md`|Turning a page title into `People - Title - Collection`; finding and merging parts|
 |`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c) and `downloads.py` (the queue, `move_file`, download-only mode)|
-|`reference/web.md`|`server.py` (FastAPI, Host/Origin/JSON checks, SSE, port fallback), the login (`auth.py`, `config.py`), the page, `LibraryLock`|
+|`reference/web.md`|`server.py` (FastAPI, Host/Origin/JSON checks, SSE, port fallback), the login (`auth.py`, `config.py`), the built app and its routes, `LibraryLock`|
 |`reference/library-review.md`|The Library and Review tabs, thumbnails and filmstrips (`index.py`), content fingerprints|
 
 ## The 30-second model
@@ -26,7 +26,7 @@ file for the area you're changing before you change it.
 ```
 clipvault <library>  ──► clipvault/cli.py:main()    argparse; docstring = --help
    main thread:   encode/sort pipeline (HandBrake via toolboxcli._common.handbrake)
-   web thread:     uvicorn + FastAPI on 127.0.0.1 (server.py, data/web/*), behind a login
+   web thread:     uvicorn + FastAPI on 127.0.0.1 (server.py; serves data/app/, the built React app), behind a login
                    (auth.py); handlers in its thread pool; Server-Sent Events
    worker threads: yt-dlp (+ aria2c) downloads (fetcher.py, downloads.py)
    one SQLite file in the library root: .clipvault.db  (db.py)
@@ -42,7 +42,7 @@ is in `reference/db.md`.
 - **The library disk can vanish.** Never create a missing target's parents; don't sync a missing
   root (gotchas §1).
 - **Two locks.** `LibraryLock` takes `.clipvault.lock` and `.vidlib.lock` together (gotchas §5).
-- **The page asks the server.** `app.js` holds no naming logic; the Host/Origin/JSON checks in
+- **The page asks the server.** The app holds no naming logic; the Host/Origin/JSON checks in
   `server.py` stay (`reference/web.md`).
 - **The login applies everywhere, localhost included.** Behind `tailscale serve` every request
   comes from 127.0.0.1; never trust the peer address (gotchas §13).

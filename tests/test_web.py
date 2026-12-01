@@ -137,12 +137,13 @@ def serve(library):
 # ── naming over the API ────────────────────────────────────────────────
 
 
-def test_the_page_and_its_files_are_served(serve):
+def test_the_app_is_served(serve, built_app):
     client, _ = serve()
-    for path, needle in (("/", b"clipvault"), ("/app.js", b"EventSource"), ("/app.css", b":root"),
-                         ("/login.js", b"/api/login")):
+    for path in ("/", "/downloads", "/library?person=Alice", "/review", "/login"):
         status, body = client.get(path)
-        assert status == 200 and needle in body
+        assert status == 200 and b'<div id="root">' in body, path
+    status, body = client.get("/assets/index-abc.js")
+    assert status == 200 and b"console.log" in body
 
 
 def test_naming_guesses_roles_from_the_library(serve):

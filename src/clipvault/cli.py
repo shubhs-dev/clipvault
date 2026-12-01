@@ -140,6 +140,8 @@ Usage:
     clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
     clipvault -E mac.tailnet.ts.net          # also answer to the Mac's Tailscale name
     clipvault -k                             # set the web page's password
+    clipvault -u                             # install the latest release (-u 0.1.0: that one)
+    clipvault -V                             # show the installed version
     clipvault -O                             # process what's there, then exit
     clipvault -n                             # dry run: show what would happen
     clipvault -r                             # report sub-1080p files and the review queue
@@ -201,7 +203,7 @@ from toolboxcli._common.progress import bar as progress_bar
 from toolboxcli._common.tooling import detached_kwargs, require_tool
 from toolboxcli._common.trash import move_to_trash
 
-from clipvault import config, core, index
+from clipvault import config, core, index, update
 from clipvault.auth import Auth
 from clipvault.db import (
     DUPLICATE_WHY,
@@ -220,6 +222,7 @@ from clipvault.server import (
     DEFAULT_PORT,
     PORT_TRIES,
     ClipvaultServer,
+    app_dir,
     bind_server,
     port_busy,
 )
@@ -1731,6 +1734,11 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Another name the web page answers to besides localhost, e.g. the "
                          "Mac's Tailscale name (repeatable; default: env CLIPVAULT_HOSTS, "
                          "else \"hosts\" in the config folder's config.json)")
+    ap.add_argument("-V", "--version", action="version",
+                    version=f"clipvault {update.current_version()}")
+    ap.add_argument("-u", "--update", nargs="?", const="latest", metavar="VERSION",
+                    help="Install the latest release (or VERSION, e.g. 0.1.0) from GitHub "
+                         "with uv, then exit; restart clipvault afterwards to use it")
     ap.add_argument("-k", "--set-password", action="store_true",
                     help="Set the web page's password (asked twice), log every device out, "
                          "and exit")
@@ -1743,6 +1751,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
+
+    if args.update:
+        update.update(args.update)
+        return
 
     if args.set_password:
         set_password()
@@ -1951,6 +1963,9 @@ def web_ui(root: Path, args, dest: Path | None = None,
             server.indexer = indexer
             indexer.start()
         server.start()
+        if not (app_dir() / "index.html").is_file():
+            warn("The web app isn't built, so the page will say so. Build it with "
+                 "`cd frontend && npm ci && npm run build`, or install a release (-u).")
         ok(f"Web page at {server.url}")
         if not args.no_browser:
             webbrowser.open(server.url)

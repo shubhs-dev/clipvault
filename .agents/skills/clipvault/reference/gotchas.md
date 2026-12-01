@@ -82,7 +82,7 @@ bumped in the same sitting. → root `AGENTS.md`
 
 ## 12. `__file__` points into site-packages once installed
 
-The page (`data/web/*`) is package data: read it with `importlib.resources.files(...)` and keep
+The built app (`data/app/*`) is package data: read it with `importlib.resources.files(...)` and keep
 it in `[tool.setuptools.package-data]`.
 
 ## 13. Behind `tailscale serve`, every request comes from 127.0.0.1
@@ -99,3 +99,17 @@ The password and sessions live in `~/Library/Application Support/clipvault`. An 
 fixture points `CLIPVAULT_CONFIG_DIR` into each test's tmp dir; a subprocess run inherits it
 through `sandbox_env`. Code that resolves the folder must go through `config.config_dir()`.
 → `web.md`
+
+## 15. The wheel holds only what `npm run build` made
+
+`data/app/` is git-ignored, so `uv build` or an editable install from a fresh checkout has no
+app: the server answers 503 on `/` and warns. The release workflow builds the frontend first and
+fails when the wheel lacks `clipvault/data/app/index.html`; keep `data/app/*` and
+`data/app/assets/*` in `[tool.setuptools.package-data]`, or the wheel silently ships without it.
+Tests never need the build (`built_app` fixture). → `web.md`
+
+## 16. `uv tool install` from a wheel ignores `uv.lock`
+
+A release install resolves dependencies from the wheel's metadata, not the lock, so the toolbox
+commit is pinned in `pyproject.toml` (`shubhs-toolbox @ git+…@<sha>`) and the machine needs git.
+`clipvault -u` is lowercase because `-U` is `--unnamed`. → root `AGENTS.md` ("Releases")

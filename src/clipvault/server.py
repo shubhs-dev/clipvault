@@ -1,4 +1,4 @@
-"""clipvault's web server: the UI's page, a small JSON API, and a live event stream.
+"""clipvault's web server: the web app, a small JSON API, and a live event stream.
 
 A FastAPI app served by uvicorn in a background thread (the pipeline keeps the main thread),
 listening on 127.0.0.1 only. Route handlers are plain `def`s, run in a thread pool, so the
@@ -13,9 +13,10 @@ to localhost — so every request passes `RequestChecks` first:
 - every POST takes a JSON body, and a cross-site JSON POST needs a CORS preflight this
   server never answers.
 
-Every route needs a session (auth.py) except the login page and its script, the page's
-static files, /api/login, /api/logout and /api/me; that includes localhost, because behind
-`tailscale serve` every request arrives from 127.0.0.1.
+Every route needs a session (auth.py) except the web app's own files (its pages and assets
+hold nothing but code; the app checks /api/me and shows its /login), /api/login, /api/logout
+and /api/me; that includes localhost, because behind `tailscale serve` every request arrives
+from 127.0.0.1.
 
 Live updates are Server-Sent Events on /api/events: the manager's state, sent whenever its
 version changes (at most every EVENT_INTERVAL seconds, since progress lines arrive far
@@ -35,6 +36,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from http import HTTPStatus
 from importlib.resources import files
+from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import urlsplit
 
@@ -42,7 +44,7 @@ import anyio
 import uvicorn
 from fastapi import APIRouter, Depends, FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.routing import APIRoute
 from fastapi.security import APIKeyCookie
 from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
@@ -69,12 +71,6 @@ KEEPALIVE = 10.0
 EVENT_SLICE = 0.5
 MAX_BODY = 1_000_000
 
-# Served without a session: the login page needs them, and they hold nothing but code.
-_STATIC = {
-    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
-    "/app.css": ("app.css", "text/css; charset=utf-8"),
-    "/login.js": ("login.js", "text/javascript; charset=utf-8"),
-}
 _HTML = "text/html; charset=utf-8"
 
 _SECURITY_HEADERS = [
@@ -347,11 +343,34 @@ class _Route(APIRoute):
 # ── the app ──────────────────────────────────────────────────────────
 
 
-def _static(name: str, content_type: str) -> Callable[[], Response]:
-    def serve() -> Response:
-        return Response(files("clipvault").joinpath("data", "web", name).read_bytes(),
-                        media_type=content_type)
-    return serve
+def app_dir() -> Path:
+    """Where the built web app lives (package data, made by `npm run build` in frontend/)."""
+    return Path(str(files("clipvault").joinpath("data", "app")))
+
+
+MISSING_APP = """<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>clipvault: web app not built</title>
+<body style="font-family: system-ui, sans-serif; max-width: 40rem; margin: 3rem auto; padding: 0 1rem">
+<h1>The web app isn't built</h1>
+<p>This clipvault was installed from a checkout without the web app. The API works; the page
+needs a build:</p>
+<pre>cd frontend &amp;&amp; npm ci &amp;&amp; npm run build</pre>
+<p>then reload. A release (<code>clipvault -u</code>) already includes the app.</p>
+</body></html>
+"""
+
+
+def _app_file(root: Path, rel: str) -> Path | None:
+    """The built file for a URL path, or None: never anything outside *root*."""
+    if not rel:
+        return None
+    try:
+        candidate = (root / rel).resolve()
+        candidate.relative_to(root.resolve())
+    except (ValueError, OSError):
+        return None
+    return candidate if candidate.is_file() else None
 
 
 def create_app(srv: ClipvaultServer) -> FastAPI:
@@ -375,10 +394,6 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     mgr = srv.manager
     lib = srv.library
 
-    for path, (file_name, content_type) in _STATIC.items():
-        app.add_api_route(path, _static(file_name, content_type), methods=["GET"],
-                          include_in_schema=False)
-
     # ── the login ──
 
     def set_session_cookie(response: Response, request: Request, token: str) -> None:
@@ -396,18 +411,6 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def session(request: Request, response: Response, token: Token) -> None:
         if not logged_in(request, response, token):
             raise ApiError(HTTPStatus.UNAUTHORIZED, "log in first")
-
-    @app.get("/", include_in_schema=False)
-    def index(request: Request, response: Response, token: Token) -> Response:
-        if not logged_in(request, response, token):
-            return RedirectResponse("/login", status_code=HTTPStatus.SEE_OTHER)
-        return _static("index.html", _HTML)()
-
-    @app.get("/login", include_in_schema=False)
-    def login_page(request: Request, response: Response, token: Token) -> Response:
-        if logged_in(request, response, token):
-            return RedirectResponse("/", status_code=HTTPStatus.SEE_OTHER)
-        return _static("login.html", _HTML)()
 
     @app.post("/api/login", response_model=schemas.OkOut, responses=_errors(401, 429, 503))
     def login(body: LoginIn, request: Request) -> Response:
@@ -684,6 +687,26 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         return {"ok": True}
 
     app.include_router(api)
+
+    # The web app, last so no API route is shadowed. Its files and every client-side route
+    # (/downloads, /library?..., /review, /login) need no session: they are code, and the app
+    # itself asks /api/me and shows its own /login. Unknown /api paths and missing assets stay 404.
+    @app.get("/{path:path}", include_in_schema=False)
+    def web_app(path: str) -> Response:
+        if path == "api" or path.startswith("api/") or path.startswith("assets/"):
+            file = _app_file(app_dir(), path) if path.startswith("assets/") else None
+            if file is None:
+                return error(HTTPStatus.NOT_FOUND, "no such endpoint")
+            return FileResponse(file)
+        root = app_dir()
+        file = _app_file(root, path)
+        if file is None:
+            file = _app_file(root, "index.html")
+        if file is None:
+            return Response(MISSING_APP, status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+                            media_type=_HTML)
+        return FileResponse(file)
+
     return app
 
 

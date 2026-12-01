@@ -1,9 +1,9 @@
 # clipvault frontend
 
 React 19 + Vite + TypeScript (strict) + Tailwind v4 + shadcn/ui (`base-nova`, Base UI),
-TanStack Query and Router. It is being rebuilt from the page clipvault serves today
-(`src/clipvault/data/web/`); the backend doesn't serve this app yet (step 3c of the plan).
-The rules for this folder are in the repo's `AGENTS.md` ("Frontend").
+TanStack Query and Router. `npm run build` writes it into `../src/clipvault/data/app/`
+(git-ignored package data), where clipvault serves it at `/`; the release workflow builds it
+into the wheel. The rules for this folder are in the repo's `AGENTS.md` ("Frontend").
 
 ## Run
 
@@ -32,7 +32,7 @@ without that every POST from `localhost:5173` would be a 403.
 
 |Script|Does|
 |---|---|
-|`dev`, `build`, `preview`|Vite|
+|`dev`, `build`, `preview`|Vite; `build` is `tsc -b` then Vite into `src/clipvault/data/app/` (it empties that folder). Routes are lazy chunks, and `vite.config.ts` splits react / base-ui / tanstack into their own files|
 |`typecheck`, `lint`, `test`, `test:watch`|tsc, ESLint, Vitest; all must pass before a merge|
 |`api`|regenerates `src/api/schema.d.ts` from the backend's OpenAPI description, with no server running (`../scripts/openapi.py` builds the FastAPI app and dumps `app.openapi()`)|
 |`check-api`|fails when the committed `schema.d.ts` is stale; run it locally before merging (not in CI)|
@@ -53,7 +53,7 @@ the project's TypeScript 6.
 - `src/api/events.ts` `useEvents()`: the one `EventSource`, backoff reconnect, writes each
   message into the Query cache (`keys.ts`) so a download row re-renders alone. When the
   stream drops it asks `/api/me` whether the session ended.
-- `src/router.tsx`: TanStack Router (code-based). A pathless `_app` layout route checks
+- `src/router.tsx`: TanStack Router (code-based; each page is a `lazyRouteComponent`). A pathless `_app` layout route checks
   `/api/me` (cached) before every page and holds the shell; `/login` redirects away when
   already logged in. `/` -> `/downloads`, `/library` (filters in search params), `/review`.
 - `src/lib/query-client.ts`: a failed mutation shows the server's message as a toast unless

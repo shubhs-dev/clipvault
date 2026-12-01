@@ -2,8 +2,9 @@
 
 ## `server.py`
 
-A FastAPI app served by uvicorn on `127.0.0.1` only. The page is package data in `data/web/`
-(`index.html`, `app.js`, `app.css`; no build step); live state goes over Server-Sent Events
+A FastAPI app served by uvicorn on `127.0.0.1` only. The web app is the React build in
+`data/app/` (package data, git-ignored; `npm run build` in `frontend/` writes it, the release
+workflow builds it into the wheel); live state goes over Server-Sent Events
 (`/api/events`, throttled to `EVENT_INTERVAL`, 0.25 s). `/openapi.json` describes the API.
 
 |Piece|How|Why|
@@ -13,6 +14,7 @@ A FastAPI app served by uvicorn on `127.0.0.1` only. The page is package data in
 |Socket|bound by `ClipvaultServer.__init__` and handed to uvicorn|a busy port shows at construction, which is what `bind_server`'s fallback needs|
 |Answers|Pydantic models in `schemas.py` (`response_model=`), `extra="allow"` so an unnamed key still reaches the page; errors declared as `ErrorOut` (`{error}`); thumbnails/strips declared `image/jpeg`, Download `video/*` with 206|`/openapi.json` is the contract the React page's client is generated from. ⚠️ A dict that no longer fits its model is a 500: change the model with the dict. `/api/state`, `/api/library` and `/api/library/video` use `response_model_exclude_unset` so optional keys stay absent rather than `null`|
 |Errors|`_Route` maps `LibraryError`/`ValueError` → 409, `KeyError` → 404, a bad body → 400, anything else → 500 plus one `warn` line|the page reads `{"error": ...}`; no traceback over the pipeline's display|
+|The app|a catch-all `GET /{path}` registered after every API route: a file that exists under `data/app/` is served, `assets/` misses and unknown `/api/...` paths are 404 `{error}`, anything else is `index.html` (the client-side routes `/downloads`, `/library?…`, `/review`, `/login`)|the router owns the URLs. ⚠️ `_app_file` resolves the path and refuses anything outside the folder. With no build, every app route is a 503 HTML page saying `npm run build`, and `clipvault` warns in the terminal; the API is unaffected. `server.app_dir()` is the one place that names the folder, so tests patch it|
 |Logging|uvicorn's loggers are silenced below ERROR, and errors are one `warn` line|the terminal belongs to the rich `Live` display|
 |SSE|an async generator waiting in `EVENT_SLICE` (0.5 s) slices in the thread pool|⚠️ `stop()` must not hang on an open stream: it ends within a slice; `timeout_graceful_shutdown=2` is the backstop|
 
@@ -28,7 +30,7 @@ any route, static files included):
 |Every POST takes a JSON body (`application/json`, ≤ `MAX_BODY`)|Cross-site form posts: a cross-site JSON POST needs a CORS preflight nothing answers|
 
 Don't loosen any of them. ⚠️ Testing off-the-Mac behaviour with a plain-http stand-in name
-(`mac.localhost` in `test_ui.py`) works only for GETs: its POSTs carry an `http://` Origin and
+(`mac.localhost`) works only for GETs: its POSTs carry an `http://` Origin and
 are refused, as they should be. Configured names come from `-E/--host` → `CLIPVAULT_HOSTS` →
 `"hosts"` in `config.json` (`config.allowed_hosts`); `localhost` and `127.0.0.1` are always
 allowed. The middleware also adds `Cache-Control: no-store`, `nosniff` and
@@ -49,12 +51,12 @@ Single user: one password, no accounts. Required **everywhere, the Mac included*
 |Wrong passwords|`FREE_TRIES` (5) free, then each failure makes the next attempt wait 1, 2, 4 … s (cap `MAX_WAIT`, 300 s): 429 with `Retry-After`, the password not even checked. One check at a time (a lock), so the count is exact and scrypt's memory bounded|
 |`Secure`|set when the request came over HTTPS: `X-Forwarded-Proto: https`, or a configured (ts.net) Host. Never on `http://localhost`, where some browsers would drop it|
 
-Public routes: `/login` (+ `/login.js`), `/app.js`, `/app.css`, `/openapi.json` (a static
-description, no data), `POST /api/login`, `POST /api/logout`, `GET /api/me`
-(`{"logged_in", "local"}`; an `EventSource` can't see a 401, so the page asks this). Everything
-else sits on an `APIRouter` whose dependency answers 401 `{"error": "log in first"}`; `/`
-redirects to `/login` instead. `tests/test_auth.py` walks the OpenAPI paths and checks each
-one refuses without a session.
+Public routes: the app's own files and client-side routes (code only; no session needed, since
+the app's `/login` route has to load), `/openapi.json` (a static description, no data),
+`POST /api/login`, `POST /api/logout`, `GET /api/me` (`{"logged_in", "local"}`; an `EventSource`
+can't see a 401, so the app asks this). Everything else sits on an `APIRouter` whose dependency
+answers 401 `{"error": "log in first"}`. `tests/test_auth.py` walks the OpenAPI paths and checks
+each one refuses without a session.
 
 ⚠️ Behind `tailscale serve` every request arrives from `127.0.0.1` (gotchas §13): no decision
 may rest on the peer address or `X-Forwarded-For`. That's why the login applies to localhost,
@@ -65,9 +67,10 @@ because a forged one can only restrict the forger's own cookie.
 Cookies aren't per port: clipvaults on different libraries share the `127.0.0.1` cookie, and
 also the config folder, so a session from one works on the other.
 
-The page: `app.js`'s `api()` sends a 401 to `/login`; the event stream's `onerror` asks
-`/api/me` and does the same; **Log out** posts `/api/logout`. `login.html`/`login.js` post the
-password and go to `/`.
+The app: a layout route asks `/api/me` before every page and redirects to `/login`; a 401 from
+any call, or a dropped event stream whose `/api/me` says logged out, ends the session; **Log
+out** posts `/api/logout`. Its requests are same-origin, so they carry the server's own Origin
+and pass `RequestChecks`; the Vite dev proxy has to fake both (`frontend/vite.config.ts`).
 
 ## `config.py`: the config folder
 
@@ -79,13 +82,13 @@ fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir. 
 start the page through `clipvault` take the `web_password` fixture; tests driving a
 `ClipvaultServer` send `session_cookie(server)`.
 
-### The page
+### The app
 
-- `app.js` holds no naming logic: it posts the title and roles (or hand-edited fields) to
+- It holds no naming logic: it posts the title and roles (or hand-edited fields) to
   `/api/name` and renders the answer (`naming-and-parts.md`).
-- ⚠️ Download rows are updated in place (`renderRow`, keyed by id; buttons rebuilt only on a
-  status change), never rebuilt per event. State arrives every `EVENT_INTERVAL` while something
-  downloads, and a button replaced between mousedown and mouseup gets no click.
+- ⚠️ Download rows update in place (each row reads its own Query cache entry; buttons keep their
+  elements across updates), never rebuilt per event. State arrives every `EVENT_INTERVAL` while
+  something downloads, and a button replaced between mousedown and mouseup gets no click.
 - The page runs only in watch mode (`wants_web`): not with `-W`, `-n`, `-O`, `-s`, `-I`, reports
   or queries.
 
@@ -100,9 +103,12 @@ port that's already listening; a busy port is `EADDRINUSE`, or `WSAEADDRINUSE` o
 
 `tests/test_web.py` drives the API through FastAPI's `TestClient` (no socket) with a fake
 `yt-dlp` (POSIX only); the event stream, shutdown and a garbled request use a real socket.
-`tests/test_auth.py` covers the login. `tests/test_ui.py` is a Playwright smoke test (its pages open with a session cookie) that skips unless run with
-`uv run --with playwright pytest tests/test_ui.py` (CI doesn't install it);
-`CHROMIUM_PATH` picks the browser binary.
+`tests/test_auth.py` covers the login and the app's routes (the `built_app` fixture stands in
+for the build). `tests/test_e2e.py` is the Playwright test: a real `clipvault` process on a dev
+library (`scripts/dev-library`) with a throwaway config folder, a fake `yt-dlp` and `HOME` in the
+tmp dir, driven through the built app (login, add a download, rename, decide a Review item). It
+skips without a build or Playwright; run it with `uv run --with playwright pytest
+tests/test_e2e.py` (CI doesn't install it); `CHROMIUM_PATH` picks the browser binary.
 
 ## `instance.py`: `LibraryLock`
 
