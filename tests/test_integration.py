@@ -1,7 +1,7 @@
 """End-to-end runs of real commands on throwaway folders.
 
 clipvault runs against tiny videos generated with ffmpeg; anything needing a tool that
-isn't installed is skipped. Its web page and downloads are tested in test_clipvault_web.py.
+isn't installed is skipped. Its web page and downloads are tested in test_web.py.
 """
 
 from __future__ import annotations
