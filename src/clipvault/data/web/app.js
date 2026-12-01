@@ -14,10 +14,14 @@ async function api(method, path, body) {
     opts.body = JSON.stringify(body);
   }
   const res = await fetch(path, opts);
+  if (res.status === 401) toLogin();
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
   return data;
 }
+
+// The session ended (logged out elsewhere, expired, or a new password was set).
+function toLogin() { window.location.assign("/login"); }
 
 // ── the add form ──────────────────────────────────────────────────────
 
@@ -633,7 +637,13 @@ function connect() {
     $("conn").classList.remove("off");
     renderState(JSON.parse(e.data));
   };
-  es.onerror = () => { $("conn").classList.add("off"); $("conn").title = "Reconnecting…"; };
+  es.onerror = () => {
+    $("conn").classList.add("off");
+    $("conn").title = "Reconnecting…";
+    // An EventSource can't see a 401: ask whether the session is still there.
+    fetch("/api/me").then((r) => r.json()).then((me) => { if (!me.logged_in) toLogin(); })
+      .catch(() => {});
+  };
   es.onopen = () => { $("conn").title = "Live updates"; };
 }
 
@@ -1686,6 +1696,7 @@ $("merge-form").addEventListener("submit", async (e) => {
       "Merge queued — it runs between encodes. Follow it in the Downloads tab's Encoding panel.";
   } catch (err) { mergeMsg(err.message, true); }
 });
+$("logout").addEventListener("click", () => api("POST", "/api/logout", {}).then(toLogin, showError));
 $("detail-play").addEventListener("click", () => detailAction("open"));
 $("detail-reveal").addEventListener("click", () => detailAction("reveal"));
 $("detail-trash").addEventListener("click", () => {

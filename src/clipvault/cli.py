@@ -90,6 +90,19 @@ With -X DIR (download-only), nothing is encoded: downloads go into DIR (default:
 folder) and wait there, recorded in ROOT's database, until "Move into library" on the page
 moves them into ROOT. Useful while the library's disk is full.
 
+LOGIN AND OTHER DEVICES
+
+The web page asks for a password, on the Mac too. Set it with -k (asked twice, stored as a
+scrypt hash in the config folder: ~/Library/Application Support/clipvault, or
+CLIPVAULT_CONFIG_DIR); until there is one, the page won't start. A login lasts 30 days from
+its last use, and setting a new password logs every device out. After five wrong passwords,
+each further one makes the next attempt wait longer, up to five minutes.
+
+The page listens on 127.0.0.1 only. Other devices reach it through Tailscale:
+`tailscale serve --bg 8642` publishes it at https://<mac>.<tailnet>.ts.net, and -E (or
+CLIPVAULT_HOSTS, or "hosts" in the config folder's config.json) tells clipvault to answer to
+that name. Requests from other websites are refused either way.
+
 FINGERPRINTS
 
 Every video also gets a content fingerprint: twelve frames from across it, each shrunk to a
@@ -125,6 +138,7 @@ Usage:
     clipvault /Volumes/Media/Library -A ~/Desktop/clip.mp4   # add as is: tag and file, no encode
     clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
     clipvault -E mac.tailnet.ts.net          # also answer to the Mac's Tailscale name
+    clipvault -k                             # set the web page's password
     clipvault -O                             # process what's there, then exit
     clipvault -n                             # dry run: show what would happen
     clipvault -r                             # report sub-1080p files and the review queue
@@ -187,6 +201,7 @@ from toolboxcli._common.tooling import detached_kwargs, require_tool
 from toolboxcli._common.trash import move_to_trash
 
 from clipvault import config, core, index
+from clipvault.auth import Auth
 from clipvault.db import (
     DUPLICATE_WHY,
     IGNORE_FILE,
@@ -1715,6 +1730,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Another name the web page answers to besides localhost, e.g. the "
                          "Mac's Tailscale name (repeatable; default: env CLIPVAULT_HOSTS, "
                          "else \"hosts\" in the config folder's config.json)")
+    ap.add_argument("-k", "--set-password", action="store_true",
+                    help="Set the web page's password (asked twice), log every device out, "
+                         "and exit")
     ap.add_argument("-b", "--no-browser", action="store_true",
                     help="Don't open the web page in a browser on start")
     ap.add_argument("-j", "--jobs", type=int, default=2, metavar="N",
@@ -1724,6 +1742,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = build_parser().parse_args()
+
+    if args.set_password:
+        set_password()
+        return
 
     root = Path(args.root).expanduser().resolve()
     if not root.is_dir():
@@ -1744,8 +1766,14 @@ def main() -> None:
     if wants_web(args) and not args.adopt:
         try:
             args.hosts = config.allowed_hosts(args.hosts)
+            password = config.password_hash()
         except config.ConfigError as exc:
             die(str(exc))
+        # No password, no page: the page can trash and rename files, and behind `tailscale
+        # serve` "only on localhost" would mean the whole tailnet.
+        if password is None:
+            die("The web page needs a password first: run `clipvault -k` to set one "
+                "(or start with -W to run without the web page)")
 
     if args.adopt:
         if (args.force or args.download_only is not None or args.list_files is not None
@@ -1775,6 +1803,28 @@ def main() -> None:
     finally:
         if lock is not None:
             lock.release()
+
+
+def set_password() -> None:
+    """-k: ask for the web page's password twice and store its scrypt hash in the config
+    folder. Every session ends, so each device logs in again."""
+    import getpass
+
+    try:
+        first = getpass.getpass("New password for the web page: ")
+        second = getpass.getpass("Again: ")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        die("No password set")
+    if first != second:
+        die("The two passwords differ — nothing changed")
+    try:
+        path = Auth().set_password(first)
+    except config.ConfigError as exc:
+        die(f"Password not set: {exc}")
+    except OSError as exc:
+        die(f"Can't write the config folder: {exc}")
+    ok(f"Password set in {path} — every device logs in again")
 
 
 def read_only(args) -> bool:

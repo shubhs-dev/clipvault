@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clipvault — log in</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand"><span class="wordmark">clipvault</span></div>
+  </div>
+</header>
+<main class="login">
+  <form class="panel" id="login-form">
+    <h2>Log in</h2>
+    <label class="field">
+      <span class="label">Password</span>
+      <input type="password" id="password" name="password" autocomplete="current-password"
+             required autofocus>
+    </label>
+    <div class="actions">
+      <button type="submit" class="primary" id="login-submit">Log in</button>
+      <span class="form-msg" id="login-msg" role="status"></span>
+    </div>
+  </form>
+</main>
+<script src="/login.js"></script>
+</body>
+</html>

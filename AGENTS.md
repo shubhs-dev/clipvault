@@ -79,7 +79,8 @@ no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
   ffmpeg, `HOME` points into the tmp dir so nothing reaches the real Trash, and a missing binary
   skips the test via `needs()`. Downloads use a fake `yt-dlp` (POSIX only), never the network.
 - Don't touch a real library in tests or by hand: it is on the owner's server Mac, on an
-  external disk.
+  external disk. Nor the real config folder (`~/Library/Application Support/clipvault`): an
+  autouse fixture points `CLIPVAULT_CONFIG_DIR` into each test's tmp dir.
 
 ## Package layout
 
@@ -95,10 +96,11 @@ src/clipvault/
 ├── index.py       # thumbnails, filmstrips, content fingerprints; the background Indexer
 ├── library.py     # the Library and Review tabs' backend
 ├── server.py      # FastAPI + uvicorn (in a thread) + Server-Sent Events on 127.0.0.1
-├── config.py      # the config folder (~/Library/Application Support/clipvault): hosts
+├── config.py      # the config folder (~/Library/Application Support/clipvault): password hash, hosts
+├── auth.py        # the web page's login: sessions, the wait after wrong passwords
 ├── status.py      # PipelineStatus, KeepAwake, merge queue
 ├── instance.py    # LibraryLock
-└── data/web/      # index.html, app.js, app.css (package data; no build step)
+└── data/web/      # index.html, app.js, app.css, login.html, login.js (package data; no build step)
 ```
 
 Package data is declared in `[tool.setuptools.package-data]` and read with

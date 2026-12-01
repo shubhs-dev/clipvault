@@ -1,0 +1,299 @@
+"""The web page's login: the password, sessions, the wait after wrong passwords, and which
+routes need a session."""
+
+from __future__ import annotations
+
+import json
+import re
+import stat
+import sys
+
+import pytest
+from fastapi.testclient import TestClient
+
+from clipvault import auth, cli as clipvault, config
+from clipvault.auth import COOKIE, SESSION_TTL, Auth, Sessions
+from clipvault.db import LibraryDB, Video
+from clipvault.downloads import DownloadManager
+from clipvault.server import ClipvaultServer
+
+PASSWORD = "correct horse battery"
+TS = "mac.tail1.ts.net"
+
+
+class Clock:
+    def __init__(self, now: float = 1_000_000.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clocks():
+    return Clock(), Clock(1_800_000_000.0)
+
+
+@pytest.fixture
+def server(tmp_path, private_config, clocks):
+    root = tmp_path / "lib"
+    root.mkdir()
+    (root / "Lakes").mkdir()
+    (root / "Lakes" / "Alice - Day 1 - Lakes.mp4").write_bytes(b"x" * 100)
+    with LibraryDB.open(root) as db:
+        db.upsert(Video(path="Lakes/Alice - Day 1 - Lakes.mp4", size=100))
+    db = LibraryDB.open(root, shared=True)
+    manager = DownloadManager(root, db)
+    monotonic, wall = clocks
+    the_auth = Auth(private_config, clock=monotonic, wall_clock=wall)
+    the_auth.set_password(PASSWORD)
+    srv = ClipvaultServer(manager, port=0, hosts=[TS], auth=the_auth)
+    yield srv
+    srv.stop()
+    manager.shutdown()
+    db.close()
+
+
+def client(srv: ClipvaultServer, host: str | None = None, **headers: str) -> TestClient:
+    base = f"https://{host}" if host else f"http://127.0.0.1:{srv.port}"
+    return TestClient(srv.app, base_url=base, headers=headers, follow_redirects=False)
+
+
+def login(c: TestClient, password: str = PASSWORD):
+    return c.post("/api/login", json={"password": password})
+
+
+def cookie_of(response) -> str:
+    return response.headers["set-cookie"]
+
+
+def token_of(response) -> str:
+    match = re.match(rf"{COOKIE}=([^;]+)", cookie_of(response))
+    assert match
+    return match.group(1)
+
+
+# ── the password ───────────────────────────────────────────────────────
+
+
+def test_a_password_is_stored_as_an_scrypt_hash(private_config):
+    config.set_password(PASSWORD)
+    stored = config.password_hash()
+    assert stored and stored.startswith("scrypt$") and PASSWORD not in stored
+    assert config.verify_password(PASSWORD, stored)
+    assert not config.verify_password(PASSWORD + "!", stored)
+    assert not config.verify_password(PASSWORD, "scrypt$nonsense")
+    assert not config.verify_password(PASSWORD, "md5$x$y$z$a$b")
+    with pytest.raises(config.ConfigError, match="at least"):
+        config.set_password("short")
+
+
+def test_setting_the_password_keeps_the_other_settings(private_config):
+    config.save({"hosts": [TS]})
+    config.set_password(PASSWORD)
+    assert config.load()["hosts"] == [TS]
+
+
+def test_set_password_asks_twice(private_config, monkeypatch):
+    answers = iter([PASSWORD, PASSWORD])
+    monkeypatch.setattr("getpass.getpass", lambda _prompt="": next(answers))
+    clipvault.set_password()
+    assert config.verify_password(PASSWORD, config.password_hash() or "")
+    answers = iter(["one password", "another one"])
+    with pytest.raises(SystemExit):
+        clipvault.set_password()
+    assert config.verify_password(PASSWORD, config.password_hash() or "")   # unchanged
+
+
+def test_the_web_page_wont_start_without_a_password(run_cli, tmp_path, private_config):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    res = run_cli("clipvault", [str(lib), "-b"],
+                  env_extra={"CLIPVAULT_CONFIG_DIR": str(private_config)})
+    assert res.returncode != 0
+    assert "clipvault -k" in res.stdout + res.stderr
+    assert not (lib / ".clipvault.db").exists()          # refused before touching the library
+
+
+# ── logging in ─────────────────────────────────────────────────────────
+
+
+def test_a_wrong_password_is_refused(server):
+    res = login(client(server), "nope")
+    assert res.status_code == 401 and res.json() == {"error": "wrong password"}
+    assert "set-cookie" not in res.headers
+
+
+def test_logging_in_sets_a_strict_http_only_cookie(server):
+    res = login(client(server))
+    assert res.status_code == 200 and res.json() == {"ok": True}
+    flags = cookie_of(res).lower()
+    assert "httponly" in flags and "samesite=strict" in flags and "path=/" in flags
+    assert f"max-age={SESSION_TTL}" in flags
+    assert "secure" not in flags              # http://127.0.0.1: some browsers would drop it
+
+
+@pytest.mark.parametrize("host, headers", [
+    (TS, {}),                                               # through tailscale serve
+    (None, {"X-Forwarded-Proto": "https"}),
+])
+def test_the_cookie_is_secure_over_https(server, host, headers):
+    res = login(client(server, host, **headers))
+    assert res.status_code == 200 and "secure" in cookie_of(res).lower()
+
+
+def test_wrong_passwords_make_the_next_attempt_wait_longer(server, clocks):
+    monotonic, _ = clocks
+    c = client(server)
+    for _ in range(auth.FREE_TRIES):
+        assert login(c, "nope").status_code == 401
+    res = login(c)                                        # even the right one has to wait
+    assert res.status_code == 429 and res.headers["retry-after"] == "1"
+    monotonic.now += 1
+    assert login(c, "nope").status_code == 401
+    res = login(c, "nope")
+    assert res.status_code == 429 and res.headers["retry-after"] == "2"
+    monotonic.now += 2
+    assert login(c).status_code == 200                    # and a success starts over
+    assert login(c, "nope").status_code == 401
+    assert login(c, "nope").status_code == 401
+
+
+def test_the_wait_is_capped(server, clocks):
+    monotonic, _ = clocks
+    c = client(server)
+    for _ in range(auth.FREE_TRIES + 20):
+        login(c, "nope")
+        monotonic.now += auth.MAX_WAIT
+    assert int(login(c, "nope").headers.get("retry-after", "0")) <= auth.MAX_WAIT
+
+
+def test_login_without_a_password_set_says_how_to_set_one(tmp_path, server):
+    server.auth = Auth(tmp_path / "empty")
+    res = login(client(server))
+    assert res.status_code == 503 and "clipvault -k" in res.json()["error"]
+
+
+# ── sessions ───────────────────────────────────────────────────────────
+
+
+def test_a_session_lasts_thirty_days_from_its_last_use(server, clocks):
+    _, wall = clocks
+    c = client(server)
+    c.headers["Cookie"] = f"{COOKIE}={token_of(login(c))}"
+    assert c.get("/api/state").status_code == 200
+    wall.now += SESSION_TTL - 60
+    res = c.get("/api/state")                             # used: renewed, cookie sent again
+    assert res.status_code == 200 and f"max-age={SESSION_TTL}" in cookie_of(res).lower()
+    wall.now += SESSION_TTL - 60
+    assert c.get("/api/state").status_code == 200
+    wall.now += SESSION_TTL + 1                           # unused for 30 days
+    assert c.get("/api/state").status_code == 401
+
+
+def test_a_session_isnt_rewritten_on_every_request(server):
+    c = client(server)
+    c.headers["Cookie"] = f"{COOKIE}={token_of(login(c))}"
+    assert "set-cookie" not in c.get("/api/state").headers
+
+
+def test_only_the_tokens_hash_is_stored(server, private_config):
+    token = token_of(login(client(server)))
+    text = (private_config / auth.SESSIONS_FILE).read_text()
+    assert token not in text and auth.token_hash(token) in text
+    if sys.platform != "win32":
+        assert stat.S_IMODE((private_config / auth.SESSIONS_FILE).stat().st_mode) == 0o600
+
+
+def test_logging_out_ends_the_session(server):
+    c = client(server)
+    token = token_of(login(c))
+    c.headers["Cookie"] = f"{COOKIE}={token}"
+    res = c.post("/api/logout", json={})
+    assert res.status_code == 200 and "max-age=0" in cookie_of(res).lower()
+    assert c.get("/api/state").status_code == 401
+    assert c.get("/api/me").json()["logged_in"] is False
+
+
+def test_a_new_password_logs_every_device_out(server, private_config):
+    c = client(server)
+    c.headers["Cookie"] = f"{COOKIE}={token_of(login(c))}"
+    Auth(private_config).set_password("a brand new one")   # `clipvault -k` in another shell
+    assert c.get("/api/state").status_code == 401
+
+
+def test_two_clipvaults_share_the_sessions(private_config):
+    one = Sessions(private_config / auth.SESSIONS_FILE)
+    two = Sessions(private_config / auth.SESSIONS_FILE)
+    token = one.create()
+    assert two.check(token) == (True, False)
+    two.drop(token)
+    assert one.check(token) == (False, False)
+
+
+def test_a_garbled_sessions_file_logs_everyone_out_but_works(private_config):
+    private_config.mkdir()
+    (private_config / auth.SESSIONS_FILE).write_text("{nope")
+    sessions = Sessions(private_config / auth.SESSIONS_FILE)
+    assert sessions.check("anything") == (False, False)
+    token = sessions.create()
+    assert sessions.check(token)[0]
+    assert json.loads((private_config / auth.SESSIONS_FILE).read_text())
+
+
+# ── what needs a session ───────────────────────────────────────────────
+
+PUBLIC = {"/api/login", "/api/logout", "/api/me", "/login", "/app.js", "/app.css", "/login.js",
+          "/openapi.json", "/"}
+
+
+def test_every_other_route_needs_a_session(server):
+    c = client(server)
+    checked = 0
+    for route, methods in server.app.openapi()["paths"].items():
+        if route in PUBLIC:
+            continue
+        path = re.sub(r"\{[^}]+\}", "1", route)
+        for method in methods:
+            method = method.upper()
+            res = c.request(method, path, json={} if method == "POST" else None)
+            assert res.status_code == 401, f"{method} {route}: {res.status_code}"
+            assert res.json() == {"error": "log in first"}
+            checked += 1
+    assert checked > 30
+
+
+def test_the_page_sends_you_to_log_in(server):
+    c = client(server)
+    res = c.get("/")
+    assert res.status_code == 303 and res.headers["location"] == "/login"
+    assert c.get("/login").status_code == 200 and b"/login.js" in c.get("/login").content
+    assert c.get("/app.css").status_code == 200
+    c.headers["Cookie"] = f"{COOKIE}={token_of(login(c))}"
+    assert c.get("/").status_code == 200
+    assert c.get("/login").headers["location"] == "/"
+
+
+def test_a_foreign_origin_is_refused_even_with_a_session(server):
+    c = client(server)
+    c.headers["Cookie"] = f"{COOKIE}={token_of(login(c))}"
+    res = c.post("/api/downloads/clear", json={}, headers={"Origin": "https://evil.example"})
+    assert res.status_code == 403
+    res = c.post("/api/login", json={"password": PASSWORD},
+                 headers={"Origin": "https://evil.example"})
+    assert res.status_code == 403
+
+
+def test_login_takes_json_only(server):
+    res = client(server).post("/api/login", data={"password": PASSWORD})
+    assert res.status_code == 415
+
+
+def test_me_says_whether_logged_in_and_on_the_mac(server):
+    local = client(server)
+    assert local.get("/api/me").json() == {"logged_in": False, "local": True}
+    local.headers["Cookie"] = f"{COOKIE}={token_of(login(local))}"
+    assert local.get("/api/me").json() == {"logged_in": True, "local": True}
+    remote = client(server, TS)
+    remote.headers["Cookie"] = local.headers["Cookie"]
+    assert remote.get("/api/me").json() == {"logged_in": True, "local": False}

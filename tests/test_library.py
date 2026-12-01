@@ -7,7 +7,7 @@ import json
 from urllib.parse import quote
 
 import pytest
-from conftest import needs
+from conftest import needs, session_cookie
 
 from clipvault.db import LibraryDB, Video
 from clipvault.downloads import DownloadManager
@@ -53,10 +53,11 @@ def client(library):
     manager.start()
     server.start()
     port = server.server_address[1]
+    cookie = session_cookie(server)
 
     def call(method, path, body=None):
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=30)
-        headers = {"Host": f"127.0.0.1:{port}"}
+        headers = {"Host": f"127.0.0.1:{port}", **cookie}
         data = None
         if body is not None:
             data = json.dumps(body).encode()

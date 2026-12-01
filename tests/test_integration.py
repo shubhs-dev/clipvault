@@ -483,7 +483,7 @@ def test_download_only_refuses_the_terminal_only_modes(tmp_path, run_cli, extra)
 
 
 @posix_only
-def test_download_only_needs_another_folder(tmp_path, run_cli, fake_downloader):
+def test_download_only_needs_another_folder(tmp_path, run_cli, fake_downloader, web_password):
     import os
     path = f"{fake_downloader}{os.pathsep}{os.environ['PATH']}"
     result = run_cli("clipvault", [str(tmp_path), "-X", str(tmp_path), "-b"],
@@ -493,7 +493,8 @@ def test_download_only_needs_another_folder(tmp_path, run_cli, fake_downloader):
 
 
 @posix_only
-def test_a_busy_port_moves_the_page_to_the_next_one(tmp_path, sandbox_env, fake_downloader):
+def test_a_busy_port_moves_the_page_to_the_next_one(tmp_path, sandbox_env, fake_downloader,
+                                                    web_password):
     import os
     import queue
     import socket

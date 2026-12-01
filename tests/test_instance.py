@@ -118,7 +118,7 @@ def test_a_busy_port_moves_the_page_to_the_next_free_one(manager, taken_port):
         assert port > taken_port
         server.start()
         conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-        conn.request("GET", "/")                   # the Host check follows the real port
+        conn.request("GET", "/login")              # the Host check follows the real port
         assert conn.getresponse().status == 200
         conn.close()
     finally:
