@@ -12,7 +12,19 @@ npm ci
 npm run dev        # http://localhost:5173, /api proxied to http://127.0.0.1:8642
 ```
 
-The backend is a clipvault on 8642 (`clipvault -b <library>`). The dev proxy rewrites Host
+The backend is a clipvault on 8642. Develop against a fake library, never the real one:
+
+```bash
+uv run scripts/dev-library ~/tmp/clipvault-dev      # from the repo root; -f/--fresh remakes it
+```
+
+It makes ffmpeg clips with realistic names in a few collection folders (a duplicate pair, a
+picture match under another name, a two-part set, a badly named clip, a Review item, a new
+file in the root for the pipeline), downloads in every finished state, a fake `yt-dlp` (titles
+and downloads without the network; a link with `fail` fails, `slow` takes a minute), and a
+throwaway `CLIPVAULT_CONFIG_DIR` with a password. It prints the command that starts
+clipvault on it (`clipvault -b <library>` with that config folder and the fake `yt-dlp` on
+`PATH`), the password, and links whose titles exercise the naming form. The dev proxy rewrites Host
 (`changeOrigin`) and Origin: the server refuses any foreign Host or Origin on purpose, so
 without that every POST from `localhost:5173` would be a 403.
 
