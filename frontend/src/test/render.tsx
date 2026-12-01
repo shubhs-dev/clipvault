@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import { vi } from 'vitest'
 import { createQueryClient } from '@/lib/query-client'
 
@@ -42,4 +43,26 @@ export const record = (name: string, answer: () => Response) => async (request: 
 
 export function resetPosted() {
   for (const key of Object.keys(posted)) delete posted[key]
+}
+
+/** Render inside a QueryClient and a memory router, for components that link to other pages.
+ * The router renders asynchronously: `await screen.findBy…`. */
+export function renderWithRouter(ui: ReactElement) {
+  const queryClient = createQueryClient()
+  queryClient.setDefaultOptions({ queries: { retry: false } })
+  const root = createRootRoute({ component: Outlet })
+  const routeTree = root.addChildren([
+    createRoute({ getParentRoute: () => root, path: '/', component: () => ui }),
+    createRoute({ getParentRoute: () => root, path: '/library', component: () => <p>library page</p> }),
+  ])
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) })
+  return {
+    queryClient,
+    router,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+  }
 }
