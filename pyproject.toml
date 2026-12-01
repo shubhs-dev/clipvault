@@ -15,6 +15,8 @@ dependencies = [
     # toolbox's _common modules and concatvid (see AGENTS.md for the pin and how to bump it)
     "shubhs-toolbox @ git+https://github.com/shubhs-dev/toolbox@040808e31d9cf691edc0a15084cee1c0480ccc6a",
     "rich>=15",
+    "fastapi>=0.165.0",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
@@ -28,6 +30,7 @@ clipvault = ["data/web/*"]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.29.0",
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2",
     "ruff>=0.17",
@@ -37,6 +40,8 @@ dev = [
 testpaths = ["tests"]
 pythonpath = ["tests"]   # so test modules can `from conftest import ...`
 addopts = ["-ra"]
+# FastAPI's TestClient runs on httpx; Starlette's move to httpx2 isn't a reason to switch yet.
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]
 
 [tool.pyright]
 include = ["src"]

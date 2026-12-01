@@ -23,6 +23,16 @@ def load_fixture(name: str) -> list[dict]:
     return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 
+@pytest.fixture(autouse=True)
+def private_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """clipvault's config folder (password, sessions, hosts) inside the test's tmp dir: no
+    test may read or write the real ~/Library/Application Support/clipvault."""
+    folder = tmp_path / "config"
+    monkeypatch.setenv("CLIPVAULT_CONFIG_DIR", str(folder))
+    monkeypatch.delenv("CLIPVAULT_HOSTS", raising=False)
+    return folder
+
+
 def needs(*tools: str):
     """Skip a test when an external binary it shells out to isn't installed."""
     missing = [t for t in tools if shutil.which(t) is None]

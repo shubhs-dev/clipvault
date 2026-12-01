@@ -3,14 +3,14 @@
 ## Shape (decided; don't re-litigate)
 
 One long-running process on the owner's Mac, next to a library on an external disk: the
-encode pipeline on the main thread, a web page on `127.0.0.1` (stdlib server threads) with
+encode pipeline on the main thread, a web page on `127.0.0.1` (FastAPI, uvicorn in a thread) with
 Downloads, Library and Review tabs, and yt-dlp worker threads.
 
 |Decision|Why|
 |---|---|
 |One process|The page reads pipeline state in memory: no IPC, no second daemon|
 |Localhost only, no login|It runs on the same machine as the browser. The Host/Origin/JSON checks in `server.py` keep other websites out; don't loosen them (`web.md`)|
-|Few dependencies|Stdlib HTTP + Server-Sent Events, a plain HTML/CSS/JS page in `data/web/`, no build step; the only dependencies are `rich` and `shubhs-toolbox`. The page holds no naming logic; it asks the server|
+|Few dependencies|FastAPI + uvicorn with Server-Sent Events, a plain HTML/CSS/JS page in `data/web/`, no build step; the dependencies are `rich`, `fastapi`, `uvicorn` and `shubhs-toolbox`. The page holds no naming logic; it asks the server|
 |Downloads staged in `_incoming/`|Every library walk prunes it (`db.md`). Download-only mode (`-X DIR`) is for a full library disk; its files are imported later from the page|
 |The disk can be unplugged any time|⚠️ Nothing may create a missing target's parents, and the loop doesn't sync a missing root (gotchas §1)|
 |No `urls.txt` batch download, no TUI|Bulk paste on the page covers both|

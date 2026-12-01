@@ -124,6 +124,7 @@ Usage:
     clipvault -X ~/Downloads/tmp             # download only, into that folder
     clipvault /Volumes/Media/Library -A ~/Desktop/clip.mp4   # add as is: tag and file, no encode
     clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
+    clipvault -E mac.tailnet.ts.net          # also answer to the Mac's Tailscale name
     clipvault -O                             # process what's there, then exit
     clipvault -n                             # dry run: show what would happen
     clipvault -r                             # report sub-1080p files and the review queue
@@ -185,7 +186,7 @@ from toolboxcli._common.progress import bar as progress_bar
 from toolboxcli._common.tooling import detached_kwargs, require_tool
 from toolboxcli._common.trash import move_to_trash
 
-from clipvault import core, index
+from clipvault import config, core, index
 from clipvault.db import (
     DUPLICATE_WHY,
     IGNORE_FILE,
@@ -1710,6 +1711,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("-P", "--port", type=int, default=DEFAULT_PORT,
                     help=f"Port for the web page on 127.0.0.1 (default: {DEFAULT_PORT}); "
                          "if it's taken, the next free one is used")
+    ap.add_argument("-E", "--host", action="append", metavar="NAME", dest="hosts",
+                    help="Another name the web page answers to besides localhost, e.g. the "
+                         "Mac's Tailscale name (repeatable; default: env CLIPVAULT_HOSTS, "
+                         "else \"hosts\" in the config folder's config.json)")
     ap.add_argument("-b", "--no-browser", action="store_true",
                     help="Don't open the web page in a browser on start")
     ap.add_argument("-j", "--jobs", type=int, default=2, metavar="N",
@@ -1736,6 +1741,11 @@ def main() -> None:
             "-O, -r, -l (or its filters), -D, -s or -I")
     if not 1 <= args.port <= 65535:
         die(f"Not a port: {args.port}")
+    if wants_web(args) and not args.adopt:
+        try:
+            args.hosts = config.allowed_hosts(args.hosts)
+        except config.ConfigError as exc:
+            die(str(exc))
 
     if args.adopt:
         if (args.force or args.download_only is not None or args.list_files is not None
@@ -1866,7 +1876,7 @@ def web_ui(root: Path, args, dest: Path | None = None,
     if status is not None:
         status.on_change = manager.notify
     try:
-        server = bind_server(manager, args.port, pipeline=status)
+        server = bind_server(manager, args.port, pipeline=status, hosts=args.hosts)
     except OSError as exc:
         db.close()
         if port_busy(exc):

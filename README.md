@@ -38,6 +38,7 @@ clipvault -X ~/Downloads/tmp             # download only, into that folder
 clipvault -I                             # make every preview and fingerprint now
 clipvault . -A ~/Desktop/clip.mp4        # add a video as is: tagged and filed, never encoded
 clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
+clipvault -E mac.tailnet.ts.net          # also answer to the Mac's Tailscale name
 clipvault -O                             # process what's there, then exit
 clipvault -n                             # dry run: show what would happen
 clipvault -r                             # report sub-1080p files and the review queue
@@ -172,6 +173,7 @@ size and folder. It's a report only: nothing is moved or deleted.
 | `-W, --no-web` | off | Run the pipeline without the web page (and so without downloads) |
 | `-X, --download-only` | off | Serve only downloads, into `DIR` (default: `.`); encode nothing |
 | `-P, --port` | `8642` | Port for the web page on 127.0.0.1 |
+| `-E, --host` | — | Another name the web page answers to besides localhost, e.g. the Mac's Tailscale name (repeatable); env `CLIPVAULT_HOSTS`, else `"hosts"` in the config folder's `config.json` |
 | `-b, --no-browser` | off | Don't open the web page in a browser on start |
 | `-j, --jobs` | `2` | Downloads to run at once |
 
