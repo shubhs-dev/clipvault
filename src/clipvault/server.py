@@ -11,7 +11,9 @@ to localhost — so every request passes `RequestChecks` first:
   configured names (the Mac's Tailscale name), which defeats DNS rebinding;
 - a request carrying an Origin must come from this server's own pages;
 - every POST takes a JSON body, and a cross-site JSON POST needs a CORS preflight this
-  server never answers.
+  server never answers;
+- a request Tailscale Funnel forwarded from the internet is refused outright: the page is for
+  the tailnet only.
 
 Every route needs a session (auth.py) except the web app's own files (its pages and assets
 hold nothing but code; the app checks /api/me and shows its /login), /api/login, /api/logout
@@ -49,6 +51,7 @@ from fastapi.routing import APIRoute
 from fastapi.security import APIKeyCookie
 from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from toolboxcli._common.console import warn
@@ -70,6 +73,12 @@ KEEPALIVE = 10.0
 # The event stream waits for changes in slices this long, so it notices a shutdown promptly.
 EVENT_SLICE = 0.5
 MAX_BODY = 1_000_000
+# Headers only a proxy adds. `tailscale serve` sets X-Forwarded-Host and X-Forwarded-For on
+# every request it forwards (replacing whatever the client sent), so a request carrying one
+# came through it, whatever its Host says.
+_FORWARDED = ("x-forwarded-host", "x-forwarded-for", "forwarded")
+# What Tailscale Funnel (the public internet) adds; `tailscale serve` strips a client's own.
+_FUNNEL = "tailscale-funnel-request"
 
 _HTML = "text/html; charset=utf-8"
 
@@ -234,13 +243,6 @@ class DecideIn(RenameIn):
 # ── the request checks ───────────────────────────────────────────────
 
 
-def _header(scope: Scope, name: bytes) -> str | None:
-    for key, value in scope["headers"]:
-        if key == name:
-            return value.decode("latin-1")
-    return None
-
-
 def split_host(host: str) -> tuple[str, int | None]:
     """`Name:8642` → ("name", 8642); a port that isn't a number makes the host unusable."""
     host = host.strip().lower()
@@ -280,21 +282,26 @@ class RequestChecks:
         await self.app(scope, receive, send_with_headers)
 
     def refusal(self, scope: Scope) -> JSONResponse | None:
-        host = _header(scope, b"host") or ""
+        headers = Headers(scope=scope)
+        if _FUNNEL in headers:
+            return error(HTTPStatus.FORBIDDEN, "clipvault isn't for the internet: publish it "
+                         "with `tailscale serve`, not `tailscale funnel`")
+        host = headers.get("host", "")
         if not self.server.host_allowed(host):
             return error(HTTPStatus.FORBIDDEN, "unexpected Host header")
-        origin = _header(scope, b"origin")
-        if origin is not None and not self.server.origin_allowed(origin, host):
+        origin = headers.get("origin")
+        if origin is not None and not self.server.origin_allowed(origin, headers):
             return error(HTTPStatus.FORBIDDEN, "cross-origin requests are not allowed")
         if scope["method"] == "POST":
             message = email.message.Message()
-            message["content-type"] = _header(scope, b"content-type") or ""
+            message["content-type"] = headers.get("content-type", "")
             if message.get_content_type() != "application/json":
                 return error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "send JSON")
             try:
-                length = int(_header(scope, b"content-length") or 0)
+                length = int(headers.get("content-length") or 0)
             except ValueError:
                 return error(HTTPStatus.BAD_REQUEST, "bad Content-Length")
+            # A chunked body has no Content-Length: FastAPI's max_body_size stops that one.
             if length > MAX_BODY:
                 return error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "request too large")
         return None
@@ -374,7 +381,7 @@ def _app_file(root: Path, rel: str) -> Path | None:
 
 
 def create_app(srv: ClipvaultServer) -> FastAPI:
-    app = FastAPI(title="clipvault", docs_url=None, redoc_url=None)
+    app = FastAPI(title="clipvault", docs_url=None, redoc_url=None, max_body_size=MAX_BODY)
     app.router.route_class = _Route
     app.add_middleware(RequestChecks, server=srv)
 
@@ -436,7 +443,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         """Whether this browser is logged in (an EventSource can't see a 401), and whether
         it's on the Mac itself (Open and Reveal work only there)."""
         return {"logged_in": logged_in(request, response, token),
-                "local": srv.is_local(request.headers.get("host", ""))}
+                "local": srv.is_local(request.headers)}
 
     # Everything else needs a session.
     api = APIRouter(route_class=_Route, dependencies=[Depends(session)],
@@ -658,9 +665,9 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
 
     def on_the_mac(request: Request) -> None:
         """Open and Reveal run `open` on the Mac: from a phone, the video would start playing
-        on the Mac's screen. The Host chooses (it's behind the login); Download is the way
-        from anywhere else."""
-        if not srv.is_local(request.headers.get("host", "")):
+        on the Mac's screen. Only a request the Mac's own browser sent (is_local); Download is
+        the way from anywhere else."""
+        if not srv.is_local(request.headers):
             raise ApiError(HTTPStatus.FORBIDDEN,
                            "Open and Show in Finder work only on the Mac itself — use Download")
 
@@ -782,9 +789,12 @@ class ClipvaultServer:
             return port == self.port
         return name in self.hosts
 
-    def is_local(self, host: str) -> bool:
-        """The request names the Mac itself (it may still have come through a proxy)."""
-        return split_host(host)[0] in LOCAL_HOSTS
+    def is_local(self, headers: Headers) -> bool:
+        """The request comes from a browser on the Mac itself: its Host is localhost and no
+        proxy forwarded it. The Host alone isn't enough: `tailscale serve` routes by the TLS
+        name and passes on whatever Host the client wrote, `localhost:8642` included."""
+        return (split_host(headers.get("host", ""))[0] in LOCAL_HOSTS
+                and not any(name in headers for name in _FORWARDED))
 
     def over_https(self, request: Request) -> bool:
         """Whether the browser reached the page over HTTPS, so the session cookie can be
@@ -796,13 +806,14 @@ class ClipvaultServer:
         over http://localhost."""
         proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
         return (request.url.scheme == "https" or proto == "https"
-                or not self.is_local(request.headers.get("host", "")))
+                or not self.is_local(request.headers))
 
-    def origin_allowed(self, origin: str, host: str) -> bool:
+    def origin_allowed(self, origin: str, headers: Headers) -> bool:
         """The page that sent it is this server's own: the same host and port, over http
         on the Mac and https under a configured name."""
         parts = urlsplit(origin)
-        scheme = "http" if self.is_local(host) else "https"
+        host = headers.get("host", "")
+        scheme = "http" if self.is_local(headers) else "https"
         return parts.scheme == scheme and parts.netloc.lower() == host.strip().lower()
 
     # ── what the page shows ──

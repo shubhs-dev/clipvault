@@ -126,3 +126,39 @@ def test_version_flag(capsys):
         build_parser().parse_args(["-V"])
     assert exit_.value.code == 0
     assert everything(capsys).startswith("clipvault ")
+
+
+@pytest.mark.parametrize("asset", [
+    {"name": "clipvault-0.2.0-py3-none-any.whl",
+     "browser_download_url": "https://evil.example/clipvault-0.2.0-py3-none-any.whl"},
+    {"name": "clipvault-0.2.0-py3-none-any.whl",
+     "browser_download_url": "https://github.com/someone-else/clipvault/releases/download/"
+                             "v0.2.0/clipvault-0.2.0-py3-none-any.whl"},
+    {"name": "clipvault-0.2.0-py3-none-any.whl",
+     "browser_download_url": "https://github.com/shubhs-dev/clipvault/releases/download/"
+                             "../../../evil/x.whl"},
+    {"name": "clipvault-0.2.0-py3-none-any.whl", "browser_download_url": "file:///tmp/x.whl"},
+])
+def test_a_wheel_from_anywhere_else_is_never_installed(github, uv, capsys, asset):
+    github.replies["/latest"] = {"tag_name": "v0.2.0", "assets": [asset]}
+    with pytest.raises(SystemExit):
+        update.update()
+    assert "no wheel" in everything(capsys)
+    assert uv.calls == []
+
+
+@pytest.mark.parametrize("reply", [[], "v0.2.0", {"tag_name": "v0.2.0", "assets": "x"},
+                                   {"tag_name": "v0.2.0", "assets": ["x"]}])
+def test_an_odd_answer_is_an_error_not_a_crash(github, uv, capsys, reply):
+    github.replies["/latest"] = reply
+    with pytest.raises(SystemExit):
+        update.update()
+    assert uv.calls == []
+
+
+@pytest.mark.parametrize("requested", ["../../evil", "0.2", "v0.2.0/../x", "beta"])
+def test_only_a_version_is_looked_up(github, uv, capsys, requested):
+    with pytest.raises(SystemExit):
+        update.update(requested)
+    assert "Not a version" in everything(capsys)
+    assert github.asked == [] and uv.calls == []
