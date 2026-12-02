@@ -57,7 +57,7 @@ that row would file a raw source unencoded.
   at a time (`_render_slowly`).
 - The filmstrip is one JPEG stepped through by `background-position` on hover: no video is
   streamed, so any container or codec works and nothing autoplays.
-- **Cache** in `.clipvault-cache/thumbs/` (renamed from `.vidlib-cache/` on open) is keyed by size
+- **Cache** in `.clipvault-cache/thumbs/` is keyed by size
   + mtime, **not path**, so a rename or the pipeline filing a video keeps its images. `prune_cache` deletes what no row has.
 - `Library.prepare` runs renders with at most two ffmpeg runs at once across page requests and
   the background indexer. A page request for a missing thumbnail makes only that one frame
@@ -66,8 +66,8 @@ that row would file a raw source unencoded.
   priority via `nice` (`preexec_fn` isn't thread-safe). It skips a pass while the disk is
   unplugged and doesn't retry an unreadable file in the same run. `clipvault -I` is the same pass in
   the terminal. Not in download-only mode, and not for files in the root: those are pipeline
-  input, fingerprinted when processed, and on Windows a file held open can't be renamed to
-  `.processing`.
+  input, fingerprinted when processed, and a file held open by the
+  indexer shouldn't be renamed to `.processing`.
 
 ## Content fingerprints (`core.same_content`, `videos.fingerprint`)
 

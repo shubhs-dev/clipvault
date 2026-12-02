@@ -4,7 +4,6 @@ disk guard, and a download following its video once the pipeline has filed it.""
 from __future__ import annotations
 
 import os
-import sys
 import threading
 import time
 
@@ -17,9 +16,6 @@ from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager
 from clipvault.server import ClipvaultServer
 from clipvault.status import KeepAwake, PipelineStatus
-
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fake binaries are POSIX scripts")
-
 
 # ── PipelineStatus ─────────────────────────────────────────────────────
 
@@ -138,7 +134,6 @@ def test_an_imported_download_follows_its_video(tmp_path):
 # ── transcode() stopping ───────────────────────────────────────────────
 
 
-@posix_only
 def test_transcode_stops_when_cancelled(tmp_path, monkeypatch):
     fake = tmp_path / "HandBrakeCLI"
     fake.write_text("#!/bin/sh\nexec sleep 30\n")
@@ -158,7 +153,7 @@ def test_transcode_stops_when_cancelled(tmp_path, monkeypatch):
 @needs("ffprobe")
 def test_an_unplugged_library_marks_nothing_missing(tmp_path):
     # The database stays open while its disk goes away; renaming the folder under an open
-    # SQLite file isn't allowed on Windows, so the loop is pointed at a root that's gone.
+    # SQLite file confuses it, so the loop is pointed at a root that's gone.
     with LibraryDB.open(tmp_path) as db:
         db.upsert(Video(path="C/A - B - C.mp4"))
         root = tmp_path / "Volumes" / "Media"

@@ -13,7 +13,7 @@ workflow builds it into the wheel); live state goes over Server-Sent Events
 |uvicorn|its own thread (`ClipvaultServer.start`), `lifespan="off"`, `proxy_headers=False`|the pipeline keeps the main thread; forwarded headers are never trusted|
 |Socket|bound by `ClipvaultServer.__init__` and handed to uvicorn|a busy port shows at construction, which is what `bind_server`'s fallback needs|
 |Answers|Pydantic models in `schemas.py` (`response_model=`), `extra="allow"` so an unnamed key still reaches the page; errors declared as `ErrorOut` (`{error}`); thumbnails/strips declared `image/jpeg`, Download `video/*` with 206|`/openapi.json` is the contract the React page's client is generated from. ⚠️ A dict that no longer fits its model is a 500: change the model with the dict. `/api/state`, `/api/library` and `/api/library/video` use `response_model_exclude_unset` so optional keys stay absent rather than `null`|
-|Errors|`_Route` maps `LibraryError`/`ValueError` → 409, `KeyError` → 404, a bad body → 400, anything else → 500 plus one `warn` line|the page reads `{"error": ...}`; no traceback over the pipeline's display|
+|Errors|`_Route` maps `LibraryError`/`ValueError` → 409, `KeyError` → 404, an id past SQLite's integer range → 404 `no such id` (`OverflowError` from a lookup, or `in_range` for id lists and merge job ids; an in-range unknown video id stays 409), a bad body → 400, anything else → 500 plus one `warn` line|the page reads `{"error": ...}`; no traceback over the pipeline's display|
 |The app|a catch-all `GET /{path}` registered after every API route: a file that exists under `data/app/` is served, `assets/` misses and unknown `/api/...` paths are 404 `{error}`, anything else is `index.html` (the client-side routes `/downloads`, `/library?…`, `/review`, `/login`)|the router owns the URLs. ⚠️ `_app_file` resolves the path and refuses anything outside the folder. With no build, every app route is a 503 HTML page saying `npm run build`, and `clipvault` warns in the terminal; the API is unaffected. `server.app_dir()` is the one place that names the folder, so tests patch it|
 |Logging|uvicorn's loggers are silenced below ERROR, and errors are one `warn` line|the terminal belongs to the rich `Live` display|
 |SSE|an async generator waiting in `EVENT_SLICE` (0.5 s) slices in the thread pool|⚠️ `stop()` must not hang on an open stream: it ends within a slice; `timeout_graceful_shutdown=2` is the backstop|
@@ -97,8 +97,7 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
 
 A taken port isn't fatal: `bind_server` moves the page to the next free one (up to
 `PORT_TRIES`, 20) with a warning, so clipvaults on different libraries run side by side.
-`allow_reuse_address` is off on Windows, where `SO_REUSEADDR` would let a second server bind a
-port that's already listening; a busy port is `EADDRINUSE`, or `WSAEADDRINUSE` on Windows.
+A busy port is `EADDRINUSE` (`port_busy`).
 
 ### Tests
 
@@ -117,12 +116,8 @@ Keeps two clipvaults off one library: two pipelines would encode, move and trash
 and two download queues would share one table. The port can't be the guard, since a busy port
 just moves the page.
 
-- An OS lock (`flock`; Windows `msvcrt.locking` on byte 0) on `.clipvault.lock` in the root, so a
+- An OS lock (`flock`) on `.clipvault.lock` in the root, so a
   crash releases it and the leftover file never blocks.
-- ⚠️ It also takes `.vidlib.lock` (`OLD_LOCK_NAMES`), all or nothing. An old vidlib holds only
-  its own file, so a clipvault holding only `.clipvault.lock` wouldn't see it and two pipelines
-  would work the same files. Either lock being held refuses the run, and the refusal shows that
-  holder's note.
-- After byte 0 each file holds a note (pid, page URL) for the refusal message.
+- The file holds a note (pid, page URL) for the refusal message.
 - Every run takes it, before the database is opened, except `read_only` runs: a dry run,
   reports and queries. `-A` takes it only to file what it adopted (`pipeline.md`).

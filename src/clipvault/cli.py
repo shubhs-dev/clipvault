@@ -50,11 +50,7 @@ Everything clipvault knows lives in .clipvault.db, an SQLite file in the library
 (no server). Before each poll it syncs that with the disk: a file you renamed or moved by
 hand keeps its history (so it's never re-encoded), files you add to folders yourself are
 recorded as they are, and files that have gone are marked missing. A library last used as
-vidlib has its .vidlib.db renamed .clipvault.db and its .vidlib-cache/ renamed
-.clipvault-cache/ by the first run that takes the library's lock (only when the new name isn't
-there yet; with both, the old one is left alone and a warning says so). A dry run, a report,
-a query or -A reads an old-named database where it is and renames nothing; a dry run works on
-an in-memory copy.
+a dry run works on an in-memory copy of it.
 
 DOWNLOADS
 
@@ -80,8 +76,7 @@ Stop now also stops its encode, leaving the file in the root as it was. While an
 downloads or encodes, the Mac is kept from idle-sleeping (caffeinate). If the library's disk
 is unplugged, clipvault waits — nothing is synced, so nothing is marked missing — until it's back.
 
-One clipvault runs per library, and not beside an old vidlib either: it takes both
-.clipvault.lock and .vidlib.lock. A second one started on the same library (other than -n, -r,
+One clipvault runs per library (it takes .clipvault.lock). A second one started on the same library (other than -n, -r,
 -l or -D, which only read) stops and says where the first one's page is. clipvaults on
 different libraries run side by side — when the port is taken, the page moves to the next
 free one, with a warning.
@@ -213,9 +208,8 @@ from clipvault.db import (
     LibraryDB,
     Video,
     is_ignored,
-    legacy_db_conflict,
 )
-from clipvault.downloads import DownloadManager, move_file, remove_old_partials
+from clipvault.downloads import DownloadManager, move_file
 from clipvault.instance import LibraryBusy, LibraryLock
 from clipvault.library import Library
 from clipvault.server import (
@@ -230,20 +224,10 @@ from clipvault.status import KeepAwake, MergeJob, PipelineStatus
 
 VIDEO_EXTS = core.VIDEO_EXTS
 
-_warned_env: set[str] = set()
-
 
 def env_setting(name: str) -> str | None:
-    """CLIPVAULT_<name> from the environment; failing that the old VIDLIB_<name>, with a
-    warning (once). Empty counts as unset."""
-    value = os.environ.get(f"CLIPVAULT_{name}")
-    if value:
-        return value
-    old = os.environ.get(f"VIDLIB_{name}")
-    if old and name not in _warned_env:
-        _warned_env.add(name)
-        warn(f"VIDLIB_{name} is the old name of CLIPVAULT_{name}; reading it for now")
-    return old or None
+    """CLIPVAULT_<name> from the environment; empty counts as unset."""
+    return os.environ.get(f"CLIPVAULT_{name}") or None
 
 # Statuses meaning "this file is already compressed": clipvault wrote it, or recorded it
 # as compressed (a sync of the library's folders).
@@ -635,7 +619,7 @@ def load_ok(max_load: float | None) -> bool:
         return True
     try:
         return os.getloadavg()[0] <= max_load
-    except (OSError, AttributeError):   # not available on Windows
+    except OSError:
         return True
 
 
@@ -1170,8 +1154,7 @@ def run_merge(root: Path, db: LibraryDB, job: MergeJob, status: PipelineStatus) 
     info(f"Merging {len(parts)} parts → {out.name}")
     cmd = [sys.executable, "-m", "toolboxcli.concatvid.cli", *map(str, parts),
            "-o", str(out), "-y"]
-    # UTF-8 output, read back as such: on Windows a piped child otherwise writes in the
-    # legacy code page and concatvid dies printing its first "→".
+    # UTF-8 output, read back as such, so the child's "→" survives the pipe.
     env = {**os.environ, "NO_COLOR": "1", "TERM": "dumb", "COLUMNS": "200",
            "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
     try:
@@ -1806,7 +1789,7 @@ def main() -> None:
         try:
             lock = LibraryLock(root).acquire()
         except LibraryBusy as busy:
-            die("clipvault (or an old vidlib) is already running on this library"
+            die("clipvault is already running on this library"
                 + (f" ({busy})" if str(busy) else "")
                 + " — use that one, or stop it first")
         except OSError as exc:
@@ -1848,18 +1831,10 @@ def read_only(args) -> bool:
 def _run_library(root: Path, args, lock: LibraryLock | None) -> None:
     # A dry run works on an in-memory copy of the database, so syncing
     # the library changes nothing on disk.
-    # Old-named files (.vidlib.db, .vidlib-cache/) are renamed only while holding the lock,
-    # which an old vidlib running on the library would hold too.
     try:
-        db = LibraryDB.open(root, in_memory=args.dry_run, rename_old=lock is not None)
+        db = LibraryDB.open(root, in_memory=args.dry_run)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
-    old_db = legacy_db_conflict(root)
-    if old_db:
-        warn(f"Both {old_db} and {db.path.name} are in {root} — using {db.path.name}; "
-             f"the old {old_db} is left untouched")
-    if lock is not None:
-        remove_old_partials(root)
     with db:
         if args.download_only is not None:
             run_download_only(root, args, lock)
@@ -1902,7 +1877,7 @@ class WebUI:
 def _indexable(manager: DownloadManager) -> list[Video]:
     """Every video the indexer should prepare: what the database knows is there, less the
     root's files — pipeline input, fingerprinted as they're processed, and not to be held
-    open while the pipeline renames them (which fails on Windows)."""
+    open while the pipeline renames them (a rename under an open file confuses the previews)."""
     with manager.lock:
         return [v for v in manager.db.all() if "/" in v.path]
 

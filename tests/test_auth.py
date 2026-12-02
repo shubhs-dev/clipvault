@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import re
 import stat
-import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -201,8 +200,7 @@ def test_only_the_tokens_hash_is_stored(server, private_config):
     token = token_of(login(client(server)))
     text = (private_config / auth.SESSIONS_FILE).read_text()
     assert token not in text and auth.token_hash(token) in text
-    if sys.platform != "win32":
-        assert stat.S_IMODE((private_config / auth.SESSIONS_FILE).stat().st_mode) == 0o600
+    assert stat.S_IMODE((private_config / auth.SESSIONS_FILE).stat().st_mode) == 0o600
 
 
 def test_logging_out_ends_the_session(server):

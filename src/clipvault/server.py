@@ -32,7 +32,6 @@ import errno
 import json
 import logging
 import socket
-import sys
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
@@ -108,6 +107,9 @@ class ApiError(Exception):
     def __init__(self, status: HTTPStatus, message: str) -> None:
         super().__init__(message)
         self.status = status
+
+
+ID_LIMIT = 2**63
 
 
 def error(status: int, message: str, headers: dict[str, str] | None = None) -> JSONResponse:
@@ -240,6 +242,12 @@ class DecideIn(RenameIn):
     keep: str = ""
 
 
+def in_range(*ids: int) -> None:
+    """404 for an id past SQLite's integer range: no row can have it."""
+    if any(not -ID_LIMIT <= i < ID_LIMIT for i in ids):
+        raise ApiError(HTTPStatus.NOT_FOUND, "no such id")
+
+
 # ── the request checks ───────────────────────────────────────────────
 
 
@@ -337,6 +345,8 @@ class _Route(APIRoute):
                 return error(HTTPStatus.CONFLICT, str(exc))
             except KeyError:
                 return error(HTTPStatus.NOT_FOUND, "no such download")
+            except OverflowError:   # an id past SQLite's integer range names nothing
+                return error(HTTPStatus.NOT_FOUND, "no such id")
             except ValueError as exc:
                 return error(HTTPStatus.CONFLICT, str(exc))
             except Exception as exc:  # noqa: BLE001 — the page gets an answer, the loop goes on
@@ -625,30 +635,36 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
 
     @api.post("/api/library/duplicates/dismiss", response_model=schemas.OkOut)
     def dismiss_duplicates(body: IdsIn) -> dict[str, Any]:
+        in_range(*body.ids)
         lib.dismiss_duplicates(body.ids)
         return {"ok": True}
 
     @api.post("/api/library/parts/dismiss", response_model=schemas.OkOut)
     def dismiss_parts(body: IdsIn) -> dict[str, Any]:
+        in_range(*body.ids)
         lib.dismiss_parts(body.ids)
         return {"ok": True}
 
     @api.post("/api/library/merge/plan", response_model=schemas.MergePlan)
     def merge_plan(body: IdsIn) -> dict[str, Any]:
+        in_range(*body.ids)
         return lib.merge_plan(body.ids)
 
     @api.post("/api/library/merge", status_code=HTTPStatus.CREATED,
               response_model=schemas.MergeJob)
     def merge(body: MergeIn) -> dict[str, Any]:
+        in_range(*body.ids)
         return lib.queue_merge(body.ids, body.people, body.title, body.collection)
 
     @api.post("/api/library/merge/{job_id}/discard", response_model=schemas.OkOut)
     def discard_merge(job_id: int, _: Empty) -> dict[str, Any]:
+        in_range(job_id)
         lib.discard_merge(job_id)
         return {"ok": True}
 
     @api.post("/api/library/merge/{job_id}/forget", response_model=schemas.OkOut)
     def forget_merge(job_id: int, _: Empty) -> dict[str, Any]:
+        in_range(job_id)
         if srv.pipeline is not None:
             srv.pipeline.forget_merge(job_id)
         return {"ok": True}
@@ -739,10 +755,7 @@ def _quiet_uvicorn() -> None:
 def _bind(port: int) -> socket.socket:
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
-        # SO_REUSEADDR only skips TIME_WAIT on POSIX, but on Windows it lets a second server
-        # bind a port that's already listening — the busy port would never be noticed.
-        if sys.platform != "win32":
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         sock.bind(("127.0.0.1", port))
         sock.listen(128)
     except OSError:
@@ -883,12 +896,8 @@ class ClipvaultServer:
         self.socket.close()
 
 
-# What a busy port raises: EADDRINUSE on POSIX; on Windows the socket's own WSAEADDRINUSE.
-_PORT_BUSY = {errno.EADDRINUSE, getattr(errno, "WSAEADDRINUSE", errno.EADDRINUSE)}
-
-
 def port_busy(exc: OSError) -> bool:
-    return exc.errno in _PORT_BUSY
+    return exc.errno == errno.EADDRINUSE
 
 
 def bind_server(manager: DownloadManager, port: int = DEFAULT_PORT,

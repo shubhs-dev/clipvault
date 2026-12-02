@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import stat
-import sys
 
 import pytest
 
@@ -40,7 +39,6 @@ def test_a_broken_file_is_an_error_not_an_empty_list(private_config):
         config.allowed_hosts()
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permissions")
 def test_the_file_is_private(private_config):
     path = config.save({"hosts": []})
     assert stat.S_IMODE(path.stat().st_mode) == 0o600

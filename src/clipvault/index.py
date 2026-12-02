@@ -60,10 +60,6 @@ def _low_priority(cmd: list[str]) -> tuple[list[str], dict[str, Any]]:
     """*cmd* run below normal priority, and the Popen kwargs for it. `nice` rather than
     preexec_fn, which isn't safe to use from a thread."""
     kwargs: dict[str, Any] = dict(detached_kwargs())
-    if os.name == "nt":
-        kwargs["creationflags"] = (kwargs.get("creationflags", 0)
-                                   | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
-        return cmd, kwargs
     nice = shutil.which("nice")
     return ([nice, "-n", "19", *cmd] if nice else cmd), kwargs
 

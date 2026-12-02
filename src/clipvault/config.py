@@ -3,7 +3,7 @@ the web page must keep working while the disk is unplugged, and the library's fi
 hold anything about who may open the page.
 
 The folder is `CLIPVAULT_CONFIG_DIR` when set, else `~/Library/Application Support/clipvault`
-on macOS (`%APPDATA%\\clipvault` on Windows, `$XDG_CONFIG_HOME/clipvault` elsewhere). It
+on macOS (`$XDG_CONFIG_HOME/clipvault` elsewhere). It
 holds `config.json` (the web page's password hash and extra host names) and `sessions.json`
 (`auth.py`), both written only by clipvault and readable only by its owner.
 """
@@ -47,8 +47,6 @@ def config_dir() -> Path:
     home = Path.home()
     if sys.platform == "darwin":
         return home / "Library" / "Application Support" / "clipvault"
-    if sys.platform == "win32":
-        return Path(os.environ.get("APPDATA") or home / "AppData" / "Roaming") / "clipvault"
     return Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "clipvault"
 
 

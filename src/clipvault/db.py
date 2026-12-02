@@ -29,10 +29,6 @@ from pathlib import Path, PurePosixPath
 from clipvault import core
 
 DB_NAME = ".clipvault.db"
-# What the database was called before clipvault (this app's old name); adopted on first open.
-OLD_DB_NAMES = (".vidlib.db",)
-# SQLite's WAL-mode companions, which belong to the database file and move with it.
-_DB_SIDECARS = ("", "-wal", "-shm")
 REVIEW_DIR = "_review"
 # Where downloads are written until they finish; the library scan never looks inside, so a
 # half-downloaded file is never recorded (a file in any other subfolder counts as sorted).
@@ -40,11 +36,10 @@ INCOMING_DIR = "_incoming"
 # An empty file of this name in a folder takes the folder (and everything under it) out of
 # the library: never scanned, recorded, shown, matched as a duplicate or chosen to file into.
 IGNORE_FILE = ".clipvault-ignore"
-# The old name is still honoured: these files were put in the library by hand.
+# The name from before clipvault is still honoured: these files were put in the library by hand.
 OLD_IGNORE_FILE = ".vidlib-ignore"
-# The previews' cache folder (see index.py) and the name it had before clipvault.
+# The previews' cache folder (see index.py).
 CACHE_DIR = ".clipvault-cache"
-OLD_CACHE_DIR = ".vidlib-cache"
 
 # 1: initial. 2: names that don't follow People - Title - Collection are no longer split
 # into fields (core.VideoName.complete); upgrading re-derives every row and drops the
@@ -192,44 +187,6 @@ def is_ignored(folder: Path) -> bool:
     return (folder / IGNORE_FILE).is_file() or (folder / OLD_IGNORE_FILE).is_file()
 
 
-def old_db_name(root: Path) -> str | None:
-    """The first old-named database file in *root*, if any."""
-    return next((n for n in OLD_DB_NAMES if (root / n).is_file()), None)
-
-
-def adopt_legacy_db(root: Path) -> bool:
-    """Rename an old-named database (and its -wal/-shm files) to `.clipvault.db`. True if it did.
-
-    Only when no `.clipvault.db` exists yet: with both present the old file is left alone (see
-    legacy_db_conflict), never merged or overwritten."""
-    old = old_db_name(root)
-    if (root / DB_NAME).exists() or old is None:
-        return False
-    # The -wal (and -shm) first, the main file last: until the main file moves, the old name
-    # is still the database, so an interruption leaves it to be adopted again next time. The
-    # other order could strand a WAL holding the latest commits beside a renamed main file
-    # that then opens without them.
-    for suffix in reversed(_DB_SIDECARS):
-        src = root / f"{old}{suffix}"
-        if src.exists():
-            src.rename(root / f"{DB_NAME}{suffix}")
-    return True
-
-
-def legacy_db_conflict(root: Path) -> str | None:
-    """The old database's name when it exists beside `.clipvault.db`, so was never adopted."""
-    old = old_db_name(root)
-    return old if old is not None and (root / DB_NAME).is_file() else None
-
-
-def adopt_legacy_cache(root: Path) -> bool:
-    """Rename `.vidlib-cache/` to `.clipvault-cache/`, unless the new one already exists."""
-    if (root / CACHE_DIR).exists() or not (root / OLD_CACHE_DIR).is_dir():
-        return False
-    (root / OLD_CACHE_DIR).rename(root / CACHE_DIR)
-    return True
-
-
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
@@ -325,28 +282,13 @@ class LibraryDB:
         try:
             self._migrate_schema()
         except BaseException:
-            self.conn.close()  # don't leave the file locked (Windows) when refusing it
+            self.conn.close()  # don't leave the file open when refusing it
             raise
 
     @classmethod
-    def open(cls, root: Path, in_memory: bool = False, shared: bool = False,
-             rename_old: bool = False) -> LibraryDB:
-        """The library's database; with in_memory, a throwaway copy of it (for -n).
-
-        A library last used as vidlib has `.vidlib.db`. With *rename_old* (only for a caller
-        holding the library's lock) it's renamed `.clipvault.db` here, and so is its
-        `.vidlib-cache/`. Otherwise — a dry run, a report or query, -A — the old database is
-        read where it is and nothing is renamed: an old vidlib may still be running on it, and
-        renaming its files from under it would split its connections across two names."""
-        path = root / DB_NAME
-        if in_memory or not rename_old:
-            old = old_db_name(root)
-            if not path.exists() and old is not None:
-                path = root / old
-        else:
-            adopt_legacy_db(root)
-            adopt_legacy_cache(root)
-        return cls(path, in_memory=in_memory, shared=shared)
+    def open(cls, root: Path, in_memory: bool = False, shared: bool = False) -> LibraryDB:
+        """The library's database; with in_memory, a throwaway copy of it (for -n)."""
+        return cls(root / DB_NAME, in_memory=in_memory, shared=shared)
 
     def close(self) -> None:
         self.conn.close()
