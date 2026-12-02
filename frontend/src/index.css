@@ -21,6 +21,12 @@
     --color-chart-3: var(--chart-3);
     --color-chart-2: var(--chart-2);
     --color-chart-1: var(--chart-1);
+    --color-role-people: var(--role-people);
+    --color-role-people-muted: var(--role-people-muted);
+    --color-role-people-foreground: var(--role-people-foreground);
+    --color-role-collection: var(--role-collection);
+    --color-role-collection-muted: var(--role-collection-muted);
+    --color-role-collection-foreground: var(--role-collection-foreground);
     --color-ring: var(--ring);
     --color-input: var(--input);
     --color-border: var(--border);
@@ -72,6 +78,12 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
+    --role-people: oklch(0.5 0.17 330);
+    --role-people-muted: oklch(0.95 0.03 330);
+    --role-people-foreground: oklch(0.985 0 0);
+    --role-collection: oklch(0.52 0.09 188);
+    --role-collection-muted: oklch(0.95 0.03 188);
+    --role-collection-foreground: oklch(0.985 0 0);
     --radius: 0.625rem;
     --sidebar: oklch(0.985 0 0);
     --sidebar-foreground: oklch(0.145 0 0);
@@ -107,6 +119,12 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
+    --role-people: oklch(0.78 0.14 330);
+    --role-people-muted: oklch(0.28 0.06 330);
+    --role-people-foreground: oklch(0.2 0.03 330);
+    --role-collection: oklch(0.8 0.1 188);
+    --role-collection-muted: oklch(0.28 0.05 188);
+    --role-collection-foreground: oklch(0.2 0.03 188);
     --sidebar: oklch(0.205 0 0);
     --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.488 0.243 264.376);
