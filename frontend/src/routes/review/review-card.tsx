@@ -12,6 +12,7 @@ import { useNameForm } from '@/components/naming/use-name-form'
 import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import { facts, verdictText } from './compare'
 
 type Keep = 'new' | 'old' | 'both'
@@ -161,11 +162,12 @@ function Side({ label, video, other, link = false }: { label: string; video: Vid
         {facts(video, other).map((fact) => (
           <div key={fact.label} className="contents">
             <dt className="text-muted-foreground">{fact.label}</dt>
-            <dd className={fact.better ? 'flex items-center gap-1 font-medium' : 'break-words'}>
+            {/* pre-line: the audio fact puts each track on a line of its own. */}
+            <dd className={cn('min-w-0 break-words whitespace-pre-line', fact.better && 'font-medium')}>
               {fact.value}
               {fact.better && (
                 <>
-                  <Check className="size-3" aria-hidden />
+                  <Check className="ml-1 inline size-3 align-[-0.125em]" aria-hidden />
                   <span className="sr-only">(better)</span>
                 </>
               )}

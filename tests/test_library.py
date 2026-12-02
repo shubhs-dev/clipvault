@@ -254,6 +254,23 @@ def test_the_review_list_pairs_each_file_with_its_library_copy(client, library):
     assert client("GET", "/api/state")[1]["review_count"] == 2
 
 
+@needs("ffmpeg", "ffprobe")
+def test_review_items_carry_what_ffprobe_reads(client, library, make_video):
+    # The parked file is a real video; the library copy is junk ffprobe can't read, and the
+    # copy of a second item is unplugged: neither is an error for the list.
+    make_video(library / PARKED, "320x240", seconds=1)
+    _park(library)
+    (library / COPY).unlink()
+    _, data = client("GET", "/api/library/review")
+    real = next(i for i in data["items"] if i["path"] == PARKED)
+    assert real["media"]["video_codec"] == "H.264" and real["media"]["fps"] == 10.0
+    assert all(i["library_copy"]["media"] is None for i in data["items"])
+    _, detail = client("GET", "/api/library/video?path=" + quote(PARKED))
+    assert detail["media"] == real["media"] and detail["library_copy"]["media"] is None
+    # Browsing the library doesn't probe.
+    assert "media" not in client("GET", "/api/library")[1]["videos"][0]
+
+
 def test_keep_new_trashes_the_library_copy_and_releases_the_file(client, library):
     parked = _park(library)
     assert client("POST", "/api/library/decide", {"path": parked, "keep": "new"})[0] == 200

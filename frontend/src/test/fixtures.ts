@@ -1,4 +1,4 @@
-import type { Draft, LibraryPage, LibraryVideo, Video, VideoDetail } from '@/api/models'
+import type { Draft, LibraryPage, LibraryVideo, MediaInfo, Video, VideoDetail } from '@/api/models'
 
 /** A library video with sensible defaults; override what the test cares about. */
 export function video(id: number, over: Partial<Video> = {}): Video {
@@ -26,4 +26,13 @@ export function page(videos: LibraryVideo[], over: Partial<LibraryPage> = {}): L
 /** What `/api/name/fields` answers for a complete name. */
 export function draft(stem: string, over: Partial<Draft> = {}): Draft {
   return { people: [], title: '', collection: null, stem, problems: [], complete: true, same_as: [], found: [], ...over }
+}
+
+/** What ffprobe read from a file (a Review video's `media`): an H.264 MP4 with one AAC track. */
+export function mediaInfo(over: Partial<MediaInfo> = {}): MediaInfo {
+  return {
+    container: 'MP4', video_codec: 'H.264', video_profile: 'High', encoder: '', fps: 29.97,
+    bitrate: 4_128_000, video_bitrate: 4_000_000, video_bitrate_estimated: false,
+    audio: [{ codec: 'AAC', channels: 2, layout: 'stereo', bitrate: 128_000, language: 'eng' }], ...over,
+  }
 }
