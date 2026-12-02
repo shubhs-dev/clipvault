@@ -11,6 +11,7 @@ import { setUnauthorizedHandler } from '@/api/client'
 import { meQuery } from '@/api/queries'
 import { AppShell } from '@/components/app-shell'
 import { RouteError } from '@/components/route-error'
+import { captureSend, listenForSends } from '@/lib/sent'
 import { endSession } from '@/lib/session'
 import { parseSearch } from '@/routes/library/search'
 
@@ -75,9 +76,14 @@ const routeTree = rootRoute.addChildren([
 ])
 
 export function createAppRouter(queryClient: QueryClient) {
+  // A link sent from the browser extension comes off the address before the router reads it.
+  captureSend()
   const router = createRouter({ routeTree, context: { queryClient }, defaultPreload: 'intent' })
   setUnauthorizedHandler(() => {
     if (router.state.location.pathname !== '/login') endSession(queryClient, router)
+  })
+  listenForSends(() => {
+    if (router.state.location.pathname !== '/downloads') void router.navigate({ to: '/downloads' })
   })
   return router
 }
