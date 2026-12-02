@@ -15,7 +15,7 @@ import pytest
 from conftest import needs
 
 from clipvault import cli as clipvault
-from clipvault.db import DB_NAME, LibraryDB, Video
+from clipvault.db import LibraryDB, Video
 
 # ── clipvault ────────────────────────────────────────────────────────
 
@@ -460,7 +460,6 @@ def test_already_done(status, pref, depth, done):
 
 # ── clipvault's web page ──────────────────────────────────────────────────
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fake binaries are POSIX scripts")
 
 
 @pytest.fixture
@@ -482,7 +481,6 @@ def test_download_only_refuses_the_terminal_only_modes(tmp_path, run_cli, extra)
     assert "can't be combined" in result.stderr
 
 
-@posix_only
 def test_download_only_needs_another_folder(tmp_path, run_cli, fake_downloader, web_password):
     import os
     path = f"{fake_downloader}{os.pathsep}{os.environ['PATH']}"
@@ -492,7 +490,6 @@ def test_download_only_needs_another_folder(tmp_path, run_cli, fake_downloader, 
     assert "other than the library root" in result.stderr
 
 
-@posix_only
 def test_a_busy_port_moves_the_page_to_the_next_one(tmp_path, sandbox_env, fake_downloader,
                                                     web_password):
     import os
@@ -531,100 +528,3 @@ def test_a_busy_port_moves_the_page_to_the_next_one(tmp_path, sandbox_env, fake_
             proc.wait(timeout=30)
     assert f"Port {port} is in use" in out, out
     assert "Web page at http://127.0.0.1:" in out and f":{port}/" not in out, out
-
-
-
-# ── the rename from vidlib ─────────────────────────────────────────────
-
-
-@needs("ffmpeg", "ffprobe")
-def test_the_both_names_warning_is_printed_and_nothing_is_renamed(tmp_path, run_cli):
-    root = tmp_path / "lib"
-    root.mkdir()
-    _db(root).close()
-    (root / ".vidlib.db").write_bytes(b"stale")
-    result = run_cli("clipvault", [str(root), "-n", "-O", "-S"])
-    assert result.returncode == 0, result.stderr
-    assert "Both .vidlib.db and .clipvault.db" in result.stdout + result.stderr
-    assert (root / ".vidlib.db").read_bytes() == b"stale"
-
-
-def test_a_vidlib_library_is_adopted_on_a_real_run_but_not_a_dry_run(tmp_path, run_cli):
-    root = tmp_path / "lib"
-    root.mkdir()
-    (root / "C").mkdir()
-    (root / "C" / "A - B - C.mp4").write_bytes(b"x")
-    with _db(root) as db:
-        db.upsert(Video(path="C/A - B - C.mp4", size=1,
-                        mtime=(root / "C" / "A - B - C.mp4").stat().st_mtime))
-    (root / DB_NAME).rename(root / ".vidlib.db")
-    (root / ".vidlib-cache" / "thumbs").mkdir(parents=True)
-
-    dry = run_cli("clipvault", [str(root), "-n", "-l"])
-    assert dry.returncode == 0, dry.stderr
-    assert "A - B - C.mp4" in dry.stdout
-    assert (root / ".vidlib.db").exists() and not (root / DB_NAME).exists()
-    assert (root / ".vidlib-cache").is_dir()
-
-    real = run_cli("clipvault", [str(root), "-O", "-S"])
-    assert real.returncode == 0, real.stderr
-    assert (root / DB_NAME).exists() and not (root / ".vidlib.db").exists()
-    assert (root / ".clipvault-cache").is_dir() and not (root / ".vidlib-cache").exists()
-    assert "A - B - C.mp4" in run_cli("clipvault", [str(root), "-l"]).stdout
-
-
-def test_the_old_env_vars_are_still_read_with_a_warning(tmp_path, run_cli):
-    root = tmp_path / "lib"
-    root.mkdir()
-    _db(root).close()
-    old = run_cli("clipvault", ["-l"], env_extra={"VIDLIB_LIBRARY": str(root)})
-    assert old.returncode == 0, old.stderr
-    assert "VIDLIB_LIBRARY is the old name of CLIPVAULT_LIBRARY" in old.stdout + old.stderr
-    new = run_cli("clipvault", ["-l"], env_extra={"CLIPVAULT_LIBRARY": str(root),
-                                                  "VIDLIB_LIBRARY": "/nowhere"})
-    assert new.returncode == 0, new.stderr
-    assert "old name" not in new.stdout + new.stderr
-
-
-def test_leftover_old_partial_copies_are_cleaned_up_on_a_run(tmp_path, run_cli):
-    root = tmp_path / "lib"
-    root.mkdir()
-    (root / ".x.mp4.vidlib-partial").write_bytes(b"half")
-    os.utime(root / ".x.mp4.vidlib-partial", (1_000_000_000, 1_000_000_000))
-    # Still being written, maybe by an old vidlib's -A (which takes no lock): left alone.
-    (root / ".w.mp4.vidlib-partial").write_bytes(b"half")
-    (root / ".y.mp4.clipvault-partial").write_bytes(b"half")     # not this run's business
-    result = run_cli("clipvault", [str(root), "-O", "-S"])
-    assert result.returncode == 0, result.stderr
-    assert not (root / ".x.mp4.vidlib-partial").exists()
-    assert (root / ".w.mp4.vidlib-partial").exists()
-    assert (root / ".y.mp4.clipvault-partial").exists()
-
-
-def test_queries_beside_an_old_vidlib_rename_nothing(tmp_path, run_cli):
-    """An old vidlib running on the library holds .vidlib.lock and has .vidlib.db open. A
-    query takes no lock, so it reads the old database where it is, renaming nothing."""
-    from clipvault import instance
-
-    root = tmp_path / "lib"
-    root.mkdir()
-    (root / "C").mkdir()
-    (root / "C" / "A - B - C.mp4").write_bytes(b"x")
-    _db(root).close()
-    (root / DB_NAME).rename(root / ".vidlib.db")
-    (root / ".vidlib-cache").mkdir()
-    fd = os.open(root / ".vidlib.lock", os.O_RDWR | os.O_CREAT, 0o644)
-    instance._lock(fd)
-    try:
-        for args in (["-l"], ["-r"], ["-D"]):
-            result = run_cli("clipvault", [str(root), *args])
-            assert result.returncode == 0, result.stderr
-            assert (root / ".vidlib.db").is_file() and not (root / DB_NAME).exists()
-            assert (root / ".vidlib-cache").is_dir()
-        assert "A - B - C.mp4" in run_cli("clipvault", [str(root), "-l"]).stdout
-        busy = run_cli("clipvault", [str(root), "-O", "-S"])
-        assert busy.returncode != 0
-        assert (root / ".vidlib.db").is_file() and not (root / DB_NAME).exists()
-    finally:
-        instance._unlock(fd)
-        os.close(fd)

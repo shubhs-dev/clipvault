@@ -77,7 +77,6 @@ pathlib.Path(template.replace("%(ext)s", "mp4").replace("%(title)s", "Video Titl
              .replace("%%", "%")).write_text(url)
 """
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fake yt-dlp is a POSIX script")
 
 
 @pytest.fixture
@@ -94,7 +93,6 @@ def fake_ytdlp(tmp_path, monkeypatch):
     return work
 
 
-@posix_only
 def test_progress_is_reported_and_the_file_written(fake_ytdlp):
     seen: list[float] = []
     started: list[object] = []
@@ -115,7 +113,6 @@ def test_progress_is_reported_and_the_file_written(fake_ytdlp):
     assert (fake_ytdlp / "a" / "Alice - Day 1 - Lakes.mp4").read_text() == "https://x/a"
 
 
-@posix_only
 def test_a_failure_keeps_its_last_lines(fake_ytdlp):
     with engine.Engine(1) as eng:
         job = eng.submit(engine.Job(1, "https://x/fail", fake_ytdlp / "1")).result()
@@ -123,7 +120,6 @@ def test_a_failure_keeps_its_last_lines(fake_ytdlp):
     assert list(job.tail) == ["ERROR: simulated failure"]
 
 
-@posix_only
 def test_cancel_stops_a_running_download(fake_ytdlp):
     running = threading.Event()
     with engine.Engine(1, on_start=lambda _job: running.set()) as eng:
@@ -137,7 +133,6 @@ def test_cancel_stops_a_running_download(fake_ytdlp):
     assert not (fake_ytdlp / "1" / "Slow.mp4").exists()
 
 
-@posix_only
 def test_cancel_also_stops_the_downloader_yt_dlp_started(fake_ytdlp):
     # yt-dlp runs aria2c as a child that writes to the same pipe: killing yt-dlp alone
     # left aria2c downloading, and the job "running" until aria2c finished.
@@ -151,7 +146,6 @@ def test_cancel_also_stops_the_downloader_yt_dlp_started(fake_ytdlp):
     assert job.cancelled and job.returncode not in (0, None)
 
 
-@posix_only
 def test_a_job_no_longer_wanted_never_starts_but_still_reports_its_end(fake_ytdlp):
     started: list[object] = []
     done: list[object] = []
@@ -163,7 +157,6 @@ def test_a_job_no_longer_wanted_never_starts_but_still_reports_its_end(fake_ytdl
     assert not (fake_ytdlp / "1").exists()
 
 
-@posix_only
 def test_leaving_the_engine_on_an_error_cancels_everything(fake_ytdlp):
     running = threading.Event()
     jobs = [engine.Job(i, f"https://x/slow{i}", fake_ytdlp / str(i), f"S{i}") for i in range(3)]
@@ -189,7 +182,6 @@ def test_aria2c_reports_progress_every_second_and_its_summary_noise_is_dropped()
         15.0, "157KiB/s", "10s")
 
 
-@posix_only
 def test_stop_kills_a_download_that_ignores_the_terminate(fake_ytdlp):
     # Python waits for the pool's threads before it exits, so a download that shrugs off
     # SIGTERM kept clipvault open after "Stopped." until it finished. stop() is bounded.

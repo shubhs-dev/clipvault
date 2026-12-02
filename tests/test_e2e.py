@@ -41,7 +41,6 @@ PASSWORD = "dev-library"
 
 pytestmark = [
     needs("ffmpeg", "ffprobe"),
-    pytest.mark.skipif(sys.platform == "win32", reason="the fake yt-dlp is a POSIX script"),
     pytest.mark.skipif(not (app_dir() / "index.html").is_file(),
                        reason="the app isn't built: cd frontend && npm ci && npm run build"),
 ]

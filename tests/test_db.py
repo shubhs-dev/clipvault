@@ -2,19 +2,15 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 from clipvault import core
 from clipvault.db import (
-    DB_NAME,
     SCHEMA_VERSION,
     Download,
     LibraryDB,
     Video,
     is_ignored,
-    legacy_db_conflict,
 )
 
 # ── Identity rules ─────────────────────────────────────────────────────
@@ -271,123 +267,6 @@ def test_reopening_keeps_data_and_rejects_a_newer_schema(tmp_path):
         db.conn.execute("PRAGMA user_version = 99")
     with pytest.raises(RuntimeError, match="newer clipvault"):
         LibraryDB.open(tmp_path)
-
-
-# ── The database's old names ──────────────────────────────────────────
-
-OLD_NAMES = [".vidlib.db"]
-
-
-def _old_db(root, old):
-    """A database as an earlier version left it: under its old name, with an unflushed WAL."""
-    with LibraryDB.open(root) as db:
-        db.upsert(Video(path="A - B - C.mp4"))
-    (root / DB_NAME).rename(root / old)
-    (root / f"{old}-wal").write_bytes(b"")
-    (root / f"{old}-shm").write_bytes(b"")
-
-
-@pytest.mark.parametrize("old", OLD_NAMES)
-def test_an_old_named_database_is_renamed_on_first_open(tmp_path, old):
-    _old_db(tmp_path, old)
-    with LibraryDB.open(tmp_path, rename_old=True) as db:
-        assert [v.path for v in db.all()] == ["A - B - C.mp4"]
-    for suffix in ("", "-wal", "-shm"):
-        assert not (tmp_path / f"{old}{suffix}").exists()
-    assert (tmp_path / DB_NAME).is_file()
-
-
-@pytest.mark.parametrize("old", OLD_NAMES)
-def test_a_dry_run_reads_the_old_database_without_renaming_it(tmp_path, old):
-    _old_db(tmp_path, old)
-    with LibraryDB.open(tmp_path, in_memory=True) as db:
-        assert len(db.all()) == 1
-    assert (tmp_path / old).is_file() and not (tmp_path / DB_NAME).exists()
-
-
-def test_a_dry_run_renames_nothing_else_either(tmp_path):
-    _old_db(tmp_path, ".vidlib.db")
-    (tmp_path / ".vidlib-cache" / "thumbs").mkdir(parents=True)
-    with LibraryDB.open(tmp_path, in_memory=True):
-        pass
-    assert (tmp_path / ".vidlib-cache").is_dir() and not (tmp_path / ".clipvault-cache").exists()
-
-
-@pytest.mark.parametrize("old", OLD_NAMES)
-def test_with_both_databases_the_old_one_is_left_alone(tmp_path, old):
-    _old_db(tmp_path, old)
-    with LibraryDB.open(tmp_path, rename_old=True):               # adopts it
-        pass
-    (tmp_path / old).write_bytes(b"stale")
-    assert legacy_db_conflict(tmp_path) == old
-    with LibraryDB.open(tmp_path, rename_old=True) as db:
-        assert len(db.all()) == 1
-    assert (tmp_path / old).read_bytes() == b"stale"
-
-
-def test_the_cache_folder_is_renamed_on_open_unless_the_new_one_exists(tmp_path):
-    (tmp_path / ".vidlib-cache" / "thumbs").mkdir(parents=True)
-    (tmp_path / ".vidlib-cache" / "thumbs" / "a.jpg").write_bytes(b"x")
-    with LibraryDB.open(tmp_path, rename_old=True):
-        pass
-    assert (tmp_path / ".clipvault-cache" / "thumbs" / "a.jpg").is_file()
-    assert not (tmp_path / ".vidlib-cache").exists()
-
-    (tmp_path / ".vidlib-cache").mkdir()
-    with LibraryDB.open(tmp_path, rename_old=True):
-        pass
-    assert (tmp_path / ".vidlib-cache").is_dir()                  # both: the old is left alone
-
-
-def test_without_rename_old_the_old_database_is_used_where_it_is(tmp_path):
-    """A report, query or -A holds no lock, so an old vidlib may be running on the database:
-    it's opened (and written) under its old name, and nothing is renamed."""
-    _old_db(tmp_path, ".vidlib.db")
-    (tmp_path / ".vidlib-cache").mkdir()
-    with LibraryDB.open(tmp_path) as db:
-        assert db.path.name == ".vidlib.db"
-        db.upsert(Video(path="D - E - F.mp4"))
-    assert not (tmp_path / DB_NAME).exists() and not (tmp_path / ".clipvault-cache").exists()
-    with LibraryDB.open(tmp_path, rename_old=True) as db:
-        assert sorted(v.path for v in db.all()) == ["A - B - C.mp4", "D - E - F.mp4"]
-
-
-@pytest.mark.parametrize("fail_at", [1, 2])
-def test_an_interrupted_rename_never_strands_the_wal(tmp_path, monkeypatch, fail_at):
-    """The -wal moves before the main file: wherever the renames stop, the old name is still
-    the database until the main file moves, and the next open finishes the job. (Main file
-    first could leave `.clipvault.db` without the WAL holding its latest commits.)"""
-    with LibraryDB.open(tmp_path) as db:
-        db.upsert(Video(path="A - B - C.mp4"))
-    (tmp_path / DB_NAME).rename(tmp_path / ".vidlib.db")
-    # A WAL holding a commit the main file hasn't had yet, as a crash leaves it.
-    keep = LibraryDB(tmp_path / ".vidlib.db")
-    keep.conn.execute("PRAGMA wal_autocheckpoint = 0")
-    keep.upsert(Video(path="G - H - I.mp4"))
-    wal = (tmp_path / ".vidlib.db-wal").read_bytes()
-    shm = (tmp_path / ".vidlib.db-shm").read_bytes()
-    keep.close()   # checkpoints and removes the WAL: put it back as a crash would leave it
-    (tmp_path / ".vidlib.db-wal").write_bytes(wal)
-    (tmp_path / ".vidlib.db-shm").write_bytes(shm)
-
-    real_rename = Path.rename
-    calls: list[str] = []
-
-    def interrupted(self, target):
-        calls.append(self.name)
-        if len(calls) == fail_at:
-            raise OSError("interrupted")
-        return real_rename(self, target)
-
-    monkeypatch.setattr(Path, "rename", interrupted)
-    with pytest.raises(OSError):
-        LibraryDB.open(tmp_path, rename_old=True)
-    monkeypatch.setattr(Path, "rename", real_rename)
-
-    assert (tmp_path / ".vidlib.db").is_file() and not (tmp_path / DB_NAME).exists()
-    with LibraryDB.open(tmp_path, rename_old=True) as db:
-        assert sorted(v.path for v in db.all()) == ["A - B - C.mp4", "G - H - I.mp4"]
-    assert not (tmp_path / ".vidlib.db").exists()
 
 
 def test_both_ignore_markers_take_a_folder_out_of_the_library(tmp_path):

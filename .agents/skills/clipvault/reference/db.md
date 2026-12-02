@@ -35,23 +35,13 @@ video look new.
 The v2 step rewrites rows through today's columns, so it adds the fingerprint column first
 (`_add_fingerprint_column`, idempotent).
 
-## Old names (the rename from vidlib)
+## The `.vidlib-ignore` marker
 
-|Old|New|Handled by|
-|---|---|---|
-|`.vidlib.db` (+ `-wal`/`-shm`)|`.clipvault.db`|`adopt_legacy_db`, in `LibraryDB.open(rename_old=True)` (lock holders only)|
-|`.vidlib-cache/`|`.clipvault-cache/`|`adopt_legacy_cache`, likewise|
-|`.vidlib-ignore`|`.clipvault-ignore`|Both honoured everywhere (`is_ignored`)|
-|`.name.vidlib-partial`|`.name.clipvault-partial`|`downloads.remove_old_partials` (under the lock; only ones untouched for 15 min, since an old vidlib's `-A` copies without the lock) and `move_file`|
-|`.vidlib.lock`|`.clipvault.lock`|`LibraryLock` takes both (`web.md`)|
-|`VIDLIB_GPU`, `VIDLIB_LIBRARY`|`CLIPVAULT_*`|`cli.env_setting`: the old name still works, with a warning|
-
-- ⚠️ A rename happens only when the new name doesn't exist; with both present the old one is
-  left alone (`legacy_db_conflict`, a warning from `_run_library`). Nothing is merged or
-  overwritten.
-- ⚠️ A dry run (`-n`, in-memory) reads an old-named database where it is and renames nothing.
-- Ignore markers are put in the library by hand, so the old name never stops working; new
-  documentation says `.clipvault-ignore`.
+Ignore markers are put in the library by hand, so the pre-clipvault name `.vidlib-ignore` keeps
+working beside `.clipvault-ignore`: `is_ignored` checks both, everywhere. New documentation says
+`.clipvault-ignore`. No other old name is read: the database is `.clipvault.db`, the cache
+`.clipvault-cache/`, the lock `.clipvault.lock`, the partial copies `.name.clipvault-partial`
+and the settings `CLIPVAULT_*`.
 
 ## Walking the library
 
@@ -60,8 +50,8 @@ The v2 step rewrites rows through today's columns, so it adds the fingerprint co
 - **`_incoming/`** (`INCOMING_DIR`), where downloads and merges are written. ⚠️ `sync_library`
   records any unknown file in a subfolder as already sorted, so a half-downloaded file there
   would never be encoded.
-- **Any folder holding `.clipvault-ignore` or `.vidlib-ignore`** (`IGNORE_FILE`, `OLD_IGNORE_FILE`, `is_ignored`): the user's way to keep files out of
-  the library. `sync_library` drops rows inside such a folder, and rows whose file turns up in
+- **Any folder holding `.clipvault-ignore` or `.vidlib-ignore`** (`IGNORE_FILE`, `OLD_IGNORE_FILE`, `is_ignored`): the
+  user's way to keep files out of the library. `sync_library` drops rows inside such a folder, and rows whose file turns up in
   one (by size + mtime), instead of marking them missing. `_finish` won't file into a marked
   collection folder (the file waits in the root, `skipped` with reason `IGNORED_DESTINATION`,
   not retried), and neither will a rename.

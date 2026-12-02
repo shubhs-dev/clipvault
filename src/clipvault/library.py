@@ -260,16 +260,10 @@ class Library:
         return self._image(path, strip=True)
 
     def open(self, path: str, reveal: bool = False) -> None:
-        """Play the file in its default app, or show it in Finder / Explorer."""
+        """Play the file in its default app, or show it in Finder."""
         _, file = self._known(path)
         if sys.platform == "darwin":
             cmd = ["open", "-R", str(file)] if reveal else ["open", str(file)]
-        elif sys.platform == "win32":
-            if reveal:
-                cmd = ["explorer", f"/select,{file}"]
-            else:
-                os.startfile(file)
-                return
         else:
             cmd = ["xdg-open", str(file.parent if reveal else file)]
         try:

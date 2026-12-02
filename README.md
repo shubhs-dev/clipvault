@@ -367,15 +367,9 @@ The old name, `.vidlib-ignore`, is still honoured.
 root: a single SQLite file, no server, and you can open it with any SQLite viewer. Before each
 poll it's synced with the disk — a file you rename or move by hand keeps its history and is
 never re-encoded (it's recognised by its size and modified time), files you add to folders
-yourself are recorded as they are, and files that have gone are marked missing. A library last used as `vidlib` has its `.vidlib.db` and
-`.vidlib-cache/` renamed `.clipvault.db` and `.clipvault-cache/` by the first run that takes the
-library's lock, only if the new name isn't there yet (with both, the old one is left alone and a
-warning says so). A dry run (`-n`), a report, a query or `-A` reads an old-named database where it
-is and renames nothing; a dry run works on an in-memory copy. The old
-env vars `VIDLIB_GPU` and `VIDLIB_LIBRARY` are still read, with a warning.
+yourself are recorded as they are, and files that have gone are marked missing.
 
-clipvault takes both `.clipvault.lock` and `.vidlib.lock`, so it won't start on a library an old
-`vidlib` is still running on, and the old one won't start beside it.
+clipvault takes `.clipvault.lock`, so a second clipvault won't start on a library one is already running on.
 
 Keep the library on a local disk: SQLite's locking isn't reliable over a network share.
 

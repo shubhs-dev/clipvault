@@ -45,7 +45,6 @@ partial.rename(out)
 out.with_suffix(".en.vtt").write_text("WEBVTT")
 """
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fake yt-dlp is a POSIX script")
 
 
 @pytest.fixture
@@ -170,7 +169,6 @@ def test_naming_with_chosen_roles_and_with_fields(serve):
     assert data["problems"] == ["no collection — clipvault won't be able to sort it"]
 
 
-@posix_only
 def test_skipped_segments_are_remembered_and_forgotten(serve, fake_ytdlp):
     client, _ = serve()
     title = "Carol - Hike - Peaks - Official Video"
@@ -315,7 +313,6 @@ def test_stopping_with_an_open_event_stream_is_prompt(library):
 # ── downloading into the library ───────────────────────────────────────
 
 
-@posix_only
 def test_a_download_lands_in_the_library_root(serve, library, fake_ytdlp):
     client, _ = serve()
     status, _ = client.post("/api/downloads", {
@@ -333,7 +330,6 @@ def test_a_download_lands_in_the_library_root(serve, library, fake_ytdlp):
         assert db.downloads()[0].status == "imported"
 
 
-@posix_only
 def test_an_unnamed_download_uses_the_videos_own_title(serve, library, fake_ytdlp):
     client, _ = serve()
     client.post("/api/downloads", {"url": "https://x/b", "name": ""})
@@ -341,7 +337,6 @@ def test_an_unnamed_download_uses_the_videos_own_title(serve, library, fake_ytdl
     assert (library / "Video Title.mp4").exists()
 
 
-@posix_only
 def test_a_name_clash_waits_instead_of_overwriting(serve, library, fake_ytdlp):
     (library / "A - B - C.mp4").write_text("mine")
     client, _ = serve()
@@ -356,7 +351,6 @@ def test_a_name_clash_waits_instead_of_overwriting(serve, library, fake_ytdlp):
     assert (library / "A - B - C.mp4").read_text() == "https://x/a"
 
 
-@posix_only
 def test_failures_can_be_retried_and_removed(serve, fake_ytdlp):
     client, _ = serve()
     client.post("/api/downloads", {"url": "https://x/fail", "name": "A - B - C"})
@@ -370,7 +364,6 @@ def test_failures_can_be_retried_and_removed(serve, fake_ytdlp):
     assert client.downloads() == []
 
 
-@posix_only
 def test_the_same_url_cant_be_queued_twice_while_active(serve, fake_ytdlp):
     client, _ = serve()
     client.post("/api/downloads", {"url": "https://x/slow", "name": "A - B - C"})
@@ -378,7 +371,6 @@ def test_the_same_url_cant_be_queued_twice_while_active(serve, fake_ytdlp):
     assert status == 409 and "already in the queue" in data["error"]
 
 
-@posix_only
 def test_cancelling_a_running_download(serve, library, fake_ytdlp):
     client, _ = serve()
     client.post("/api/downloads", {"url": "https://x/slow", "name": "A - B - C"})
@@ -393,7 +385,6 @@ def test_cancelling_a_running_download(serve, library, fake_ytdlp):
     assert client.post("/api/downloads/clear")[1] == {"removed": 1}
 
 
-@posix_only
 def test_an_interrupted_queue_resumes_on_start(serve, library, fake_ytdlp):
     with LibraryDB.open(library) as db:
         db.save_download(Download("https://x/r", "A - Resumed - C", status="downloading"))
@@ -404,7 +395,6 @@ def test_an_interrupted_queue_resumes_on_start(serve, library, fake_ytdlp):
     assert not (library / "Old.mp4").exists()                       # history isn't re-run
 
 
-@posix_only
 def test_shutting_down_leaves_running_downloads_to_resume(serve, library, fake_ytdlp):
     client, manager = serve()
     client.post("/api/downloads", {"url": "https://x/slow", "name": "A - B - C"})
@@ -418,7 +408,6 @@ def test_shutting_down_leaves_running_downloads_to_resume(serve, library, fake_y
 # ── bulk paste ─────────────────────────────────────────────────────────
 
 
-@posix_only
 def test_bulk_urls_wait_for_a_name_with_their_titles_fetched(serve, library, fake_ytdlp):
     client, _ = serve()
     status, data = client.post("/api/downloads/bulk", {
@@ -439,7 +428,6 @@ def test_bulk_urls_wait_for_a_name_with_their_titles_fetched(serve, library, fak
 # ── download-only mode ─────────────────────────────────────────────────
 
 
-@posix_only
 def test_download_only_waits_in_its_folder_until_moved(serve, library, tmp_path, fake_ytdlp):
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
@@ -481,18 +469,6 @@ def test_move_file_never_overwrites_and_copies_across_disks(tmp_path, monkeypatc
     moved = move_file(src_dir / "x.mp4", dest_dir)
     assert moved.read_text() == "new" and not (src_dir / "x.mp4").exists()
     assert [p.name for p in dest_dir.iterdir()] == ["x.mp4"]   # no temp file left
-
-
-def test_move_file_clears_an_old_runs_partial_copy(tmp_path, monkeypatch):
-    src_dir, dest_dir = tmp_path / "a", tmp_path / "b"
-    src_dir.mkdir()
-    dest_dir.mkdir()
-    (src_dir / "x.mp4").write_text("new")
-    (dest_dir / ".x.mp4.vidlib-partial").write_text("half")
-    import clipvault.downloads as downloads
-    monkeypatch.setattr(downloads.os, "rename", lambda *_a: (_ for _ in ()).throw(OSError("xdev")))
-    move_file(src_dir / "x.mp4", dest_dir)
-    assert [p.name for p in dest_dir.iterdir()] == ["x.mp4"]
 
 
 def test_a_garbled_request_or_hang_up_prints_no_traceback(serve, capsys):

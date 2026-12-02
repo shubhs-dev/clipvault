@@ -375,7 +375,6 @@ def want_10bit(preference: str, source_depth: int) -> bool:
 # supports QSV first-class, and an Intel iGPU is a very common Jellyfin server setup.
 _PLATFORM_ORDER = {
     "darwin": ("apple", "nvidia", "cpu"),
-    "win32": ("nvidia", "amd", "intel", "cpu"),
 }
 _DEFAULT_ORDER = ("nvidia", "amd", "intel", "cpu")
 

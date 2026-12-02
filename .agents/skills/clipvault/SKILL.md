@@ -1,6 +1,6 @@
 ---
 name: clipvault
-description: Design notes, conventions and gotchas for clipvault, the owner's video library app (download, encode, tag, sort, browse, review, merge). Load this when changing clipvault's pipeline, library database, downloads, web page, naming or parts logic, library or review screens, locks, or the old vidlib names it still reads.
+description: Design notes, conventions and gotchas for clipvault, the owner's video library app (download, encode, tag, sort, browse, review, merge). Load this when changing clipvault's pipeline, library database, downloads, web page, naming or parts logic, library or review screens, locks, or the `.vidlib-ignore` marker it still honours.
 ---
 
 # clipvault
@@ -13,9 +13,9 @@ file for the area you're changing before you change it.
 
 |File|Read it when|
 |---|---|
-|**`reference/gotchas.md`**|**Before touching the library disk, file moves, locks, subprocesses or old-name handling.** Numbered landmines|
+|**`reference/gotchas.md`**|**Before touching the library disk, file moves, locks, subprocesses or file-name handling.** Numbered landmines|
 |`reference/pipeline.md`|The shape (one process, localhost), the encode/sort loop, filename tags, encoder choice, bit depth, subtitles, `-A`, queries, `PipelineStatus`|
-|`reference/db.md`|`.clipvault.db`: match keys, schema versions and migrations, `sync_library`, `_incoming/`, ignore markers, the old vidlib names|
+|`reference/db.md`|`.clipvault.db`: match keys, schema versions and migrations, `sync_library`, `_incoming/`, ignore markers (including the old `.vidlib-ignore`)|
 |`reference/naming-and-parts.md`|Turning a page title into `People - Title - Collection`; finding and merging parts|
 |`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c) and `downloads.py` (the queue, `move_file`, download-only mode)|
 |`reference/web.md`|`server.py` (FastAPI, Host/Origin/JSON checks, SSE, port fallback), the login (`auth.py`, `config.py`), the built app and its routes, `LibraryLock`|
@@ -33,15 +33,15 @@ clipvault <library>  ──► clipvault/cli.py:main()    argparse; docstring = 
    merges: python -m toolboxcli.concatvid.cli          (never imported)
 ```
 
-clipvault began as `vidlib` inside the toolbox repo and still reads the old file names; the table
-is in `reference/db.md`.
+clipvault began as `vidlib` inside the toolbox repo. Of the old names only `.vidlib-ignore`
+remains (`reference/db.md`).
 
 ## Non-negotiables
 
 - **Trash, never delete.** Removal goes through `toolboxcli._common.trash.move_to_trash`.
 - **The library disk can vanish.** Never create a missing target's parents; don't sync a missing
   root (gotchas §1).
-- **Two locks.** `LibraryLock` takes `.clipvault.lock` and `.vidlib.lock` together (gotchas §5).
+- **One lock per library.** `LibraryLock` holds `.clipvault.lock` for every run that writes (`reference/web.md`).
 - **The page asks the server.** The app holds no naming logic; the Host/Origin/JSON checks in
   `server.py` stay (`reference/web.md`).
 - **The login applies everywhere, localhost included.** Behind `tailscale serve` every request

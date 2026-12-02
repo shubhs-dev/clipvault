@@ -7,7 +7,7 @@ disk. It began as `vidlib` inside [toolbox](https://github.com/shubhs-dev/toolbo
 on that package. Tests are pytest, in `tests/`.
 
 > Changing the pipeline, database, downloads, web page, naming, parts, library or review
-> screens, locks or the old vidlib names? Load the **`clipvault`** skill
+> screens or locks? Load the **`clipvault`** skill
 > (`.agents/skills/clipvault/`).
 
 ## Commands
@@ -117,7 +117,7 @@ no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
 src/clipvault/
 ├── cli.py         # argparse, the pipeline loop, queries; main() is the entry point
 ├── core.py        # filename parsing, tags, encoder choice, duplicate verdicts (strict, no I/O)
-├── db.py          # .clipvault.db, schema migrations, old-name adoption
+├── db.py          # .clipvault.db, schema migrations
 ├── naming.py      # page title → People - Title - Collection (strict)
 ├── parts.py       # finding videos that are parts of one (strict)
 ├── fetcher.py     # yt-dlp + aria2c jobs

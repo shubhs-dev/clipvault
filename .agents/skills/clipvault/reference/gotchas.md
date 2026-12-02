@@ -25,7 +25,7 @@ encode must lose its row, or the pipeline files the raw source unencoded. → `l
 
 `sync_library` records any unknown file in a subfolder as already compressed, so a
 half-downloaded file (or an unverified merge) walked into would never be encoded. Same for
-folders holding `.clipvault-ignore` or the old `.vidlib-ignore`. → `db.md`
+folders holding `.clipvault-ignore` or the older `.vidlib-ignore`. → `db.md`
 
 ## 4. Hand renames are matched by size + mtime
 
@@ -33,21 +33,13 @@ Every pipeline write goes through `record()`, which re-reads both from disk, and
 them when a disk copy rounds mtimes (HFS+ whole seconds, exFAT 10 ms). A stale value breaks the
 next rename match and the file is re-encoded as new. → `db.md`
 
-## 5. Two locks, always
+## 5. Obsolete: the second lock file
 
-A clipvault holding only `.clipvault.lock` can't see an old vidlib, which holds only
-`.vidlib.lock`: two pipelines would then encode, move and trash the same files. `LibraryLock`
-takes both, all or nothing. Don't "simplify" it to one file until no old vidlib can be running.
-→ `web.md`
+Obsolete: the old vidlib's `.vidlib.lock` is no longer taken; `LibraryLock` holds `.clipvault.lock` only.
 
-## 6. Old names are renamed only under the lock, and only when the new one is absent
+## 6. Obsolete: renaming old-named files on open
 
-`.vidlib.db` (+ `-wal`/`-shm`) and `.vidlib-cache/` are renamed on open only by a run holding the
-library's lock (`LibraryDB.open(..., rename_old=True)`): a dry run, report, query or `-A` takes no
-lock, so an old vidlib may have the database open, and renaming it from under that process would
-split its connections across two names. Those runs use the old-named file where it is. The
-`-wal` moves before the main file, so an interrupted rename leaves the old name as the database.
-With both names present nothing is merged or overwritten. → `db.md`
+Obsolete: `.vidlib.db` and `.vidlib-cache/` are no longer renamed; `LibraryDB.open` uses `.clipvault.db` only.
 
 ## 7. ffmpeg's concat demuxer exits 0 on a bad part
 

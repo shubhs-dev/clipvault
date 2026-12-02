@@ -488,6 +488,35 @@ def test_every_video_answer_carries_its_id_and_routes_take_it(client, library):
     assert status == 409 and "doesn't know" in data["error"]
 
 
+HUGE_ID = 99999999999999999999999
+
+
+@pytest.mark.parametrize("method, route, body", [
+    ("GET", f"/api/library/video?id={HUGE_ID}", None),
+    ("GET", f"/api/thumb?id={HUGE_ID}", None),
+    ("GET", f"/api/strip?id={HUGE_ID}", None),
+    ("GET", f"/api/library/download?id={HUGE_ID}", None),
+    ("POST", "/api/library/rename", {"id": HUGE_ID, "people": "A", "title": "B", "collection": "C"}),
+    ("POST", "/api/library/trash", {"id": HUGE_ID}),
+    ("POST", "/api/library/open", {"id": HUGE_ID}),
+    ("POST", "/api/library/reveal", {"id": HUGE_ID}),
+    ("POST", "/api/library/decide", {"id": HUGE_ID, "keep": "new"}),
+    ("POST", "/api/library/merge/plan", {"ids": [HUGE_ID, HUGE_ID + 1]}),
+    ("POST", "/api/library/duplicates/dismiss", {"ids": [HUGE_ID, HUGE_ID + 1]}),
+    ("POST", "/api/library/parts/dismiss", {"ids": [HUGE_ID, HUGE_ID + 1]}),
+    ("POST", "/api/library/merge", {"ids": [HUGE_ID, HUGE_ID + 1]}),
+    ("POST", f"/api/library/merge/{HUGE_ID}/discard", {}),
+    ("POST", f"/api/library/merge/{HUGE_ID}/forget", {}),
+    ("DELETE", f"/api/downloads/{HUGE_ID}", None),
+    ("POST", f"/api/downloads/{HUGE_ID}/retry", {}),
+    ("POST", f"/api/downloads/{HUGE_ID}/cancel", {}),
+    ("POST", f"/api/downloads/{HUGE_ID}/name", {"name": "x"}),
+])
+def test_an_id_past_the_integer_range_is_a_404_not_a_500(client, method, route, body):
+    status, data = client(method, route, body)
+    assert status == 404 and data["error"], (status, data)
+
+
 def test_a_video_keeps_its_id_when_renamed(client, library):
     video_id = client("GET", "/api/library/video?path=" + quote(LAKE))[1]["id"]
     status, moved = client("POST", "/api/library/rename", {

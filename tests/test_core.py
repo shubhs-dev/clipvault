@@ -123,7 +123,7 @@ ALL_ENCODERS = {"vce_h265", "vce_h265_10bit", "nvenc_h265", "nvenc_h265_10bit",
 
 
 def test_select_backend_prefers_the_presets_own_encoder():
-    backend, auto = core.select_backend("auto", ALL_ENCODERS, "vce_h265", platform="win32")
+    backend, auto = core.select_backend("auto", ALL_ENCODERS, "vce_h265", platform="linux")
     assert (backend.name, auto) == ("amd", True)
 
 
