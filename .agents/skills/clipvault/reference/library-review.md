@@ -47,6 +47,21 @@ A kept file goes back to the **root** for the pipeline to file. Its row becomes 
 dropped so the pipeline encodes it as new input. ⚠️ `review` is in `DONE_STATUSES`, so keeping
 that row would file a raw source unencoded.
 
+**Facts beside each side** (`frontend/src/routes/review/compare.ts`): the database's resolution,
+bit depth, length, size and subtitles, plus what ffprobe reads from the file (`media.py`, the
+`media` key on `/api/library/review` items, their `library_copy`, and a parked video's
+`/api/library/video`): codec + profile, container, encoder tag, frame rate, overall and video
+bitrate, audio tracks. Nothing is stored: `MediaCache` (one per `Library`) remembers each answer,
+failures included, by (path, size, mtime), at most 256, and runs one ffprobe at a time outside
+the library lock. A missing file (unplugged disk) or unreadable one is `media: null`, never an
+error; Library browsing doesn't probe. MKV usually has no stream bitrate: the `BPS` tag, else
+overall minus audio when every audio bitrate is known (labelled "est."), else none.
+
+✓ "better" on these is deliberately sparing (they hint, they don't prove): video bitrate only at
+the same codec and height, both measured, >10% higher; frame rate >1 fps higher; audio only when
+neither track count nor widest channel count is lower. Never codec, container or overall bitrate
+(HEVC at half the bits can match H.264; overall bitrate is just size over length).
+
 ## Thumbnails and filmstrips (`index.py`)
 
 - **One ffmpeg run** (`render`) makes a video's thumbnail, filmstrip and content fingerprint:

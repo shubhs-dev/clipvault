@@ -1,41 +1,54 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useRouter } from '@tanstack/react-router'
-import { Download, Film, Inbox, LogOut } from 'lucide-react'
+import { Cpu, Download, Film, Inbox, LogOut, Plus } from 'lucide-react'
 import { endpoints } from '@/api/endpoints'
 import { useEvents } from '@/api/events'
 import type { State } from '@/api/models'
 import { useConnected, useLiveSelect, useReviewCount } from '@/api/queries'
 import { endSession } from '@/lib/session'
+import { ActivityBadge, DownloadsSummary, EncodingSummary, TabTitle } from '@/components/nav-activity'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 
 const NAV = [
+  { to: '/add', label: 'Add', icon: Plus },
   { to: '/downloads', label: 'Downloads', icon: Download },
+  { to: '/encoding', label: 'Encoding', icon: Cpu },
   { to: '/library', label: 'Library', icon: Film },
   { to: '/review', label: 'Review', icon: Inbox },
 ] as const
 
-function NavLinks({ layout }: { layout: 'side' | 'bottom' }) {
+const isDownloadOnly = (s: State) => s.mode === 'download-only'
+
+/** The pages. The sidebar shows what the downloads and the encoder are doing under their
+ * items; the bottom nav, a percent on their icons. No Encoding in download-only mode. */
+export function NavLinks({ layout }: { layout: 'side' | 'bottom' }) {
   const reviewCount = useReviewCount() ?? 0
-  return NAV.map(({ to, label, icon: Icon }) => (
-    <Link
-      key={to}
-      to={to}
-      className={
-        layout === 'bottom'
-          ? 'text-muted-foreground data-[status=active]:text-foreground relative flex flex-1 flex-col items-center gap-0.5 py-2 text-xs'
-          : 'text-muted-foreground hover:bg-muted data-[status=active]:bg-muted data-[status=active]:text-foreground flex items-center gap-2 rounded-md px-3 py-2 text-sm'
-      }
-    >
-      <Icon className="size-5 md:size-4" />
-      <span>{label}</span>
-      {to === '/review' && reviewCount > 0 && (
-        <Badge variant="destructive" className={layout === 'bottom' ? 'absolute top-1 right-1/4' : 'ml-auto'}>
-          {reviewCount}
-        </Badge>
-      )}
-    </Link>
+  const downloadOnly = useLiveSelect(isDownloadOnly)
+  return NAV.filter(({ to }) => !(to === '/encoding' && downloadOnly)).map(({ to, label, icon: Icon }) => (
+    <div key={to} className={layout === 'bottom' ? 'flex min-w-0 flex-1' : 'flex flex-col gap-1'}>
+      <Link
+        to={to}
+        className={
+          layout === 'bottom'
+            ? 'text-muted-foreground data-[status=active]:text-foreground relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-xs'
+            : 'text-muted-foreground hover:bg-muted data-[status=active]:bg-muted data-[status=active]:text-foreground flex items-center gap-2 rounded-md px-3 py-2 text-sm'
+        }
+      >
+        <Icon className="size-5 md:size-4" />
+        <span className="max-w-full truncate">{label}</span>
+        {to === '/review' && reviewCount > 0 && (
+          <Badge variant="destructive" className={layout === 'bottom' ? 'absolute top-0.5 left-1/2 ml-2' : 'ml-auto'}>
+            {reviewCount}
+          </Badge>
+        )}
+        {layout === 'bottom' && to === '/downloads' && <ActivityBadge page="downloads" />}
+        {layout === 'bottom' && to === '/encoding' && <ActivityBadge page="encoding" />}
+      </Link>
+      {layout === 'side' && to === '/downloads' && <DownloadsSummary />}
+      {layout === 'side' && to === '/encoding' && <EncodingSummary />}
+    </div>
   ))
 }
 
@@ -74,6 +87,7 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col md:flex-row">
+      <TabTitle />
       <aside className="bg-card hidden w-56 shrink-0 flex-col gap-1 border-r p-3 md:flex">
         <div className="flex flex-col gap-1 px-3 py-2">
           <span className="text-lg font-semibold">clipvault</span>

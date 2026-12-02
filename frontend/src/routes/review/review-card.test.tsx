@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReviewItem } from '@/api/models'
-import { draft, video } from '@/test/fixtures'
+import { draft, mediaInfo, video } from '@/test/fixtures'
 import { json, posted, record, renderWithRouter, resetPosted, stubApi } from '@/test/render'
 import { ReviewCard } from './review-card'
 
@@ -41,6 +41,27 @@ describe('a Review card', () => {
     // The library copy is the higher resolution; the parked file is the smaller.
     expect(within(library).getByText('(better)', { exact: false }).closest('dd')).toHaveTextContent('1080p')
     expect(within(waiting).getByText('(better)', { exact: false }).closest('dd')).toHaveTextContent('1.9 MB')
+  })
+
+  it('shows what ffprobe read from each file, with the audio tracks a line each', async () => {
+    api()
+    const stereo = { codec: 'AAC', channels: 2, layout: 'stereo', bitrate: 128_000, language: 'eng' }
+    const surround = { codec: 'AC-3', channels: 6, layout: '5.1(side)', bitrate: 384_000, language: '' }
+    renderWithRouter(
+      <ReviewCard
+        item={parked({
+          media: mediaInfo({ video_codec: 'HEVC', video_profile: 'Main 10', container: 'MKV', fps: 60, audio: [stereo, surround] }),
+          library_copy: { ...copy, media: mediaInfo() },
+        })}
+      />,
+    )
+    const waiting = await screen.findByRole('region', { name: 'Waiting in review' })
+    const library = screen.getByRole('region', { name: 'In the library' })
+    expect(within(waiting).getByText('HEVC Main 10')).toBeInTheDocument()
+    expect(within(library).getByText('H.264 High')).toBeInTheDocument()
+    expect(within(waiting).getByText(/^2 tracks:/).textContent).toContain('AAC stereo 128 kb/s (eng)\nAC-3 5.1 384 kb/s')
+    const marked = within(waiting).getAllByText('(better)', { exact: false }).map((el) => el.closest('dd')?.textContent)
+    expect(marked).toEqual(expect.arrayContaining([expect.stringContaining('60 fps'), expect.stringContaining('2 tracks')]))
   })
 
   it("keeps this one only after a confirmation that names what is trashed", async () => {

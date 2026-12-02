@@ -215,6 +215,29 @@ class Imported(Model):
 # ── the library ──────────────────────────────────────────────────────
 
 
+class AudioTrack(Model):
+    codec: str
+    channels: int | None
+    layout: str
+    bitrate: int | None
+    language: str
+
+
+class MediaInfo(Model):
+    """What ffprobe reads from the file (`media.py`): the Review page's extra facts. Bitrates
+    are bits/s; `video_bitrate` is estimated (overall less audio) when the file doesn't say."""
+
+    container: str
+    video_codec: str
+    video_profile: str
+    encoder: str
+    fps: float | None
+    bitrate: int | None
+    video_bitrate: int | None
+    video_bitrate_estimated: bool
+    audio: list[AudioTrack]
+
+
 class Video(Model):
     """A library video. `id` is its identity across routes: it stays the same when the
     video is renamed or moved, and every route that takes a `path` takes an `id` too."""
@@ -238,6 +261,8 @@ class Video(Model):
     reason: str
     compared_with: str
     updated_at: str
+    # Review items, their library copies and a parked video's detail only (ffprobe).
+    media: MediaInfo | None = None
 
 
 class LibraryVideo(Video):

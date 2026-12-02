@@ -52,7 +52,7 @@ export function LoginPage() {
     meta: { quiet: true },
     onSuccess: async () => {
       queryClient.removeQueries({ queryKey: keys.me })
-      await navigate({ to: '/downloads' })
+      await navigate({ to: '/add' })
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 429 && error.retryAfter) {

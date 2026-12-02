@@ -217,6 +217,12 @@ class PipelineStatus:
         self._wake.set()
         self._changed()
 
+    def clear_recent(self) -> None:
+        """Forget the finished files' results (the page's Clear)."""
+        with self._lock:
+            self.recent.clear()
+        self._changed()
+
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             return {

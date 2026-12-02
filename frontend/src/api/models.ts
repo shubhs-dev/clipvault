@@ -27,6 +27,8 @@ export type Video = Schemas['Video']
 export type LibraryVideo = Schemas['LibraryVideo']
 export type LibraryPage = Schemas['LibraryPage']
 export type ReviewItem = Schemas['ReviewItem']
+export type MediaInfo = Schemas['MediaInfo']
+export type AudioTrack = Schemas['AudioTrack']
 
 export type LibraryQuery = NonNullable<operations['library_api_library_get']['parameters']['query']>
 export type VideoDetail = Schemas['VideoDetail']

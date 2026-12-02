@@ -11,7 +11,7 @@ import { setUnauthorizedHandler } from '@/api/client'
 import { meQuery } from '@/api/queries'
 import { AppShell } from '@/components/app-shell'
 import { RouteError } from '@/components/route-error'
-import { captureSend, listenForSends } from '@/lib/sent'
+import { ADD_PATH, captureSendOnLoad, listenForSends } from '@/lib/sent'
 import { endSession } from '@/lib/session'
 import { parseSearch } from '@/routes/library/search'
 
@@ -39,13 +39,23 @@ const indexRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/',
   beforeLoad: () => {
-    throw redirect({ to: '/downloads' })
+    throw redirect({ to: '/add' })
   },
+})
+const addRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/add',
+  component: lazyRouteComponent(() => import('@/routes/add'), 'AddPage'),
 })
 const downloadsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/downloads',
   component: lazyRouteComponent(() => import('@/routes/downloads'), 'DownloadsPage'),
+})
+const encodingRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/encoding',
+  component: lazyRouteComponent(() => import('@/routes/encoding'), 'EncodingPage'),
 })
 
 const libraryRoute = createRoute({
@@ -64,26 +74,27 @@ const loginRoute = createRoute({
   path: '/login',
   beforeLoad: async ({ context }) => {
     const me = await context.queryClient.ensureQueryData(meQuery)
-    if (me.logged_in) throw redirect({ to: '/downloads' })
+    if (me.logged_in) throw redirect({ to: '/add' })
   },
   component: lazyRouteComponent(() => import('@/routes/login'), 'LoginPage'),
   errorComponent: RouteError,
 })
 
 const routeTree = rootRoute.addChildren([
-  appRoute.addChildren([indexRoute, downloadsRoute, libraryRoute, reviewRoute]),
+  appRoute.addChildren([indexRoute, addRoute, downloadsRoute, encodingRoute, libraryRoute, reviewRoute]),
   loginRoute,
 ])
 
 export function createAppRouter(queryClient: QueryClient) {
-  // A link sent from the browser extension comes off the address before the router reads it.
-  captureSend()
+  // A link sent from the browser extension comes off the address before the router reads it,
+  // and the address becomes /add, whichever page the link was sent to.
+  captureSendOnLoad()
   const router = createRouter({ routeTree, context: { queryClient }, defaultPreload: 'intent' })
   setUnauthorizedHandler(() => {
     if (router.state.location.pathname !== '/login') endSession(queryClient, router)
   })
   listenForSends(() => {
-    if (router.state.location.pathname !== '/downloads') void router.navigate({ to: '/downloads' })
+    if (router.state.location.pathname !== ADD_PATH) void router.navigate({ to: '/add' })
   })
   return router
 }

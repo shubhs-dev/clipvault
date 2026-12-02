@@ -55,19 +55,29 @@ the project's TypeScript 6.
   stream drops it asks `/api/me` whether the session ended.
 - `src/router.tsx`: TanStack Router (code-based; each page is a `lazyRouteComponent`). A pathless `_app` layout route checks
   `/api/me` (cached) before every page and holds the shell; `/login` redirects away when
-  already logged in. `/` -> `/downloads`, `/library` (filters in search params), `/review`.
+  already logged in. `/` -> `/add`, `/downloads`, `/encoding`, `/library` (filters in search
+  params), `/review`. A link sent from the browser extension (`lib/sent.ts`) opens `/add`.
 - `src/lib/query-client.ts`: a failed mutation shows the server's message as a toast unless
   it sets `meta: { quiet: true }` (forms that show their own error).
 - `src/lib/session.ts` `endSession()`: Log out and a 401 both clear the cache and go to the login.
-- `src/components/app-shell.tsx`: bottom nav on phones, side nav from `md`; theme toggle
-  (follows the device) and Log out. `src/components/ui/` is shadcn CLI output, untouched.
-- `src/routes/downloads/`: the Downloads screen. `add-form.tsx` (link, page title, segment
-  roles, People / Title / Collection; answers from `/api/name` and `/api/name/fields` are
-  queries keyed by what was asked, so a superseded answer is never shown as current; the form
-  is remounted by key to start empty or to name a bulk-pasted row), `bulk-paste.tsx`,
-  `queue.tsx` (groups by id from the live state; each row reads its own cache entry, so its
-  buttons stay the same elements across updates), `pipeline-panel.tsx`, `overview.tsx`
-  (downloads and encoding bars, the tab title), `state.ts` (grouping, batch percent).
+- `src/components/app-shell.tsx`: bottom nav on phones, side nav from `md` (Add, Downloads,
+  Encoding, Library, Review; no Encoding in download-only mode); theme toggle (follows the
+  device) and Log out. `nav-activity.tsx`: under Downloads and Encoding in the side nav, a bar
+  and a line while something downloads or encodes (a percent badge on the bottom nav's icons),
+  and the tab title; each reads `lib/activity.ts` through `useLiveSelect`, so it re-renders only
+  when what it shows changes. `src/components/ui/` is shadcn CLI output, untouched.
+- `src/routes/add/`: the Add screen: the add form and Paste many links (both in
+  `routes/downloads/`). The form is remounted by key to start empty, with a sent link, or with
+  a row handed over from the Downloads screen (`handoff.ts`, a one-slot store like
+  `lib/sent.ts`: Name on a bulk-pasted row, Edit and re-add on a cancelled or failed one).
+- `src/routes/downloads/`: the Downloads screen and the add form's parts. `add-form.tsx` (link,
+  page title, segment roles, People / Title / Collection; answers from `/api/name` and
+  `/api/name/fields` are queries keyed by what was asked, so a superseded answer is never shown
+  as current), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
+  its own cache entry, so its buttons stay the same elements across updates), `state.ts`
+  (grouping).
+- `src/routes/encoding/`: the Encoding screen: the pipeline's state, current file and controls
+  (`pipeline-panel.tsx`), merges, and the recent results with Clear.
 - `src/routes/library/`: the Library screen. Its whole state is the URL (`search.ts`: `view`,
   `q`, `person`, `collection`, `resolution`, `tag`, `sort`, `order`, and `video` for the open
   dialog), so a view is bookmarkable and Back steps through filters. `filters.tsx` (views, search
@@ -81,7 +91,7 @@ the project's TypeScript 6.
   form, a confirmation), `video-dialog.tsx` (details, Open and Show in Finder when `/api/me`
   says `local`, otherwise Download; Trash through `ConfirmDialog`; Rename with the shared name
   form). Merge progress is the live state's `pipeline.merges` (`components/merge-jobs.tsx`,
-  also on Downloads). `useEvents()` refetches the Library when a merge finishes, the pipeline
+  also on Encoding). `useEvents()` refetches the Library when a merge finishes, the pipeline
   files a video or the review count changes (`refreshLibraryOnChange`).
 - Shared, for every screen:
   - `components/naming/`: `NameFields` (People / Title / Collection with library

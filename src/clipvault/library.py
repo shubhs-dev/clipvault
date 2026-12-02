@@ -25,6 +25,7 @@ from toolboxcli._common.trash import move_to_trash
 
 from clipvault import core, index, naming, parts
 from clipvault.db import DUPLICATE_WHY, IGNORE_FILE, LibraryDB, Video, is_ignored
+from clipvault.media import MediaCache
 from clipvault.status import PipelineStatus
 
 STRIP_FRAMES = index.STRIP_FRAMES
@@ -97,6 +98,7 @@ class Library:
 
     def __post_init__(self) -> None:
         self._thumbs = threading.BoundedSemaphore(2)   # ffmpeg runs at once, at most
+        self._media = MediaCache()
 
     # ── browsing ──
 
@@ -481,14 +483,20 @@ class Library:
             rows = [v for v in self.db.all() if v.status == "review"]
             copies = {v.path: self.db.get(v.compared_with) for v in rows if v.compared_with}
             ids = self.db.all_video_ids()
+        # ffprobe runs outside the lock: the rows are already read.
         items: list[dict[str, Any]] = []
         for row in sorted(rows, key=lambda v: v.filename.casefold()):
             copy = copies.get(row.path)
-            items.append(_video_json(row, ids.get(row.path)) | {
-                "library_copy": (_video_json(copy, ids.get(copy.path))
+            items.append(self._with_media(row, ids.get(row.path)) | {
+                "library_copy": (self._with_media(copy, ids.get(copy.path))
                                  if copy and copy.status != "missing" else None),
             })
         return items
+
+    def _with_media(self, v: Video, video_id: int | None) -> dict[str, Any]:
+        """A video's answer plus what ffprobe reads from its file (cached; None when the file
+        is gone or unreadable). The path is a database row's, so it's inside the library."""
+        return _video_json(v, video_id) | {"media": self._media.get(self.root / v.path)}
 
     def decide(self, path: str, keep: str, people: str = "", title: str = "",
                collection: str = "") -> None:
@@ -559,11 +567,15 @@ class Library:
 
     def video(self, path: str) -> dict[str, Any]:
         row, _ = self._known(path)
-        info = _video_json(row, self._id(row.path))
-        if row.status == "review" and row.compared_with:
+        if row.status != "review":
+            return _video_json(row, self._id(row.path))
+        # A parked video is shown against its library copy, so both get the ffprobe facts.
+        info = self._with_media(row, self._id(row.path))
+        if row.compared_with:
             with self.lock:
                 other = self.db.get(row.compared_with)
-            info["library_copy"] = _video_json(other, self._id(other.path)) if other else None
+            info["library_copy"] = (self._with_media(other, self._id(other.path))
+                                    if other else None)
         return info
 
 

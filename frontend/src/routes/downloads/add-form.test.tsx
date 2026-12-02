@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Draft, NameOut, Role } from '@/api/models'
+import type { Draft, DownloadRow, NameOut, Role, Seen } from '@/api/models'
 import { json, renderWithClient, stubApi } from '@/test/render'
 import { AddForm } from './add-form'
 
@@ -35,7 +35,10 @@ function nameAnswer(roles: Role[] | null): NameOut {
 function fieldsAnswer(body: { people: string; title: string; collection: string }): Draft {
   const dave = body.title.endsWith(' with Dave')
   return {
-    people: body.people.split(', ').filter(Boolean).map((text) => ({ text, match: 'exact', suggestion: '' })),
+    people: body.people
+      .split(', ')
+      .filter(Boolean)
+      .map((text) => ({ text, match: 'exact', suggestion: '' })),
     title: body.title,
     collection: body.collection ? { text: body.collection, match: 'exact', suggestion: '' } : null,
     stem: [body.people, body.title, body.collection].join(' - '),
@@ -46,8 +49,8 @@ function fieldsAnswer(body: { people: string; title: string; collection: string 
   }
 }
 
-function serve() {
-  const asked: { name: (Role[] | null)[]; added: unknown[] } = { name: [], added: [] }
+function serve({ seen = [], removeFails = false }: { seen?: Seen[]; removeFails?: boolean } = {}) {
+  const asked: { name: (Role[] | null)[]; added: unknown[]; removed: string[] } = { name: [], added: [], removed: [] }
   stubApi({
     'POST /api/name': async (req) => {
       const { roles } = (await req.json()) as { roles: Role[] | null }
@@ -56,10 +59,14 @@ function serve() {
     },
     'POST /api/name/fields': async (req) => json(200, fieldsAnswer(await req.json())),
     'GET /api/suggest': () => json(200, { suggestions: [] }),
-    'GET /api/downloads/seen': () => json(200, { seen: [] }),
+    'GET /api/downloads/seen': () => json(200, { seen }),
     'POST /api/downloads': async (req) => {
       asked.added.push(await req.json())
       return json(201, { id: 9 })
+    },
+    'DELETE /api/downloads/5': () => {
+      asked.removed.push('5')
+      return removeFails ? json(500, { detail: 'nope' }) : json(200, {})
     },
   })
   return asked
@@ -137,5 +144,92 @@ describe('AddForm', () => {
     expect(title).toHaveValue('TravelChannel42 - Tokyo Alleys')
     // The title changed, so the pill is gone at once: a second click can't put the name back.
     expect(within(people).queryByRole('button', { name: 'Dave' })).not.toBeInTheDocument()
+  })
+
+  it('colours each segment row by its role', async () => {
+    serve()
+    renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    await typeTitle()
+    const rows = within(screen.getByRole('list', { name: 'Segments' })).getAllByRole('listitem')
+    expect(rows.map((r) => r.dataset.role)).toEqual(['people', 'title', 'title', 'collection', 'skip'])
+    expect(rows[0]).toHaveClass('bg-role-people-muted')
+    expect(rows[3]).toHaveClass('bg-role-collection-muted')
+    expect(screen.getByRole('button', { name: 'Erin: people' })).toHaveClass('aria-pressed:bg-role-people')
+  })
+
+  describe('a duplicate', () => {
+    const SEEN: Seen = {
+      added_at: '2026-01-05T10:00:00',
+      name: 'Old - Name - Coll',
+      status: 'imported',
+      where: 'a/b.mp4',
+      present: true,
+    }
+
+    it('asks before queueing a link downloaded before, and queues on "Add anyway"', async () => {
+      const asked = serve({ seen: [SEEN] })
+      const onDone = vi.fn()
+      renderWithClient(<AddForm naming={null} onDone={onDone} />)
+      const user = await typeTitle()
+      await screen.findByText(/Already downloaded on/)
+      await user.click(screen.getByRole('button', { name: 'Add to queue' }))
+      const dialog = await screen.findByRole('alertdialog')
+      expect(within(dialog).getByText(/You already downloaded this link/)).toBeInTheDocument()
+      expect(asked.added).toEqual([])
+
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      expect(asked.added).toEqual([])
+
+      await user.click(screen.getByRole('button', { name: 'Add to queue' }))
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Add anyway' }))
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
+      expect(asked.added).toHaveLength(1)
+    })
+
+    it('asks when the server says the name is already in the library', async () => {
+      const asked = serve()
+      renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+      const user = await typeTitle()
+      await user.click(screen.getByRole('button', { name: 'TravelChannel42: skip' }))
+      await screen.findByText(/Already in the library as City Walks\/Erin/)
+      await user.click(screen.getByRole('button', { name: 'Add to queue' }))
+      const dialog = await screen.findByRole('alertdialog')
+      expect(within(dialog).getByText(/already in the library as City Walks\/Erin/)).toBeInTheDocument()
+      expect(asked.added).toEqual([])
+    })
+  })
+
+  describe('re-adding', () => {
+    const OLD = {
+      id: 5,
+      url: 'https://devtube.example/watch/old',
+      name: '',
+      page_title: TEXTS.slice(0, 4).join(' - ') + ' | DevTube',
+      status: 'cancelled',
+    } as DownloadRow
+
+    it('starts from the old link and title, then queues it and removes the old entry', async () => {
+      const asked = serve()
+      const onDone = vi.fn()
+      renderWithClient(<AddForm naming={null} reAdd={OLD} onDone={onDone} />)
+      expect(screen.getByText('Re-add a download')).toBeInTheDocument()
+      expect(screen.getByLabelText('Link')).toHaveValue(OLD.url)
+      expect(screen.getByLabelText('Page title')).toHaveValue(OLD.page_title)
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: 'Add to queue' }))
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
+      expect(asked.added).toHaveLength(1)
+      expect(asked.removed).toEqual(['5'])
+    })
+
+    it('still finishes when the old entry cannot be removed', async () => {
+      const asked = serve({ removeFails: true })
+      const onDone = vi.fn()
+      renderWithClient(<AddForm naming={null} reAdd={OLD} onDone={onDone} />)
+      const user = userEvent.setup()
+      await user.click(await screen.findByRole('button', { name: 'Add to queue' }))
+      await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
+      expect(asked.added).toHaveLength(1)
+    })
   })
 })

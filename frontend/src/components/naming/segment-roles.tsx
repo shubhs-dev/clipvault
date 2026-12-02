@@ -3,7 +3,28 @@ import { ROLES } from './roles'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 
-const ORDER: Record<Role, number> = { people: 0, title: 1, collection: 2, skip: 3 }
+const ORDER: Record<Role, number> = {
+  people: 0,
+  title: 1,
+  collection: 2,
+  skip: 3,
+}
+
+// Whole class names, so Tailwind sees them. The row takes the role's soft colour; the pressed
+// toggle its strong one (title: the neutral grey, skip: the border colour).
+const ROW: Record<Role, string> = {
+  people: 'bg-role-people-muted',
+  title: 'bg-muted',
+  collection: 'bg-role-collection-muted',
+  skip: 'border border-dashed bg-transparent',
+}
+const PRESSED: Record<Role, string> = {
+  people: 'aria-pressed:border-role-people aria-pressed:bg-role-people aria-pressed:text-role-people-foreground',
+  title: 'aria-pressed:border-muted-foreground aria-pressed:bg-muted-foreground aria-pressed:text-background',
+  collection:
+    'aria-pressed:border-role-collection aria-pressed:bg-role-collection aria-pressed:text-role-collection-foreground',
+  skip: 'aria-pressed:border-border aria-pressed:bg-border aria-pressed:text-foreground',
+}
 
 interface SegmentRolesProps {
   segments: Segment[]
@@ -21,15 +42,18 @@ export function SegmentRoles({ segments, onRole }: SegmentRolesProps) {
     .sort((a, b) => ORDER[a.segment.role] - ORDER[b.segment.role] || a.index - b.index)
 
   return (
-    <ol className="flex flex-col gap-1.5" aria-label="Segments">
+    <ol className="flex flex-col gap-1" aria-label="Segments">
       {ordered.map(({ segment, index }) => (
         <li
           key={index}
           data-role={segment.role}
-          className="bg-muted/50 flex items-center justify-between gap-2 rounded-md py-1 pr-1 pl-2.5"
+          className={cn('flex items-center justify-between gap-2 rounded-md py-0.5 pr-0.5 pl-2.5', ROW[segment.role])}
         >
           <span
-            className={cn('min-w-0 text-sm break-words', segment.role === 'skip' && 'text-muted-foreground line-through')}
+            className={cn(
+              'min-w-0 text-sm break-words',
+              segment.role === 'skip' && 'text-muted-foreground line-through',
+            )}
             title={segment.site ? "After the last | — usually the site's name" : undefined}
           >
             {segment.text}
@@ -45,7 +69,12 @@ export function SegmentRoles({ segments, onRole }: SegmentRolesProps) {
             }}
           >
             {ROLES.map(({ role, key, label }) => (
-              <ToggleGroupItem key={role} value={role} aria-label={`${segment.text}: ${label}`} className="aria-pressed:bg-primary aria-pressed:text-primary-foreground w-8">
+              <ToggleGroupItem
+                key={role}
+                value={role}
+                aria-label={`${segment.text}: ${label}`}
+                className={cn('w-8', PRESSED[role])}
+              >
                 {key}
               </ToggleGroupItem>
             ))}

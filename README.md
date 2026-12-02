@@ -206,7 +206,10 @@ size and folder. It's a report only: nothing is moved or deleted.
 The library root defaults to env `CLIPVAULT_LIBRARY`, else the current folder.
 
 **Downloads (the web page)** — while clipvault watches, it serves a page at
-`http://127.0.0.1:8642/` and opens it in your browser. Paste a URL and the page's title; the
+`http://127.0.0.1:8642/` and opens it in your browser. Its pages are **Add**, **Downloads**,
+**Encoding**, **Library** and **Review**; the sidebar shows the downloads' and the encode's
+progress under their names while they run (a percent on the icons on a phone), and so does
+the tab's title. On **Add**, paste a URL and the page's title; the
 title is split into segments on ` - ` (or a spaced `–`/`—`) and `|`, and each segment gets a
 role — **P**eople, **T**itle, **C**ollection or skip — which you can change with a click:
 
@@ -239,8 +242,10 @@ Downloads run `-j` at a time (yt-dlp with aria2c), each in its own folder under 
 which the pipeline never looks in. A finished download is moved into the root, where the
 pipeline picks it up like any other new file; a name that's already taken there waits on the
 page instead of overwriting anything. The page shows each download's progress, speed and time
-left, an overall bar, and Retry / Cancel / Remove. **Paste many URLs** fetches each one's title
-and lists them under *Needs naming* to name one by one. The queue is kept in the library
+left, and Retry / Cancel / Remove on the **Downloads** page; **Edit and re-add** opens a
+cancelled or failed one in the Add form to change it and add it again. **Paste many links**
+fetches each one's title and lists them under *Needs a name*; **Name** opens each in the Add
+form. The queue is kept in the library
 database, so quitting mid-download resumes next time. Paste a link you've downloaded before
 — even written differently, like `youtu.be/…` for a `youtube.com/watch?v=…` — and the form says
 when, under which name, and where that video is now (or that it's gone).
@@ -313,9 +318,10 @@ for a different title (or people) first, since two copies of the same video can'
 A kept file goes back to the library root and the pipeline files it — encoding it first if it
 was parked before its encode.
 
-**The pipeline on the page** — the page also shows what the pipeline is doing: the file being
-encoded with its preset, encoder, progress and time left; the rest of the batch; and what
-happened to the last few files (sorted into which folder, parked for review, skipped). **Pause**
+**The pipeline on the page** — the **Encoding** page shows what the pipeline is doing: the file
+being encoded with its preset, encoder, progress and time left; the rest of the batch; merges;
+and what happened to the last 30 files (sorted into which folder, parked for review, skipped),
+which **Clear** empties. **Pause**
 stops after the current file; **Stop now** also stops its encode, leaving the file in the root
 untouched and not counted as a failure. New files wait in the root until you **Resume**. The
 `-H`/`-L` settings are shown but only changed on the command line. While anything downloads or

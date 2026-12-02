@@ -97,7 +97,7 @@ shutil.copyfile({sample!r}, partial)
 partial.rename(out)
 """
 
-# Links whose titles show the naming form's cases; paste them on the Downloads page.
+# Links whose titles show the naming form's cases; paste them on the Add page.
 TITLES = {
     "alice-bob-lakes-day-2": "Alice & Bob - Day 2 - Lakes | DevTube",
     "carol-ridge-walk-3": "Carol - Ridge Walk Part 3 - Peaks | DevTube",
@@ -232,7 +232,7 @@ Then the React app:  cd frontend && npm run dev   →  http://localhost:5173
 (or, after npm run build, the page clipvault serves itself: http://127.0.0.1:8642)
 Password: {PASSWORD}
 
-Links the fake yt-dlp knows (paste them on Downloads; "fail" or "slow" in a link fails or
+Links the fake yt-dlp knows (paste them on Add; "fail" or "slow" in a link fails or
 takes a minute):
 {links}
 """)

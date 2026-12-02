@@ -54,3 +54,16 @@ export function shortDate(iso: string): string {
     ? ''
     : date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })
 }
+
+/** Bits per second as a bitrate: "128 kb/s", "8.5 Mb/s" (decimal units, as ffprobe's are). */
+export function humanBitrate(bitsPerSecond: number): string {
+  if (!bitsPerSecond) return ''
+  const units = ['b/s', 'kb/s', 'Mb/s', 'Gb/s']
+  let value = bitsPerSecond
+  let unit = 0
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000
+    unit++
+  }
+  return `${value.toFixed(value < 10 && unit > 0 ? 1 : 0)} ${units[unit]}`
+}

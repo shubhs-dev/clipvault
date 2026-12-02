@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
 import { SuggestInput } from './suggest-input'
 
 export interface NameValues {
@@ -30,6 +31,8 @@ interface NameFieldsProps {
   /** The title the answer's `found` was worked out on: its pills apply only while the Title
    * field still says that (a click on one clears them all until the fresh answer). */
   basis: string | undefined
+  /** Tighter spacing, for a form with room for little else (the add page's side column). */
+  compact?: boolean
 }
 
 /**
@@ -38,7 +41,7 @@ interface NameFieldsProps {
  * mean", new) and pills for known names the title gives away plus the fill-ins. Holds no
  * naming rules: everything shown comes from the server's answer.
  */
-export function NameFields({ idPrefix, values, onEdit, draft, basis }: NameFieldsProps) {
+export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = false }: NameFieldsProps) {
   const fresh = draft !== undefined && basis === values.title
   const found = fresh ? draft.found : []
 
@@ -58,18 +61,29 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis }: NameField
       <Pill
         key={`found-${f.name}`}
         kind="found"
+        role="people"
         onClick={() => {
           const now = values.people.trim()
-          onEdit({ people: now && now !== 'Unknown' ? `${now}, ${f.name}` : f.name, title: f.title_without })
+          onEdit({
+            people: now && now !== 'Unknown' ? `${now}, ${f.name}` : f.name,
+            title: f.title_without,
+          })
         }}
       >
+        <span aria-hidden>+ </span>
         {f.name}
       </Pill>
     ))
   const collectionPills = found
     .filter((f) => f.kind === 'collection')
     .map((f) => (
-      <Pill key={`found-${f.name}`} kind="found" onClick={() => onEdit({ collection: f.name, title: f.title_without })}>
+      <Pill
+        key={`found-${f.name}`}
+        kind="found"
+        role="collection"
+        onClick={() => onEdit({ collection: f.name, title: f.title_without })}
+      >
+        <span aria-hidden>+ </span>
         {f.name}
       </Pill>
     ))
@@ -77,7 +91,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis }: NameField
   const people = draft?.people ?? []
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className={cn('flex flex-col', compact ? 'gap-3' : 'gap-4')}>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-people`}>People</FieldLabel>
         <SuggestInput
@@ -91,10 +105,13 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis }: NameField
           <Chips>
             {people.map((part, i) => (
               <PartChip
+                role="people"
                 key={`${i}-${part.text}`}
                 part={part}
                 onAccept={(spelling) =>
-                  onEdit({ people: people.map((p) => (p === part ? spelling : p.text)).join(', ') })
+                  onEdit({
+                    people: people.map((p) => (p === part ? spelling : p.text)).join(', '),
+                  })
                 }
               />
             ))}
@@ -108,9 +125,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis }: NameField
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-title`}>Title</FieldLabel>
         <Input id={`${idPrefix}-title`} value={values.title} onChange={(e) => onEdit({ title: e.target.value })} />
-        <Pills label="Title fill-ins">
-          {fillIns('title')}
-        </Pills>
+        <Pills label="Title fill-ins">{fillIns('title')}</Pills>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-collection`}>Collection</FieldLabel>
@@ -122,7 +137,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis }: NameField
         />
         {draft?.collection && (
           <Chips>
-            <PartChip part={draft.collection} onAccept={(collection) => onEdit({ collection })} />
+            <PartChip role="collection" part={draft.collection} onAccept={(collection) => onEdit({ collection })} />
           </Chips>
         )}
         <Pills label="Collections in the title">
@@ -134,14 +149,35 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis }: NameField
   )
 }
 
+// Whole class names, so Tailwind sees them.
+const CHIP = {
+  people: 'bg-role-people-muted',
+  collection: 'bg-role-collection-muted',
+}
+const FOUND = {
+  people: 'border-role-people bg-role-people-muted text-role-people hover:bg-role-people-muted/70',
+  collection: 'border-role-collection bg-role-collection-muted text-role-collection hover:bg-role-collection-muted/70',
+}
+
 function Chips({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap gap-1.5">{children}</div>
 }
 
 /** One name as the server matched it against the library. */
-function PartChip({ part, onAccept }: { part: NamedPart; onAccept: (spelling: string) => void }) {
+function PartChip({
+  part,
+  role,
+  onAccept,
+}: {
+  part: NamedPart
+  role: 'people' | 'collection'
+  onAccept: (spelling: string) => void
+}) {
   return (
-    <span className="bg-muted inline-flex min-h-6 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs">
+    <span
+      data-role={role}
+      className={cn('inline-flex min-h-6 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs', CHIP[role])}
+    >
       <span>{part.text}</span>
       {part.match === 'new' && <Badge variant="outline">new</Badge>}
       {part.match === 'loose' && part.suggestion && (
@@ -166,18 +202,21 @@ function Pill({
   onClick,
   pressed,
   kind = 'fill',
+  role,
 }: {
   children: ReactNode
   onClick: () => void
   pressed?: boolean
   kind?: 'fill' | 'found'
+  /** For a found name: the role whose colour it wears. */
+  role?: 'people' | 'collection'
 }) {
   return (
     <Button
       type="button"
       size="sm"
-      variant={kind === 'found' ? 'secondary' : pressed ? 'default' : 'outline'}
-      className="rounded-full"
+      variant={kind === 'found' ? 'outline' : pressed ? 'default' : 'outline'}
+      className={cn('rounded-full', kind === 'found' && role && FOUND[role])}
       aria-pressed={kind === 'fill' ? Boolean(pressed) : undefined}
       onClick={onClick}
     >

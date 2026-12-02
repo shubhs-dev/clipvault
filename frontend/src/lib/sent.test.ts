@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { captureSend, clearSent, getSent, parseSendHash } from './sent'
+import { captureSend, captureSendOnLoad, clearSent, getSent, parseSendHash } from './sent'
 
 afterEach(() => {
   const sent = getSent()
@@ -54,5 +54,20 @@ describe('captureSend', () => {
     window.history.replaceState(null, '', '/#send?url=https%3A%2F%2Fa.example%2F')
     captureSend()
     expect(getSent()!.seq).toBeGreaterThan(first)
+  })
+})
+
+describe('captureSendOnLoad', () => {
+  it.each(['/add', '/downloads', '/library?person=A'])('opens /add with a link sent to %s', (path) => {
+    window.history.replaceState(null, '', `${path}#send?url=https%3A%2F%2Fa.example%2F&title=T`)
+    expect(captureSendOnLoad()).toBe(true)
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/add')
+    expect(getSent()).toMatchObject({ url: 'https://a.example/', title: 'T' })
+  })
+
+  it('leaves an address without a link where it is', () => {
+    window.history.replaceState(null, '', '/library?person=A')
+    expect(captureSendOnLoad()).toBe(false)
+    expect(window.location.pathname + window.location.search).toBe('/library?person=A')
   })
 })

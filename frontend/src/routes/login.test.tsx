@@ -24,7 +24,7 @@ describe('LoginPage', () => {
     const fetchMock = stubApi({ 'POST /api/login': () => json(200, { ok: true }) })
     renderWithClient(<LoginPage />)
     await logIn('secret')
-    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/downloads' }))
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/add' }))
     const request = fetchMock.mock.calls[0]![0]
     expect(await request.json()).toEqual({ password: 'secret' })
   })

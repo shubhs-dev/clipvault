@@ -13,8 +13,18 @@ import { NamePreview } from '@/components/naming/name-preview'
 import { withRole } from '@/components/naming/roles'
 import { SegmentRoles } from '@/components/naming/segment-roles'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
@@ -43,6 +53,9 @@ function fieldsOf(answer: NameOut): NameValues {
 interface AddFormProps {
   /** A bulk-pasted download waiting for its name, or null for a new link. */
   naming: DownloadRow | null
+  /** A cancelled or failed download being re-added with changes: the form starts from its
+   * link and page title, and the old entry is removed once the new download is queued. */
+  reAdd?: DownloadRow | null
   /** A link sent from the browser extension, to start the form with (when not naming). */
   sent?: Sent | null
   /** The user changed something in the form. */
@@ -57,12 +70,12 @@ interface AddFormProps {
  * roles given. Typing in People / Title / Collection takes over from the segments: the
  * fields are then sent as they are (`/api/name/fields`). The form holds no naming logic.
  */
-export function AddForm({ naming, sent = null, onEdit, onDone }: AddFormProps) {
+export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: AddFormProps) {
   const { control, handleSubmit, setValue, getValues } = useForm<AddValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      url: naming?.url ?? sent?.url ?? '',
-      pageTitle: naming?.page_title ?? sent?.title ?? '',
+      url: naming?.url ?? reAdd?.url ?? sent?.url ?? '',
+      pageTitle: naming?.page_title ?? (reAdd ? reAdd.page_title || reAdd.name || '' : (sent?.title ?? '')),
       ...EMPTY,
     },
   })
@@ -70,6 +83,8 @@ export function AddForm({ naming, sent = null, onEdit, onDone }: AddFormProps) {
   const [mode, setMode] = useState<'segments' | 'fields'>('segments')
   // null until the user picks a role: the server guesses.
   const [roles, setRoles] = useState<Role[] | null>(null)
+  // Submitting a duplicate asks first.
+  const [confirming, setConfirming] = useState(false)
 
   const [url, pageTitle, people, title, collection] = useWatch({
     control,
@@ -95,7 +110,10 @@ export function AddForm({ naming, sent = null, onEdit, onDone }: AddFormProps) {
   const askedFields = JSON.parse(useDebouncedValue(JSON.stringify(shown), 150)) as NameValues
   const fieldsQuery = useQuery({
     queryKey: ['name', 'fields', askedFields],
-    queryFn: async () => ({ asked: askedFields, draft: await endpoints.nameFields(askedFields) }),
+    queryFn: async () => ({
+      asked: askedFields,
+      draft: await endpoints.nameFields(askedFields),
+    }),
     enabled: !fromSegments,
     placeholderData: keepPreviousData,
   })
@@ -113,7 +131,13 @@ export function AddForm({ naming, sent = null, onEdit, onDone }: AddFormProps) {
   }
   const pickRole = (index: number, role: Role) => {
     if (!nameAnswer) return
-    setRoles(withRole(nameAnswer.segments.map((s) => s.role), index, role))
+    setRoles(
+      withRole(
+        nameAnswer.segments.map((s) => s.role),
+        index,
+        role,
+      ),
+    )
     setMode('segments')
     onEdit?.()
   }
@@ -134,12 +158,18 @@ export function AddForm({ naming, sent = null, onEdit, onDone }: AddFormProps) {
         // The roles go along so the server can remember what was skipped.
         roles: nameAnswer ? nameAnswer.segments.map((s) => s.role) : null,
       }
-      return naming
-        ? endpoints.downloads.name(naming.id, body)
-        : endpoints.downloads.add({ url: values.url, ...body })
+      return naming ? endpoints.downloads.name(naming.id, body) : endpoints.downloads.add({ url: values.url, ...body })
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       toast.success(`Queued ${draft?.stem || 'the video'}`)
+      if (reAdd && !naming) {
+        // The new download is queued either way; only the old entry may be left behind.
+        try {
+          await endpoints.downloads.remove(reAdd.id)
+        } catch {
+          toast.error("Couldn't remove the old entry; remove it from the queue yourself.")
+        }
+      }
       onDone()
     },
   })
@@ -149,12 +179,23 @@ export function AddForm({ naming, sent = null, onEdit, onDone }: AddFormProps) {
   const ready = hasUrl && complete
   // "Download anyway" sends an incomplete name on purpose; Enter in a field only sends a
   // complete one, as the Add button does.
-  const submit = (anyway: boolean) => handleSubmit(() => (ready || anyway) && hasUrl && save.mutate())
+  const seenNow = seenUrl === url.trim() ? seen : []
+  const sameAs = draft?.same_as ?? []
+  const duplicate = sameAs.length > 0 || seenNow.length > 0
+  const submit = (anyway: boolean) =>
+    handleSubmit(() => {
+      if (!((ready || anyway) && hasUrl)) return
+      if (duplicate) setConfirming(true)
+      else save.mutate()
+    })
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{naming ? 'Name a download' : 'Add a download'}</CardTitle>
+        <CardTitle>{naming ? 'Name a download' : reAdd ? 'Re-add a download' : 'Add a download'}</CardTitle>
+        {reAdd && !naming && (
+          <CardDescription>Change the link or name and queue it again. The old entry is replaced.</CardDescription>
+        )}
         <CardAction>
           <Button type="button" variant="ghost" size="sm" onClick={onDone}>
             {naming ? 'Stop naming' : 'Clear'}
@@ -162,73 +203,116 @@ export function AddForm({ naming, sent = null, onEdit, onDone }: AddFormProps) {
         </CardAction>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submit(false)} autoComplete="off" className="flex flex-col gap-4" aria-label="Add a download">
-          <Controller
-            name="url"
-            control={control}
-            render={({ field, fieldState }) => (
-              <Field data-invalid={fieldState.invalid}>
-                <FieldLabel htmlFor="add-url">Link</FieldLabel>
-                <Input
-                  {...field}
-                  onChange={(e) => {
-                    field.onChange(e)
-                    onEdit?.()
-                  }}
-                  id="add-url"
-                  type="url"
-                  inputMode="url"
-                  placeholder="https://…"
-                  spellCheck={false}
-                  disabled={naming !== null}
-                  aria-invalid={fieldState.invalid}
-                />
-                {fieldState.error && <FieldError errors={[fieldState.error]} />}
-              </Field>
-            )}
-          />
-          {seen.length > 0 && seenUrl === url.trim() && <SeenNote seen={seen} />}
+        <form
+          onSubmit={submit(false)}
+          autoComplete="off"
+          className="grid gap-4 lg:grid-cols-2 lg:gap-x-8"
+          aria-label="Add a download"
+        >
+          <div className="flex flex-col gap-3">
+            <Controller
+              name="url"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                  <FieldLabel htmlFor="add-url">Link</FieldLabel>
+                  <Input
+                    {...field}
+                    onChange={(e) => {
+                      field.onChange(e)
+                      onEdit?.()
+                    }}
+                    id="add-url"
+                    type="url"
+                    inputMode="url"
+                    placeholder="https://…"
+                    spellCheck={false}
+                    disabled={naming !== null}
+                    aria-invalid={fieldState.invalid}
+                  />
+                  {fieldState.error && <FieldError errors={[fieldState.error]} />}
+                </Field>
+              )}
+            />
+            {seenNow.length > 0 && <SeenNote seen={seenNow} />}
 
-          <Controller
-            name="pageTitle"
-            control={control}
-            render={({ field }) => (
-              <Field>
-                <FieldLabel htmlFor="add-page-title">Page title</FieldLabel>
-                <Input
-                  {...field}
-                  id="add-page-title"
-                  placeholder="Paste the page's title"
-                  onChange={(e) => {
-                    field.onChange(e)
-                    // A new title gets a fresh guess, and the segments drive the fields again.
-                    setRoles(null)
-                    setMode('segments')
-                    onEdit?.()
-                  }}
-                />
-              </Field>
-            )}
-          />
+            <Controller
+              name="pageTitle"
+              control={control}
+              render={({ field }) => (
+                <Field>
+                  <FieldLabel htmlFor="add-page-title">Page title</FieldLabel>
+                  <Input
+                    {...field}
+                    id="add-page-title"
+                    placeholder="Paste the page's title"
+                    onChange={(e) => {
+                      field.onChange(e)
+                      // A new title gets a fresh guess, and the segments drive the fields again.
+                      setRoles(null)
+                      setMode('segments')
+                      onEdit?.()
+                    }}
+                  />
+                </Field>
+              )}
+            />
 
-          {nameAnswer && nameAnswer.segments.length > 0 && (
-            <SegmentRoles segments={nameAnswer.segments} onRole={pickRole} />
-          )}
-
-          <NameFields idPrefix="add" values={shown} onEdit={editFields} draft={draft} basis={basis} />
-          <NamePreview draft={draft} empty="Named after the video's own title" />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="submit" disabled={!ready || save.isPending}>
-              {naming ? 'Save and queue' : 'Add to queue'}
-            </Button>
-            {hasUrl && !complete && (
-              <Button type="button" variant="ghost" disabled={save.isPending} onClick={submit(true)}>
-                Download anyway
-              </Button>
+            {nameAnswer && nameAnswer.segments.length > 0 && (
+              <SegmentRoles segments={nameAnswer.segments} onRole={pickRole} />
             )}
           </div>
+
+          <div className="flex flex-col gap-3">
+            <NameFields idPrefix="add" values={shown} onEdit={editFields} draft={draft} basis={basis} compact />
+            <NamePreview draft={draft} empty="Named after the video's own title" />
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="submit" disabled={!ready || save.isPending}>
+                {naming ? 'Save and queue' : 'Add to queue'}
+              </Button>
+              {hasUrl && !complete && (
+                <Button type="button" variant="ghost" disabled={save.isPending} onClick={submit(true)}>
+                  Download anyway
+                </Button>
+              )}
+            </div>
+          </div>
         </form>
+        <AlertDialog open={confirming} onOpenChange={setConfirming}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Add a duplicate?</AlertDialogTitle>
+              <AlertDialogDescription render={<div />} className="flex flex-col gap-2">
+                {seenNow.length > 0 && (
+                  <p>
+                    You already downloaded this link
+                    {seenNow.length > 1 ? ` ${seenNow.length} times` : ''}, last on{' '}
+                    {shortDate(seenNow[0]!.added_at) || 'an earlier date'} as{' '}
+                    <code>{seenNow[0]!.name || "the video's own title"}</code>.
+                  </p>
+                )}
+                {sameAs.length > 0 && (
+                  <p>
+                    This name is already in the library as {sameAs.join(', ')}. clipvault treats them as the same video
+                    and keeps only the better copy.
+                  </p>
+                )}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setConfirming(false)
+                  save.mutate()
+                }}
+              >
+                Add anyway
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </CardContent>
     </Card>
   )

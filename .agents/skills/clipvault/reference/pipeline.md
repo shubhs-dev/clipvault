@@ -112,7 +112,8 @@ rules. A filter alone implies `-l`. `-D` is a report only: it never moves or tra
 ## `PipelineStatus` (`status.py`)
 
 How the pipeline loop (main thread) and the page (server threads) see each other: the loop
-reports states, the batch, the current file and each result; the page pauses, stops or resumes.
+reports states, the batch, the current file and each result; the page pauses, stops or resumes,
+and clears the recent results (`recent`, the last `RECENT` = 30, in memory only).
 
 - The loop waits between polls with `status.sleep()`, which a resume cuts short.
 - Stop now sets `status.cancel`, the Event passed to `transcode(cancel=...)`. A stopped file is
