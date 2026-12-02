@@ -53,7 +53,7 @@ wheels = [
 
 [[package]]
 name = "clipvault"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
@@ -74,7 +74,7 @@ dev = [
 requires-dist = [
     { name = "fastapi", specifier = ">=0.165.0" },
     { name = "rich", specifier = ">=15" },
-    { name = "shubhs-toolbox", git = "https://github.com/shubhs-dev/toolbox?rev=040808e31d9cf691edc0a15084cee1c0480ccc6a" },
+    { name = "shubhs-toolbox", git = "https://github.com/shubhs-dev/toolbox?rev=v0.2.0" },
     { name = "uvicorn", specifier = ">=0.55.0" },
 ]
 
@@ -487,8 +487,8 @@ wheels = [
 
 [[package]]
 name = "shubhs-toolbox"
-version = "0.1.0"
-source = { git = "https://github.com/shubhs-dev/toolbox?rev=040808e31d9cf691edc0a15084cee1c0480ccc6a#040808e31d9cf691edc0a15084cee1c0480ccc6a" }
+version = "0.2.0"
+source = { git = "https://github.com/shubhs-dev/toolbox?rev=v0.2.0#04526dae90da5aefefa203a552f765267e5e7924" }
 dependencies = [
     { name = "rich" },
     { name = "send2trash" },
