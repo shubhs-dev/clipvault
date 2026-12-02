@@ -31,7 +31,7 @@ describe('Queue under live updates', () => {
     act(() => applyState(qc, state([row(1, 'downloading', 10), row(2, 'queued')])))
     render(
       <QueryClientProvider client={qc}>
-        <Queue onName={vi.fn()} />
+        <Queue onName={vi.fn()} onReAdd={vi.fn()} />
       </QueryClientProvider>,
     )
     const first = screen.getByTestId('download-1')
@@ -57,11 +57,37 @@ describe('Queue under live updates', () => {
     act(() => applyState(qc, state([{ ...row(3, 'naming'), page_title: 'Fetched - Title' }])))
     render(
       <QueryClientProvider client={qc}>
-        <Queue onName={onName} />
+        <Queue onName={onName} onReAdd={vi.fn()} />
       </QueryClientProvider>,
     )
     expect(screen.getByText('Fetched - Title')).toBeInTheDocument()
     act(() => screen.getByRole('button', { name: 'Name' }).click())
     expect(onName).toHaveBeenCalledWith(expect.objectContaining({ id: 3, page_title: 'Fetched - Title' }))
+  })
+
+  it.each(['failed', 'cancelled'] as const)('offers Edit and re-add next to Retry on a %s row', async (status) => {
+    const qc = createQueryClient()
+    const onReAdd = vi.fn()
+    act(() => applyState(qc, state([row(4, status)])))
+    render(
+      <QueryClientProvider client={qc}>
+        <Queue onName={vi.fn()} onReAdd={onReAdd} />
+      </QueryClientProvider>,
+    )
+    const item = screen.getByTestId('download-4')
+    expect(within(item).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    act(() => within(item).getByRole('button', { name: 'Edit and re-add' }).click())
+    expect(onReAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 4, status }))
+  })
+
+  it('offers no Edit and re-add on a row still downloading', () => {
+    const qc = createQueryClient()
+    act(() => applyState(qc, state([row(5, 'downloading')])))
+    render(
+      <QueryClientProvider client={qc}>
+        <Queue onName={vi.fn()} onReAdd={vi.fn()} />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByRole('button', { name: 'Edit and re-add' })).not.toBeInTheDocument()
   })
 })

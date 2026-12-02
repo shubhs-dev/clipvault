@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager, move_file
 from clipvault.server import ClipvaultServer
+from clipvault.status import PipelineStatus
 
 FAKE_YTDLP = """\
 #!{python}
@@ -115,11 +116,12 @@ def serve(library):
     """Start a server on a free port: serve(dest=None) → (client, manager)."""
     started = []
 
-    def start(dest: Path | None = None, title_fetcher=None, hosts=(), listen=False):
+    def start(dest: Path | None = None, title_fetcher=None, hosts=(), listen=False,
+              pipeline: PipelineStatus | None = None):
         db = LibraryDB.open(library, shared=True)
         kwargs = {"title_fetcher": title_fetcher} if title_fetcher else {}
         manager = DownloadManager(library, db, dest=dest, workers=2, **kwargs)
-        server = ClipvaultServer(manager, port=0, hosts=hosts)
+        server = ClipvaultServer(manager, port=0, hosts=hosts, pipeline=pipeline)
         manager.start()
         if listen:
             server.start()
@@ -138,7 +140,8 @@ def serve(library):
 
 def test_the_app_is_served(serve, built_app):
     client, _ = serve()
-    for path in ("/", "/downloads", "/library?person=Alice", "/review", "/login"):
+    for path in ("/", "/add", "/downloads", "/encoding", "/library?person=Alice", "/review",
+                 "/login"):
         status, body = client.get(path)
         assert status == 200 and b'<div id="root">' in body, path
     status, body = client.get("/assets/index-abc.js")
@@ -423,6 +426,26 @@ def test_bulk_urls_wait_for_a_name_with_their_titles_fetched(serve, library, fak
     assert (library / "A - One - C.mp4").exists()
     status, _ = client.post(f"/api/downloads/{one['id']}/name", {"name": "again"})
     assert status == 409
+
+
+# ── the pipeline ───────────────────────────────────────────────────────
+
+
+def test_the_recent_results_can_be_cleared(serve):
+    status = PipelineStatus()
+    status.begin_batch(["a.mp4"])
+    status.begin_file("a.mp4")
+    status.end_file({"file": "a.mp4", "status": "sorted", "path": "A/a.mp4"})
+    client, _ = serve(pipeline=status)
+    assert [r["file"] for r in client.state()["pipeline"]["recent"]] == ["a.mp4"]
+    assert client.post("/api/pipeline/clear-recent") == (200, {"ok": True})
+    assert client.state()["pipeline"]["recent"] == []
+
+
+def test_clearing_recent_results_without_a_pipeline_is_refused(serve):
+    client, _ = serve()
+    status, body = client.post("/api/pipeline/clear-recent")
+    assert status == 409 and "download-only" in body["error"]
 
 
 # ── download-only mode ─────────────────────────────────────────────────

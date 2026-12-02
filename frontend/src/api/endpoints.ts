@@ -42,6 +42,8 @@ export const endpoints = {
     pause: () => unwrap(client.POST('/api/pipeline/pause', empty)),
     stop: () => unwrap(client.POST('/api/pipeline/stop', empty)),
     resume: () => unwrap(client.POST('/api/pipeline/resume', empty)),
+    /** Forget the finished files' results (the Encoding page's Recent results). */
+    clearRecent: () => unwrap(client.POST('/api/pipeline/clear-recent', empty)),
   },
 
   merge: {

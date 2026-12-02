@@ -1,13 +1,16 @@
 /**
  * A link sent from the browser extension (video-helper): it opens clipvault, or loads into an
- * open clipvault tab, at `/downloads#send?url=…&title=…`. The values ride in the fragment, so
- * a reused tab changes only its hash (no reload, nothing typed is lost) and they never reach
- * the server's logs.
+ * open clipvault tab, at `/add#send?url=…&title=…` (older builds send `/downloads#send?…`; any
+ * path is accepted). The values ride in the fragment, so a reused tab changes only its hash
+ * (no reload, nothing typed is lost) and they never reach the server's logs.
  *
- * The link is taken off the address as soon as it's read and held here until the downloads
- * form is added, cleared or turns it down, so it survives a trip through the login page. One
- * slot: a newer link replaces one not yet shown.
+ * The link is taken off the address as soon as it's read and held here until the add form is
+ * added, cleared or turns it down, so it survives a trip through the login page. One slot: a
+ * newer link replaces one not yet shown. Whatever page captures one brings up /add.
  */
+
+/** The page that takes a sent link. */
+export const ADD_PATH = '/add'
 
 export interface Sent {
   /** Tells two sends of the same link apart. */
@@ -42,7 +45,16 @@ export function captureSend(): boolean {
   return true
 }
 
-/** The link waiting for the downloads form, if any. */
+/** At start-up, before the router reads the address: take a sent link off it, and if there
+ * was one, point the address at /add, so the router opens the add form (or the login page,
+ * then the form). True when it did. */
+export function captureSendOnLoad(): boolean {
+  if (!captureSend()) return false
+  window.history.replaceState(window.history.state, '', ADD_PATH)
+  return true
+}
+
+/** The link waiting for the add form, if any. */
 export function getSent(): Sent | null {
   return pending
 }
@@ -59,9 +71,9 @@ export function clearSent(seq: number): void {
   for (const listener of listeners) listener()
 }
 
-/** Each link a reused tab is sent (`hashchange`); `onSend` runs after each, to bring the
- * downloads page up. A link in the address the page was opened with is taken by calling
- * `captureSend()` before the router reads the address. */
+/** Each link a reused tab is sent (`hashchange`, on whatever page it shows); `onSend` runs
+ * after each, to bring /add up. A link in the address the page was opened with is taken by
+ * `captureSendOnLoad()`. */
 export function listenForSends(onSend: () => void): void {
   window.addEventListener('hashchange', () => {
     if (captureSend()) onSend()

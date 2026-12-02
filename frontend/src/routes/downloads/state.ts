@@ -1,13 +1,5 @@
 // The Downloads page's reading of the live state, kept apart from its components.
-import type { Pipeline, State } from '@/api/models'
-
-/** The whole batch's progress: 2 of 4 files done and half the third is 62%. Null when
- * nothing is being encoded. */
-export function batchPercent(p: Pipeline): number | null {
-  if (!p.current) return null
-  const total = Math.max(p.batch_total, 1)
-  return Math.min(100, ((p.batch_done + p.current.percent / 100) / total) * 100)
-}
+import type { State } from '@/api/models'
 
 export interface Groups {
   downloadOnly: boolean

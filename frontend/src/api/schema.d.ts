@@ -348,6 +348,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/pipeline/clear-recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear Recent */
+        post: operations["clear_recent_api_pipeline_clear_recent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library": {
         parameters: {
             query?: never;
@@ -669,6 +686,21 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** AudioTrack */
+        AudioTrack: {
+            /** Codec */
+            codec: string;
+            /** Channels */
+            channels: number | null;
+            /** Layout */
+            layout: string;
+            /** Bitrate */
+            bitrate: number | null;
+            /** Language */
+            language: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** BulkIn */
         BulkIn: {
             /** Urls */
@@ -961,6 +993,7 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            media?: components["schemas"]["MediaInfo"] | null;
             /** Group */
             group?: number | null;
             /** Why */
@@ -986,6 +1019,33 @@ export interface components {
             logged_in: boolean;
             /** Local */
             local: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * MediaInfo
+         * @description What ffprobe reads from the file (`media.py`): the Review page's extra facts. Bitrates
+         *     are bits/s; `video_bitrate` is estimated (overall less audio) when the file doesn't say.
+         */
+        MediaInfo: {
+            /** Container */
+            container: string;
+            /** Video Codec */
+            video_codec: string;
+            /** Video Profile */
+            video_profile: string;
+            /** Encoder */
+            encoder: string;
+            /** Fps */
+            fps: number | null;
+            /** Bitrate */
+            bitrate: number | null;
+            /** Video Bitrate */
+            video_bitrate: number | null;
+            /** Video Bitrate Estimated */
+            video_bitrate_estimated: boolean;
+            /** Audio */
+            audio: components["schemas"]["AudioTrack"][];
         } & {
             [key: string]: unknown;
         };
@@ -1210,6 +1270,7 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            media?: components["schemas"]["MediaInfo"] | null;
             /** First */
             first: number;
             /** Last */
@@ -1376,6 +1437,7 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            media?: components["schemas"]["MediaInfo"] | null;
             library_copy: components["schemas"]["Video"] | null;
         } & {
             [key: string]: unknown;
@@ -1512,6 +1574,7 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            media?: components["schemas"]["MediaInfo"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -1555,6 +1618,7 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            media?: components["schemas"]["MediaInfo"] | null;
             library_copy?: components["schemas"]["Video"] | null;
         } & {
             [key: string]: unknown;
@@ -3193,6 +3257,102 @@ export interface operations {
         };
     };
     resume_api_pipeline_resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Empty"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    clear_recent_api_pipeline_clear_recent_post: {
         parameters: {
             query?: never;
             header?: never;

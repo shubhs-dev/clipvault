@@ -27,6 +27,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 from conftest import needs
@@ -123,13 +124,13 @@ def log_in(page, url: str) -> None:
     expect(page).to_have_url(f"{url}/login")
     page.get_by_label("Password").fill(PASSWORD)
     page.get_by_role("button", name="Log in").click()
-    expect(page).to_have_url(f"{url}/downloads")
+    expect(page).to_have_url(f"{url}/add")
 
 
 def test_login_gate(page, clipvault):
     url, _, _ = clipvault
     # Not logged in: every route lands on the app's own login, and the API stays shut.
-    for route in ("/", "/library", "/review"):
+    for route in ("/", "/add", "/downloads", "/encoding", "/library", "/review"):
         page.goto(url + route)
         expect(page).to_have_url(f"{url}/login")
     assert page.request.get(f"{url}/api/state").status == 401
@@ -141,7 +142,7 @@ def test_login_gate(page, clipvault):
 
     log_in(page, url)
     page.reload()                                  # a client-side route served by the server
-    expect(page).to_have_url(f"{url}/downloads")
+    expect(page).to_have_url(f"{url}/add")
     expect(page.get_by_role("link", name="Library").first).to_be_visible()
     page.get_by_role("button", name="Log out").first.click()
     expect(page).to_have_url(f"{url}/login")
@@ -165,6 +166,28 @@ def test_add_a_download(page, clipvault):
     else:
         raise AssertionError("the download never reached the library")
     assert page.request.get(f"{url}/api/state").ok
+
+
+def test_a_sent_link_opens_the_add_form(page, clipvault):
+    url, _, _ = clipvault
+    log_in(page, url)
+    link = "https://devtube.example/watch/sent"
+    # What older video-helper builds open; the current ones open /add#send?….
+    page.goto(f"{url}/downloads#send?url={quote(link, safe='')}&title={quote('Erin - Sent', safe='')}")
+    expect(page).to_have_url(f"{url}/add")
+    expect(page.get_by_label("Link")).to_have_value(link)
+    expect(page.get_by_label("Page title")).to_have_value("Erin - Sent")
+
+
+def test_the_downloads_and_encoding_pages(page, clipvault):
+    url, _, _ = clipvault
+    log_in(page, url)
+    page.get_by_role("link", name="Downloads").first.click()
+    expect(page).to_have_url(f"{url}/downloads")
+    expect(page.get_by_role("button", name="Clear finished")).to_be_visible()
+    page.get_by_role("link", name="Encoding").first.click()
+    expect(page).to_have_url(f"{url}/encoding")
+    expect(page.get_by_text("Recent results", exact=True)).to_be_visible()
 
 
 def test_rename_a_video(page, clipvault):

@@ -14,7 +14,7 @@ workflow builds it into the wheel); live state goes over Server-Sent Events
 |Socket|bound by `ClipvaultServer.__init__` and handed to uvicorn|a busy port shows at construction, which is what `bind_server`'s fallback needs|
 |Answers|Pydantic models in `schemas.py` (`response_model=`), `extra="allow"` so an unnamed key still reaches the page; errors declared as `ErrorOut` (`{error}`); thumbnails/strips declared `image/jpeg`, Download `video/*` with 206|`/openapi.json` is the contract the React page's client is generated from. ⚠️ A dict that no longer fits its model is a 500: change the model with the dict. `/api/state`, `/api/library` and `/api/library/video` use `response_model_exclude_unset` so optional keys stay absent rather than `null`|
 |Errors|`_Route` maps `LibraryError`/`ValueError` → 409, `KeyError` → 404, an id past SQLite's integer range → 404 `no such id` (`OverflowError` from a lookup, or `in_range` for id lists and merge job ids; an in-range unknown video id stays 409), a bad body → 400, anything else → 500 plus one `warn` line|the page reads `{"error": ...}`; no traceback over the pipeline's display|
-|The app|a catch-all `GET /{path}` registered after every API route: a file that exists under `data/app/` is served, `assets/` misses and unknown `/api/...` paths are 404 `{error}`, anything else is `index.html` (the client-side routes `/downloads`, `/library?…`, `/review`, `/login`)|the router owns the URLs. ⚠️ `_app_file` resolves the path and refuses anything outside the folder. With no build, every app route is a 503 HTML page saying `npm run build`, and `clipvault` warns in the terminal; the API is unaffected. `server.app_dir()` is the one place that names the folder, so tests patch it|
+|The app|a catch-all `GET /{path}` registered after every API route: a file that exists under `data/app/` is served, `assets/` misses and unknown `/api/...` paths are 404 `{error}`, anything else is `index.html` (the client-side routes `/add`, `/downloads`, `/encoding`, `/library?…`, `/review`, `/login`)|the router owns the URLs. ⚠️ `_app_file` resolves the path and refuses anything outside the folder. With no build, every app route is a 503 HTML page saying `npm run build`, and `clipvault` warns in the terminal; the API is unaffected. `server.app_dir()` is the one place that names the folder, so tests patch it|
 |Logging|uvicorn's loggers are silenced below ERROR, and errors are one `warn` line|the terminal belongs to the rich `Live` display|
 |SSE|an async generator waiting in `EVENT_SLICE` (0.5 s) slices in the thread pool|⚠️ `stop()` must not hang on an open stream: it ends within a slice; `timeout_graceful_shutdown=2` is the backstop|
 
@@ -90,12 +90,14 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
 - ⚠️ Download rows update in place (each row reads its own Query cache entry; buttons keep their
   elements across updates), never rebuilt per event. State arrives every `EVENT_INTERVAL` while
   something downloads, and a button replaced between mousedown and mouseup gets no click.
-- ⚠️ `/downloads#send?url=…&title=…` is a contract with the `video-helper` Firefox extension
+- ⚠️ `/add#send?url=…&title=…` is a contract with the `video-helper` Firefox extension
   (`browser-extensions` repo), which opens it or loads it into an open clipvault tab
-  (`frontend/src/lib/sent.ts`). A fragment, so a reused tab only changes its hash (no reload)
-  and the values never reach the server. It's taken off the address before the router reads
-  it, survives the login page, and fills an empty form; a form holding something not yet added
-  asks before replacing it. Changing the format needs the extension changed with it.
+  (`frontend/src/lib/sent.ts`); older builds send `/downloads#send?…`, and any page takes it.
+  A fragment, so a reused tab only changes its hash (no reload) and the values never reach the
+  server. It's taken off the address before the router reads it, brings up `/add` from
+  whichever page caught it, survives the login page, and fills an empty form; a form holding
+  something not yet added asks before replacing it. Changing the format needs the extension
+  changed with it.
 - The page runs only in watch mode (`wants_web`): not with `-W`, `-n`, `-O`, `-s`, `-I`, reports
   or queries.
 

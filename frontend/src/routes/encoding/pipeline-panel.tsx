@@ -2,15 +2,12 @@ import { useMutation } from '@tanstack/react-query'
 import { HardDrive } from 'lucide-react'
 import { endpoints } from '@/api/endpoints'
 import type { Pipeline, RecentFile } from '@/api/models'
-import { usePipeline } from '@/api/queries'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { MergeJobs } from '@/components/merge-jobs'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
-import { Skeleton } from '@/components/ui/skeleton'
 import { clockTime, humanTimeLeft } from '@/lib/format'
 
 const STATE_TEXT: Record<string, string> = {
@@ -44,13 +41,10 @@ function nextLine(p: Pipeline): string {
   return ''
 }
 
-/** The encode pipeline: its state, the file being encoded, what's next, merges, recent
- * results, and Pause / Stop now / Resume. Hidden in download-only mode (no pipeline). */
-export function PipelinePanel() {
-  const p = usePipeline()
+/** The encode pipeline: its state, the file being encoded, what's next and its settings,
+ * with Pause / Stop now / Resume. */
+export function PipelinePanel({ pipeline: p }: { pipeline: Pipeline }) {
   const control = useMutation({ mutationFn: (call: () => Promise<unknown>) => call() })
-  if (p === undefined) return <Skeleton className="h-32 w-full" />
-  if (p === null) return null
 
   const cur = p.current
   const state = p.paused && p.state === 'encoding' ? 'pausing after this file' : (STATE_TEXT[p.state] ?? p.state)
@@ -126,15 +120,37 @@ export function PipelinePanel() {
           </div>
         )}
         {line && <p className="text-muted-foreground">{line}</p>}
-        <MergeJobs merges={p.merges} />
-        {p.recent.length > 0 && (
-          <ul className="flex flex-col gap-1" aria-label="Recent results">
-            {p.recent.slice(0, 8).map((r) => (
+        {settings.length > 0 && <p className="text-muted-foreground text-xs">{settings.join(' · ')}</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
+/** The files the pipeline finished (the server keeps the last 30), newest first, and Clear. */
+export function RecentResults({ recent }: { recent: RecentFile[] }) {
+  const clear = useMutation({ mutationFn: endpoints.pipeline.clearRecent })
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Recent results</CardTitle>
+        {recent.length > 0 && (
+          <CardAction>
+            <Button size="sm" variant="ghost" disabled={clear.isPending} onClick={() => clear.mutate()}>
+              Clear
+            </Button>
+          </CardAction>
+        )}
+      </CardHeader>
+      <CardContent>
+        {recent.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No recent results.</p>
+        ) : (
+          <ul className="flex flex-col gap-1.5" aria-label="Recent results">
+            {recent.map((r) => (
               <RecentRow key={`${r.at}-${r.file}`} result={r} />
             ))}
           </ul>
         )}
-        {settings.length > 0 && <p className="text-muted-foreground text-xs">{settings.join(' · ')}</p>}
       </CardContent>
     </Card>
   )

@@ -580,6 +580,11 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         pipeline().resume()
         return {"ok": True}
 
+    @api.post("/api/pipeline/clear-recent", response_model=schemas.OkOut)
+    def clear_recent(_: Empty) -> dict[str, Any]:
+        pipeline().clear_recent()
+        return {"ok": True}
+
     # ── the library ──
 
     @api.get("/api/library", response_model=schemas.LibraryPage,
@@ -712,8 +717,9 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     app.include_router(api)
 
     # The web app, last so no API route is shadowed. Its files and every client-side route
-    # (/downloads, /library?..., /review, /login) need no session: they are code, and the app
-    # itself asks /api/me and shows its own /login. Unknown /api paths and missing assets stay 404.
+    # (/add, /downloads, /encoding, /library?..., /review, /login) need no session: they are
+    # code, and the app itself asks /api/me and shows its own /login. Unknown /api paths and
+    # missing assets stay 404.
     @app.get("/{path:path}", include_in_schema=False)
     def web_app(path: str) -> Response:
         if path == "api" or path.startswith("api/") or path.startswith("assets/"):
