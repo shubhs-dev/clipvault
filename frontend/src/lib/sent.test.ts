@@ -1,0 +1,58 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { captureSend, clearSent, getSent, parseSendHash } from './sent'
+
+afterEach(() => {
+  const sent = getSent()
+  if (sent) clearSent(sent.seq)
+  window.history.replaceState(null, '', '/')
+})
+
+describe('parseSendHash', () => {
+  it('reads the url and title', () => {
+    const url = 'https://devtube.example/watch?v=1&t=2'
+    const hash = `#send?url=${encodeURIComponent(url)}&title=${encodeURIComponent('Erin - Tokyo & more')}`
+    expect(parseSendHash(hash)).toEqual({ url, title: 'Erin - Tokyo & more' })
+  })
+
+  it('takes a link without a title', () => {
+    expect(parseSendHash('#send?url=https%3A%2F%2Fa.example%2F')).toEqual({ url: 'https://a.example/', title: '' })
+  })
+
+  it.each(['', '#', '#send', '#send?title=x', '#send?url=%20', '#other?url=https%3A%2F%2Fa.example'])(
+    'ignores %j',
+    (hash) => expect(parseSendHash(hash)).toBeNull(),
+  )
+})
+
+describe('captureSend', () => {
+  it('takes the link off the address and keeps it until cleared', () => {
+    window.history.replaceState({ key: 'k' }, '', '/downloads?x=1#send?url=https%3A%2F%2Fa.example%2F&title=T')
+    expect(captureSend()).toBe(true)
+    expect(window.location.hash).toBe('')
+    expect(window.location.pathname + window.location.search).toBe('/downloads?x=1')
+    expect(window.history.state).toEqual({ key: 'k' })
+    const sent = getSent()
+    expect(sent).toMatchObject({ url: 'https://a.example/', title: 'T' })
+
+    clearSent(sent!.seq + 1) // someone else's send: not this one
+    expect(getSent()).toBe(sent)
+    clearSent(sent!.seq)
+    expect(getSent()).toBeNull()
+  })
+
+  it('leaves any other hash alone', () => {
+    window.history.replaceState(null, '', '/library#top')
+    expect(captureSend()).toBe(false)
+    expect(window.location.hash).toBe('#top')
+    expect(getSent()).toBeNull()
+  })
+
+  it('gives a second send of the same link a new seq', () => {
+    window.history.replaceState(null, '', '/#send?url=https%3A%2F%2Fa.example%2F')
+    captureSend()
+    const first = getSent()!.seq
+    window.history.replaceState(null, '', '/#send?url=https%3A%2F%2Fa.example%2F')
+    captureSend()
+    expect(getSent()!.seq).toBeGreaterThan(first)
+  })
+})

@@ -90,6 +90,12 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
 - ⚠️ Download rows update in place (each row reads its own Query cache entry; buttons keep their
   elements across updates), never rebuilt per event. State arrives every `EVENT_INTERVAL` while
   something downloads, and a button replaced between mousedown and mouseup gets no click.
+- ⚠️ `/downloads#send?url=…&title=…` is a contract with the `video-helper` Firefox extension
+  (`browser-extensions` repo), which opens it or loads it into an open clipvault tab
+  (`frontend/src/lib/sent.ts`). A fragment, so a reused tab only changes its hash (no reload)
+  and the values never reach the server. It's taken off the address before the router reads
+  it, survives the login page, and fills an empty form; a form holding something not yet added
+  asks before replacing it. Changing the format needs the extension changed with it.
 - The page runs only in watch mode (`wants_web`): not with `-W`, `-n`, `-O`, `-s`, `-I`, reports
   or queries.
 

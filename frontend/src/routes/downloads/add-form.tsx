@@ -19,6 +19,7 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { shortDate } from '@/lib/format'
+import type { Sent } from '@/lib/sent'
 
 const schema = z.object({
   url: z.union([z.literal(''), z.url('Paste a whole link, starting https://')]),
@@ -42,6 +43,10 @@ function fieldsOf(answer: NameOut): NameValues {
 interface AddFormProps {
   /** A bulk-pasted download waiting for its name, or null for a new link. */
   naming: DownloadRow | null
+  /** A link sent from the browser extension, to start the form with (when not naming). */
+  sent?: Sent | null
+  /** The user changed something in the form. */
+  onEdit?: () => void
   /** Saved, cleared or stopped: the page remounts the form empty. */
   onDone: () => void
 }
@@ -52,10 +57,14 @@ interface AddFormProps {
  * roles given. Typing in People / Title / Collection takes over from the segments: the
  * fields are then sent as they are (`/api/name/fields`). The form holds no naming logic.
  */
-export function AddForm({ naming, onDone }: AddFormProps) {
+export function AddForm({ naming, sent = null, onEdit, onDone }: AddFormProps) {
   const { control, handleSubmit, setValue, getValues } = useForm<AddValues>({
     resolver: zodResolver(schema),
-    defaultValues: { url: naming?.url ?? '', pageTitle: naming?.page_title ?? '', ...EMPTY },
+    defaultValues: {
+      url: naming?.url ?? sent?.url ?? '',
+      pageTitle: naming?.page_title ?? sent?.title ?? '',
+      ...EMPTY,
+    },
   })
   // "segments": the fields show the segments' answer; "fields": the user typed in them.
   const [mode, setMode] = useState<'segments' | 'fields'>('segments')
@@ -100,11 +109,13 @@ export function AddForm({ naming, onDone }: AddFormProps) {
     setValue('title', next.title)
     setValue('collection', next.collection)
     setMode('fields')
+    onEdit?.()
   }
   const pickRole = (index: number, role: Role) => {
     if (!nameAnswer) return
     setRoles(withRole(nameAnswer.segments.map((s) => s.role), index, role))
     setMode('segments')
+    onEdit?.()
   }
 
   const seenUrl = useDebouncedValue(url.trim(), 250)
@@ -160,6 +171,10 @@ export function AddForm({ naming, onDone }: AddFormProps) {
                 <FieldLabel htmlFor="add-url">Link</FieldLabel>
                 <Input
                   {...field}
+                  onChange={(e) => {
+                    field.onChange(e)
+                    onEdit?.()
+                  }}
                   id="add-url"
                   type="url"
                   inputMode="url"
@@ -189,6 +204,7 @@ export function AddForm({ naming, onDone }: AddFormProps) {
                     // A new title gets a fresh guess, and the segments drive the fields again.
                     setRoles(null)
                     setMode('segments')
+                    onEdit?.()
                   }}
                 />
               </Field>
