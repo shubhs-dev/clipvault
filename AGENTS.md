@@ -36,14 +36,14 @@ CI doesn't.
 
 ## Toolbox dependency
 
-`pyproject.toml` depends on `shubhs-toolbox` from git, pinned to one commit, and `uv.lock`
+`pyproject.toml` depends on `shubhs-toolbox` from git, pinned to a toolbox release tag (`v0.2.0`), and `uv.lock`
 records it. clipvault imports `toolboxcli._common.*` (console, trash, tooling, handbrake,
 ffprobe, progress, humanize, pathsafe, confirm) and runs `python -m toolboxcli.concatvid.cli`
 for merges, using `toolboxcli.concatvid.core` for the merge screen's checks. Toolbox's
 HandBrake presets live in its package data.
 
-- **Bump the pin** on purpose, in a PR: change the commit in `pyproject.toml`'s
-  `shubhs-toolbox @ git+https://github.com/shubhs-dev/toolbox@<sha>` line, then
+- **Bump the pin** on purpose, in a PR: change the tag in `pyproject.toml`'s
+  `shubhs-toolbox @ git+https://github.com/shubhs-dev/toolbox@<tag>` line, then
   `uv lock --upgrade-package shubhs-toolbox`, then run all three checks. A breaking change to
   those modules in toolbox needs the bump in the same sitting.
 - **Develop against a local toolbox** without touching `pyproject.toml` or the lock: a
@@ -74,7 +74,7 @@ source of the version (`clipvault -V` reads the installed metadata).
 `clipvault -u [VERSION]` (`update.py`) asks the releases API (no token; the repo is public),
 takes the release's `.whl` and runs `uv tool install --managed-python --force <wheel URL>`.
 `-U` is already `--unnamed`, hence the lowercase flag. ⚠️ `uv tool install` from a wheel ignores
-`uv.lock`, so the toolbox dependency is pinned by commit in `pyproject.toml` itself (see above).
+`uv.lock`, so the toolbox dependency is pinned by tag in `pyproject.toml` itself (see above).
 
 ## CI
 

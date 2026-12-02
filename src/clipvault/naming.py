@@ -25,7 +25,6 @@ recurring "Official Video" or channel name is guessed skip next time (`skip_chan
 
 # toolbox has no py.typed marker, so strict mode rejects importing it; its code is annotated
 # and pyright reads the types from source.
-# pyright: reportMissingTypeStubs=false
 
 from __future__ import annotations
 

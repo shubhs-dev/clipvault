@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clipvault"
-version = "0.1.1"
+version = "0.1.2"
 description = "A video library: download, optimise, tag, sort and browse videos"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,7 +13,7 @@ authors = [{ name = "Shubhanshu", email = "shubhanshu@createdigitalsolutions.com
 
 dependencies = [
     # toolbox's _common modules and concatvid (see AGENTS.md for the pin and how to bump it)
-    "shubhs-toolbox @ git+https://github.com/shubhs-dev/toolbox@040808e31d9cf691edc0a15084cee1c0480ccc6a",
+    "shubhs-toolbox @ git+https://github.com/shubhs-dev/toolbox@v0.2.0",
     "rich>=15",
     "fastapi>=0.165.0",
     "uvicorn>=0.55.0",
