@@ -20,6 +20,16 @@ export const ENCODING_TAB_LABEL: Record<EncodingTab, string> = {
   results: 'Results',
 }
 
+/** The Library's views, in `?view=` (absent is All). Review items have their own page. */
+export const LIBRARY_TABS = ['all', 'duplicates', 'unnamed', 'parts'] as const
+export type LibraryTab = (typeof LIBRARY_TABS)[number]
+export const LIBRARY_TAB_LABEL: Record<LibraryTab, string> = {
+  all: 'All',
+  duplicates: 'Duplicates',
+  unnamed: 'Badly named',
+  parts: 'Parts',
+}
+
 export interface TabSearch<T extends string> {
   /** Absent: the page's first (or most useful) tab. */
   tab?: T

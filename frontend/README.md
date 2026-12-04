@@ -92,13 +92,17 @@ the project's TypeScript 6.
   pipeline's state is a badge in the page header.
 - `src/routes/library/`: the Library screen. Its whole state is the URL (`search.ts`: `view`,
   `q`, `person`, `collection`, `resolution`, `tag`, `sort`, `order`, and `video` for the open
-  dialog), so a view is bookmarkable and Back steps through filters. `filters.tsx` (views, search
-  box that reaches the URL after a pause, person/collection comboboxes that pick from the
+  dialog), so a view is bookmarkable and Back steps through filters. The views (All /
+  Duplicates / Badly named / Parts, `LIBRARY_TABS`) are `PageTabs` with `param="view"`.
+  `filters.tsx` (search box that reaches the URL after a pause, person/collection comboboxes that pick from the
   library's lists so the server matches exactly, resolution, sort with the direction the server
   reported; behind a Filters button on a phone), `index.tsx` (the list as an infinite query, a
   page at a time by the API's `offset`, a "Show more" button that presses itself when scrolled
-  into view; merge selection), `video-card.tsx` (the card is one button; its merge checkbox is a
-  sibling), `duplicates.tsx` (sets with why, "Not the same video"), `parts-view.tsx` (sets,
+  into view; selection), `selection-bar.tsx` (Merge selected…, Move selected to Trash… through
+  `POST /api/library/trash-many` with a confirm listing every file, Clear), `video-card.tsx` (a
+  click on the card opens the video, its button is the thumbnail and name; each person, the
+  collection and the resolution are buttons that set their filter and stop the click; the
+  selection checkbox is a sibling), `duplicates.tsx` (sets with why, "Not the same video"), `parts-view.tsx` (sets,
   "Not parts", Merge), `merge-dialog.tsx` (parts in join order, concatvid's notes, the name
   form, a confirmation), `video-dialog.tsx` (details, Open and Show in Finder when `/api/me`
   says `local`, otherwise Download; Trash through `ConfirmDialog`; Rename with the shared name

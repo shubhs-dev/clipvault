@@ -1,13 +1,18 @@
 import { getRouteApi } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { PartGroup, Video } from '@/api/models'
 import { useLibrary, usePipeline } from '@/api/queries'
+import { SearchX } from 'lucide-react'
+import { EmptyState } from '@/components/empty-state'
 import { MergeJobs } from '@/components/merge-jobs'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { PageTabs } from '@/components/page-tabs'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { TabsContent } from '@/components/ui/tabs'
 import { humanSize } from '@/lib/format'
+import { LIBRARY_TAB_LABEL, LIBRARY_TABS } from '@/lib/tabs'
 import { CardGrid } from './card-grid'
 import { DuplicateGroups } from './duplicates'
 import { FilterBar } from './filters'
@@ -15,6 +20,7 @@ import { LoadMore } from './load-more'
 import { MergeDialog, type MergeRequest } from './merge-dialog'
 import { PartsView } from './parts-view'
 import { toQuery, type FilterPatch } from './search'
+import { SelectionBar } from './selection-bar'
 import { VideoCard } from './video-card'
 import { VideoDialog } from './video-dialog'
 
@@ -50,6 +56,60 @@ export function LibraryPage() {
       else if (video.id != null) next.delete(video.id)
       return next
     })
+  const isPicked = (video: Video) => video.id != null && picked.has(video.id)
+  const unpick = (ids?: number[]) =>
+    setPicked((prev) => {
+      if (!ids) return new Map()
+      const next = new Map(prev)
+      for (const id of ids) next.delete(id)
+      return next
+    })
+  const filtered = Boolean(search.q || search.person || search.collection || search.resolution || search.tag)
+  const clearFilters = () =>
+    change({ q: undefined, person: undefined, collection: undefined, resolution: undefined, tag: undefined })
+
+  let body: ReactNode
+  if (view === 'parts')
+    body = <PartsView onOpen={open} onMerge={(group: PartGroup) => setMerge({ members: group.members, gaps: group.gaps })} />
+  else if (library.isPending) body = <Skeleton className="h-40 w-full" />
+  else if (library.error) body = <p className="text-destructive text-sm">{library.error.message}</p>
+  else
+    body = (
+      <>
+        <p className="text-muted-foreground text-sm" aria-live="polite">
+          {last && `${last.total} shown of ${last.library.videos} videos · ${humanSize(last.library.size)} in the library`}
+        </p>
+        {videos.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title={filtered ? 'Nothing matches' : view === 'duplicates' ? 'No duplicates' : view === 'unnamed' ? 'Nothing badly named' : 'No videos yet'}
+            description={filtered ? 'No video here matches the search and filters.' : undefined}
+          >
+            {filtered && (
+              <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            )}
+          </EmptyState>
+        ) : view === 'duplicates' ? (
+          <DuplicateGroups videos={videos} onOpen={open} isSelected={isPicked} onSelect={select} />
+        ) : (
+          <CardGrid label="Videos">
+            {videos.map((v) => (
+              <VideoCard
+                key={v.path}
+                video={v}
+                onOpen={open}
+                selected={isPicked(v)}
+                onSelect={select}
+                onFacet={(patch) => change(patch)}
+              />
+            ))}
+          </CardGrid>
+        )}
+        {library.hasNextPage && <LoadMore loading={library.isFetchingNextPage} onLoad={() => void library.fetchNextPage()} />}
+      </>
+    )
 
   return (
     <>
@@ -62,65 +122,27 @@ export function LibraryPage() {
             </CardContent>
           </Card>
         )}
-        <FilterBar
-          search={search}
-          onChange={change}
-          people={last?.people ?? []}
-          collections={last?.collections ?? []}
-          desc={last?.desc}
-        />
-
-        {view === 'parts' ? (
-          <PartsView onOpen={open} onMerge={(group: PartGroup) => setMerge({ members: group.members, gaps: group.gaps })} />
-        ) : library.isPending ? (
-          <Skeleton className="h-40 w-full" />
-        ) : library.error ? (
-          <p className="text-destructive text-sm">{library.error.message}</p>
-        ) : (
-          <>
-            <p className="text-muted-foreground text-sm" aria-live="polite">
-              {last && `${last.total} shown of ${last.library.videos} videos · ${humanSize(last.library.size)} in the library`}
-            </p>
-            {videos.length === 0 ? (
-              <p className="text-muted-foreground text-sm">Nothing matches.</p>
-            ) : view === 'duplicates' ? (
-              <DuplicateGroups videos={videos} onOpen={open} />
-            ) : (
-              <CardGrid label="Videos">
-                {videos.map((v) => (
-                  <VideoCard
-                    key={v.path}
-                    video={v}
-                    onOpen={open}
-                    selected={v.id != null && picked.has(v.id)}
-                    onSelect={select}
+        <PageTabs tabs={LIBRARY_TABS.map((value) => ({ value, label: LIBRARY_TAB_LABEL[value] }))} value={view} param="view">
+          {LIBRARY_TABS.map((value) => (
+            <TabsContent key={value} value={value} className="mt-4 flex flex-col gap-4">
+              {value === view && (
+                <>
+                  <FilterBar
+                    search={search}
+                    onChange={change}
+                    people={last?.people ?? []}
+                    collections={last?.collections ?? []}
+                    desc={last?.desc}
                   />
-                ))}
-              </CardGrid>
-            )}
-            {library.hasNextPage && <LoadMore loading={library.isFetchingNextPage} onLoad={() => void library.fetchNextPage()} />}
-          </>
-        )}
+                  {body}
+                </>
+              )}
+            </TabsContent>
+          ))}
+        </PageTabs>
 
         {picked.size > 0 && view !== 'parts' && (
-          <div
-            role="region"
-            aria-label="Selection"
-            className="bg-card sticky bottom-20 z-10 flex items-center gap-2 rounded-lg border p-2 shadow-md md:bottom-4"
-          >
-            <span className="px-1 text-sm">{picked.size} selected</span>
-            <Button
-              type="button"
-              className="ml-auto"
-              disabled={picked.size < 2}
-              onClick={() => setMerge({ members: [...picked.values()], gaps: [] })}
-            >
-              Merge selected…
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setPicked(new Map())}>
-              Clear
-            </Button>
-          </div>
+          <SelectionBar picked={picked} onClear={unpick} onMerge={() => setMerge({ members: [...picked.values()], gaps: [] })} />
         )}
 
         {search.video != null && (

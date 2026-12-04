@@ -241,3 +241,30 @@ def test_decide_a_review_item(page, clipvault):
     assert not parked.exists()
     expect(page.get_by_text("Waiting in review")).to_have_count(0)
     assert (root / "Lakes" / "Alice - Sunset Paddle - Lakes [1080p].mp4").exists()
+
+
+def test_library_tabs_facets_and_trash_selected(page, clipvault):
+    url, root, home = clipvault
+    log_in(page, url)
+    page.goto(f"{url}/library")
+    expect(page.get_by_role("tab", name="All")).to_have_attribute("aria-selected", "true")
+    expect(page.get_by_role("tab", name="In review")).to_have_count(0)
+    # A card's collection sets that filter and leaves the video closed.
+    page.get_by_role("button", name="Peaks", exact=True).first.click()
+    expect(page).to_have_url(re.compile(r"collection=Peaks"))
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
+    musician = root / "Clips" / "Unknown - Street Musician - Clips [480p].mp4"
+    page.goto(f"{url}/library?q=Street")
+    page.get_by_role("checkbox", name=f"Select {musician.name}").click()
+    page.get_by_role("button", name="Move selected to Trash…").click()
+    dialog = page.get_by_role("alertdialog")
+    expect(dialog.get_by_text(musician.name)).to_be_visible()
+    dialog.get_by_role("button", name="Move to Trash").click()
+    end = time.monotonic() + 15
+    while musician.exists() and time.monotonic() < end:
+        time.sleep(0.2)
+    assert not musician.exists()
+    # In the Trash (HOME is the test's), never deleted.
+    assert any(p.name.startswith("Unknown - Street Musician") for p in home.rglob("*.mp4"))
+    expect(page.get_by_text("Nothing matches")).to_be_visible()

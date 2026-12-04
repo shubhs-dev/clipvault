@@ -15,11 +15,8 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import {
   RESOLUTIONS,
-  SCREENS,
-  SCREEN_LABEL,
   SORTS,
   SORT_LABEL,
   activeFilters,
@@ -44,36 +41,18 @@ interface FilterBarProps {
 }
 
 /**
- * The Library's controls, all reading and writing the URL's search params: the views, a search
- * box, and (behind a "Filters" button on a phone, always open from `md`) person, collection,
- * resolution and sort. Person and collection are picked from the library's own lists, so the
+ * The Library's filters, all reading and writing the URL's search params (the views are the
+ * page's tabs): a search box, and (behind a "Filters" button on a phone, always open from
+ * `md`) person, collection, resolution and sort. Person and collection are picked from the library's own lists, so the
  * server matches exactly what was picked.
  */
 export function FilterBar({ search, onChange, people, collections, desc }: FilterBarProps) {
   const [open, setOpen] = useState(false)
   const active = activeFilters(search)
-  const view = search.view ?? 'all'
   const filtering = takesFilters(search.view)
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          value={[view]}
-          // Pressing the pressed one would clear the group: a view is always chosen.
-          onValueChange={(next) => next[0] && onChange({ view: next[0] as typeof view })}
-          aria-label="Show"
-        >
-          {SCREENS.map((screen) => (
-            <ToggleGroupItem key={screen} value={screen} className="shrink-0">
-              {SCREEN_LABEL[screen]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </div>
-
       {takesSearch(search.view) && (
         <div className="flex gap-2">
           <SearchBox q={search.q} onSearch={(q) => onChange({ q }, { replace: true })} />

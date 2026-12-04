@@ -10,11 +10,14 @@ import { VideoCard } from './video-card'
 interface DuplicateGroupsProps {
   videos: LibraryVideo[]
   onOpen: (video: Video) => void
+  /** Ticking copies, e.g. the worse ones to move to the Trash together. */
+  isSelected?: (video: Video) => boolean
+  onSelect?: (video: Video, selected: boolean) => void
 }
 
 /** Each set of the same video: what it is, why the files are together, and, for a set only
  * the pictures matched, "Not the same video". */
-export function DuplicateGroups({ videos, onOpen }: DuplicateGroupsProps) {
+export function DuplicateGroups({ videos, onOpen, isSelected, onSelect }: DuplicateGroupsProps) {
   return (
     <div className="flex flex-col gap-6">
       {groupDuplicates(videos).map((set) => (
@@ -30,7 +33,7 @@ export function DuplicateGroups({ videos, onOpen }: DuplicateGroupsProps) {
           </header>
           <CardGrid>
             {set.videos.map((v) => (
-              <VideoCard key={v.path} video={v} onOpen={onOpen} />
+              <VideoCard key={v.path} video={v} onOpen={onOpen} selected={isSelected?.(v)} onSelect={onSelect} />
             ))}
           </CardGrid>
         </section>

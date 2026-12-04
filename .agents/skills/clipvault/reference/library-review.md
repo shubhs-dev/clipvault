@@ -28,8 +28,15 @@
   as a download), keeps the `[tags]`, moves the file into its collection's folder as the pipeline
   would find it (`cli.find_folder`, imported lazily because cli imports the server) and moves its
   row with `db.move`. It refuses to overwrite, except a case-only rename of the same file.
-- **Trash** goes through `move_to_trash`. Rename and trash both refuse the root file the pipeline
-  is working on.
+- **Trash** goes through `move_to_trash`, holding the library's lock from the `_known` check to
+  the row's removal, so no rename or second trash of the same file runs in between. Rename and
+  trash both refuse the root file the pipeline is working on.
+- **Trash many** (`POST /api/library/trash-many`, `Library.trash_many`, 1–500 ids): each id
+  once, in order, trashed as above; one that can't go (unknown, gone, being encoded, in Review,
+  or the Trash refused it) gets its own `{ok: false, error}` result and the rest still go.
+  ⚠️ `move_to_trash` raises when no Trash works; that is caught per file and reported, never
+  followed by a delete. Review items are refused: they go through Review's `decide`.
+- **Views** (`VIEWS`): all, duplicates, unnamed. Review items are on the Review page only.
 - It shares the download manager's connection and lock.
 
 ## Review tab (`Library.decide`)
