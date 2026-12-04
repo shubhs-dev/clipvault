@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Draft, DownloadRow, NameOut, Role, Seen } from '@/api/models'
 import { json, renderWithClient, stubApi } from '@/test/render'
@@ -141,6 +142,27 @@ describe('AddForm', () => {
         roles: GUESS,
       },
     ])
+  })
+
+  it('queues with Ctrl+Enter from any field, and offers the Downloads page in the toast', async () => {
+    const asked = serve()
+    const success = vi.spyOn(toast, 'success')
+    const onViewDownloads = vi.fn()
+    renderWithClient(<AddForm naming={null} onDone={() => {}} onViewDownloads={onViewDownloads} />)
+    const user = await typeTitle()
+    // The name has no extension yet: the download decides it.
+    expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent(
+      /Erin - TravelChannel42 - Tokyo Alleys - City Walks$/,
+    )
+    await user.click(screen.getByLabelText('Link'))
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await vi.waitFor(() => expect(asked.added).toHaveLength(1))
+    await vi.waitFor(() => expect(success).toHaveBeenCalled())
+    const options = success.mock.calls[0]?.[1] as { action: { label: string; onClick: () => void } }
+    expect(options.action.label).toBe('View in Downloads')
+    options.action.onClick()
+    expect(onViewDownloads).toHaveBeenCalled()
+    success.mockRestore()
   })
 
   it('applies a known-name pill only while the title is the one it was worked out on', async () => {

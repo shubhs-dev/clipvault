@@ -10,14 +10,15 @@ interface NamePreviewProps {
   draft: Draft | undefined
   /** Shown when the name is empty, e.g. "Named after the video's own title". */
   empty: string
-  /** The file's extension, when known; ".ext" otherwise. */
+  /** What follows the name (tags, the file's extension), when known; nothing otherwise: a
+   * download's extension isn't known until it's downloaded. */
   ext?: string
   className?: string
 }
 
 /** "Will be saved as": the full file name the server built, large and copyable, its problems
  * under it, and the library videos it would duplicate. */
-export function NamePreview({ draft, empty, ext = '.ext', className }: NamePreviewProps) {
+export function NamePreview({ draft, empty, ext = '', className }: NamePreviewProps) {
   const [copied, setCopied] = useState(false)
   const problems = draft?.stem ? draft.problems : []
   const sameAs = draft?.same_as ?? []

@@ -142,7 +142,10 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
   return (
     <div className={cn('flex flex-col', compact ? 'gap-3' : 'gap-4')}>
       <Field>
-        <FieldLabel htmlFor={`${idPrefix}-people`}>People</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}-people`} className="items-center">
+          <RoleDot role="people" />
+          People
+        </FieldLabel>
         <SuggestInput
           id={`${idPrefix}-people`}
           kind="people"
@@ -173,12 +176,18 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
         </Pills>
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${idPrefix}-title`}>Title</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}-title`} className="items-center">
+          <RoleDot role="title" />
+          Title
+        </FieldLabel>
         <Input id={`${idPrefix}-title`} value={values.title} onChange={(e) => onEdit({ title: e.target.value })} />
         <Pills label="Title fill-ins">{fillIns('title')}</Pills>
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${idPrefix}-collection`}>Collection</FieldLabel>
+        <FieldLabel htmlFor={`${idPrefix}-collection`} className="items-center">
+          <RoleDot role="collection" />
+          Collection
+        </FieldLabel>
         <SuggestInput
           id={`${idPrefix}-collection`}
           kind="collections"
@@ -198,6 +207,18 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
       </Field>
     </div>
   )
+}
+
+// The segment chips' colours (segment-roles.tsx), so each field reads as the one its part of
+// the title fills.
+const DOT = {
+  people: 'bg-role-people',
+  title: 'bg-muted-foreground',
+  collection: 'bg-role-collection',
+} as const
+
+function RoleDot({ role }: { role: keyof typeof DOT }) {
+  return <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[role])} />
 }
 
 // Whole class names, so Tailwind sees them.

@@ -84,7 +84,9 @@ the project's TypeScript 6.
 - `src/routes/downloads/`: the Downloads screen and the add form's parts. `add-form.tsx` (two columns from `lg` so it fits
   one screen: link, page title and segment roles on the left; "Will be saved as" and People / Title /
   Collection on the right, a hint with Name it yourself until there's a title; Clear and Add to
-  queue in a bar pinned to the bottom, above the phone's bottom nav; answers from `/api/name` and
+  queue in a bar pinned to the bottom, above the phone's bottom nav; ⌘/Ctrl+Enter adds from any
+  field (`lib/shortcut.ts`, also Many links' Fetch titles); the queued toast has View in
+  Downloads, and the form starts again with the cursor in Link; answers from `/api/name` and
   `/api/name/fields` are queries keyed by what was asked, so a superseded answer is never shown
   as current), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
   its own cache entry, so its buttons stay the same elements across updates), `state.ts`
@@ -122,8 +124,10 @@ the project's TypeScript 6.
     autocomplete, the server's match chips, known-name pills applied only while the title is
     the one they were worked out on, the last five people and collections saved in this
     browser (`recent.ts`, localStorage; recorded from the server's verdict on each save:
-    add, rename, merge, Keep both), fill-ins (Unknown, Clips; only beside a field that is empty or holds one)), `NamePreview` (the "Will be saved as" block:
-    the whole file name in monospace with Copy, its problems under it, `same_as`),
+    add, rename, merge, Keep both), fill-ins (Unknown, Clips; only beside a field that is empty or holds one); each label has a dot in its
+    segment chip's colour), `NamePreview` (the "Will be saved as" block:
+    the whole file name in monospace with Copy (no extension unless the caller knows it: a
+    download's is only known once it's downloaded), its problems under it, `same_as`),
     `SegmentRoles`, `SuggestInput`. The rename and merge forms reuse `NameFields` +
     `NamePreview` through `use-name-form.ts` (react-hook-form + zod, and the server's verdict
     from `/api/name/fields` with `fill_unknown`, plus the video's `path` so it isn't its own

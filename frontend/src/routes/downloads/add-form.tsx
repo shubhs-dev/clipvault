@@ -30,6 +30,7 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { shortDate } from '@/lib/format'
+import { isSubmitShortcut, MOD_KEY } from '@/lib/shortcut'
 import type { Sent } from '@/lib/sent'
 
 const schema = z.object({
@@ -63,6 +64,10 @@ interface AddFormProps {
   onEdit?: () => void
   /** Saved, cleared or stopped: the page remounts the form empty. */
   onDone: () => void
+  /** Opens the Downloads page: the "View in Downloads" action on the queued toast. */
+  onViewDownloads?: () => void
+  /** Put the cursor in Link: the form starts again after an add, ready for the next link. */
+  autoFocus?: boolean
 }
 
 /**
@@ -71,7 +76,7 @@ interface AddFormProps {
  * roles given. Typing in People / Title / Collection takes over from the segments: the
  * fields are then sent as they are (`/api/name/fields`). The form holds no naming logic.
  */
-export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: AddFormProps) {
+export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onViewDownloads, autoFocus = false }: AddFormProps) {
   const { control, handleSubmit, setValue, getValues } = useForm<AddValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -162,7 +167,10 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: A
       return naming ? endpoints.downloads.name(naming.id, body) : endpoints.downloads.add({ url: values.url, ...body })
     },
     onSuccess: async () => {
-      toast.success(`Queued ${draft?.stem || 'the video'}`)
+      toast.success(
+        `Queued ${draft?.stem || 'the video'}`,
+        onViewDownloads ? { action: { label: 'View in Downloads', onClick: onViewDownloads } } : undefined,
+      )
       if (draft?.stem) rememberNames(draft)
       if (reAdd && !naming) {
         // The new download is queued either way; only the old entry may be left behind.
@@ -213,6 +221,11 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: A
         <form
           id="add-form"
           onSubmit={submit(false)}
+          onKeyDown={(e) => {
+            if (!isSubmitShortcut(e)) return
+            e.preventDefault()
+            void submit(false)()
+          }}
           autoComplete="off"
           className="grid gap-6 lg:grid-cols-2 lg:gap-x-8"
           aria-label="Add a download"
@@ -231,6 +244,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: A
                       onEdit?.()
                     }}
                     id="add-url"
+                    autoFocus={autoFocus}
                     type="url"
                     inputMode="url"
                     placeholder="https://…"
@@ -341,7 +355,8 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: A
               Download anyway
             </Button>
           )}
-          <Button type="submit" form="add-form" disabled={!ready || save.isPending}>
+          <kbd className="text-muted-foreground hidden font-sans text-xs md:inline">{MOD_KEY} Enter</kbd>
+          <Button type="submit" form="add-form" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!ready || save.isPending}>
             {naming ? 'Save and queue' : 'Add to queue'}
           </Button>
         </div>

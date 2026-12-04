@@ -87,6 +87,9 @@ export function AddPage() {
               sent={sent?.seq === shownSeq ? sent : null}
               onEdit={() => setEdited(true)}
               onDone={done}
+              onViewDownloads={() => void navigate({ to: '/downloads', search: { tab: 'active' } })}
+              // After an add or Clear the form starts again empty, ready for the next link.
+              autoFocus={formKey > 0 && handoff === null && shownSeq === null}
             />
           </TabsContent>
           <TabsContent value="many" className="mt-4">
