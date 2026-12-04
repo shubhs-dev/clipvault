@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(gh pr create:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(GH_TOKEN=$(gh auth token -u shubhs-dev) gh pr create:*)",
+      "Bash(GH_TOKEN=$(gh auth token -u shubhs-dev) gh pr merge:*)"
+    ]
+  }
+}
