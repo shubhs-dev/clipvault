@@ -242,7 +242,7 @@ a field left blank is taken as **Unknown**.
 Downloads run a few at a time (yt-dlp with aria2c): the count starts at 2 and adapts to their
 total speed, up to `-j`. A cap on the total speed (MB/s, on the Downloads page or `-m`) fixes it
 at one download per 2 MB/s, each with an equal share; changing the cap restarts the running
-downloads, which resume where they were. Each runs in its own folder under `_incoming/`,
+downloads, which resume where they were (any beyond the new count wait in the queue). Each runs in its own folder under `_incoming/`,
 which the pipeline never looks in. A finished download is moved into the root, where the
 pipeline picks it up like any other new file; a name that's already taken there waits on the
 page instead of overwriting anything. The page shows each download's progress, speed and time

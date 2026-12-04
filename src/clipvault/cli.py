@@ -68,7 +68,7 @@ is the most it goes to; -j 1 runs one at a time. A cap on the total speed, in MB
 the Downloads page or with -m (kept in the config folder's config.json; -m 0 runs without
 one), fixes the count instead, at one download per 2 MB/s of the cap (at least 1, at most
 -j), each with an equal share. Changing the cap restarts the running downloads; they resume
-where they were.
+where they were, and any beyond the new count wait in the queue until a slot frees.
 
 The page's Library tab browses what the database knows — search, people, collection and
 resolution filters, the duplicates, badly named files and the review queue — with a

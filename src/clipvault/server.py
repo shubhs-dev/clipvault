@@ -539,10 +539,12 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     @api.post("/api/downloads/limit", response_model=schemas.LimitOut)
     def set_limit(body: LimitIn) -> dict[str, Any]:
         """Set or clear the cap on the total download speed. It's kept in config.json, and
-        restarts the running downloads, which resume under their new share."""
+        restarts the running downloads, which resume under their new share; any beyond the
+        cap's count go back to the front of the queue."""
         limit = check_limit(body.limit_mbps)
         config.set_download_limit(limit, srv.auth.folder)
-        return {"limit_mbps": limit, "restarted": mgr.set_limit(limit)}
+        restarted, requeued = mgr.set_limit(limit)
+        return {"limit_mbps": limit, "restarted": restarted, "requeued": requeued}
 
     @api.post("/api/downloads/import", response_model=schemas.Imported)
     def import_waiting(_: Empty) -> dict[str, Any]:

@@ -218,6 +218,7 @@ class Added(Model):
 class LimitOut(Model):
     limit_mbps: float | None
     restarted: int              # running downloads restarted under the new share
+    requeued: int               # running downloads beyond the cap's count, back in the queue
 
 
 class Removed(Model):

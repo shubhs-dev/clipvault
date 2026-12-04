@@ -141,7 +141,8 @@ class DownloadManager:
         self.limit_mbps = check_limit(self.limit_mbps)
         self.pacer = pacing.Pacer(self.workers, _limit_bytes(self.limit_mbps))
         self.engine = fetcher.Engine(self.pacer.count, on_start=self._on_start,
-                                     on_line=self._on_line, on_done=self._on_done)
+                                     on_line=self._on_line, on_done=self._on_done,
+                                     on_requeue=self._on_requeue)
         self.engine.limit = self.pacer.share
         # Title fetches run on daemon threads, two at a time: there's nothing in one worth
         # waiting for on the way out, and Python waits for every non-daemon thread.
@@ -217,21 +218,24 @@ class DownloadManager:
             if self._pace() != before:
                 self._bump()
 
-    def set_limit(self, mbps: float | None) -> int:
+    def set_limit(self, mbps: float | None) -> tuple[int, int]:
         """Cap the total download speed at *mbps* MB/s, or clear the cap (None). A change
         restarts the running downloads, which resume from their partial files under their
-        new share. Returns how many were restarted."""
+        new share. A cap that leaves more running than its count is the one time a running
+        download is stopped: the last to start go back to the front of the queue (`queued`,
+        partial files kept) so the total stays under the cap. Returns (restarted, requeued)."""
         mbps = check_limit(mbps)
         with self.lock:
             if mbps == self.limit_mbps:
-                return 0
+                return 0, 0
             self.limit_mbps = mbps
             self.pacer.set_limit(_limit_bytes(mbps), self.clock())
             self.engine.slots = self.pacer.count
             self.engine.limit = self.pacer.share
-            restarted = self.engine.restart_running()
+            keep = self.pacer.count if mbps is not None else None
+            moved = self.engine.restart_running(keep)
             self._bump()
-            return restarted
+            return moved
 
     def _pace(self) -> dict[str, Any]:
         return {"count": self.pacer.count, "ceiling": self.pacer.ceiling,
@@ -512,6 +516,14 @@ class DownloadManager:
             dl = self._job_item(job)
             if dl is not None and not self._closing:
                 dl.status = "downloading"
+                self.db.save_download(dl)
+                self._bump()
+
+    def _on_requeue(self, job: fetcher.Job) -> None:
+        with self.lock:
+            dl = self._job_item(job)
+            if dl is not None and dl.id is not None and not self._closing:
+                dl.status = "queued"
                 self.db.save_download(dl)
                 self._bump()
 

@@ -259,7 +259,7 @@ def test_restart_running_starts_them_again_under_the_new_limit(rate_ytdlp, tmp_p
                 break
             time.sleep(0.05)
         eng.limit = 4_000_000
-        assert eng.restart_running() == 1
+        assert eng.restart_running() == (1, 0)
         assert future.result(timeout=20).returncode == 0
     assert starts == ["a", "a"]
     assert (tmp_path / "a" / "A.mp4").stat().st_size == 2_000_000
@@ -277,3 +277,26 @@ def test_stop_doesnt_restart_and_a_restart_isnt_a_failure_or_a_cancel(rate_ytdlp
     assert not job.cancelled and eng.running == 1
     eng.stop(grace=1)
     assert future.result(timeout=5).cancelled and eng.running == 0
+
+
+def test_restart_running_can_put_the_last_started_back_in_line(rate_ytdlp, tmp_path):
+    requeued: list[object] = []
+    starts: list[object] = []
+    with engine.Engine(2, on_start=lambda j: starts.append(j.id),
+                       on_requeue=lambda j: requeued.append(j.id)) as eng:
+        a = eng.submit(engine.Job("a", _speed(0), tmp_path / "a", "A"))
+        time.sleep(0.2)
+        b = eng.submit(engine.Job("b", _speed(1), tmp_path / "b", "B"))
+        time.sleep(0.3)
+        eng.slots = 1
+        assert eng.restart_running(keep=1) == (1, 1)
+        for _ in range(40):
+            if requeued:
+                break
+            time.sleep(0.05)
+        assert requeued == ["b"] and eng.waiting == 1 and not b.done()
+        assert a.result(timeout=20).returncode == 0
+        assert b.result(timeout=20).returncode == 0
+    assert starts == ["a", "b", "a", "b"]
+    assert [s["url"] for s in fake_starts(rate_ytdlp)][-1] == _speed(1)
+    assert fake_starts(rate_ytdlp)[-1]["offset"] > 0

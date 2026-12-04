@@ -176,14 +176,18 @@ class Job:
     still_wanted: Callable[[], bool] | None = None
     returncode: int | None = None
     cancelled: bool = False
-    # Asked to stop and start again (Engine.restart_running), resuming its partial files.
+    # Asked to stop and start again (Engine.restart_running), resuming its partial files:
+    # at once in the slot it holds, or (`requeue`) back at the front of the waiting line.
     restarting: bool = False
+    requeue: bool = False
+    started: int = 0      # order of its first start (1, 2, …); 0 = not started yet
     tail: deque[str] = field(default_factory=lambda: deque(maxlen=TAIL_LINES))
 
 
 OnLine = Callable[[Job, str, Progress | None], None]
 OnStart = Callable[[Job], None]
 OnDone = Callable[[Job], None]
+OnRequeue = Callable[[Job], None]
 
 
 def _noop(*_args: object) -> None:
@@ -193,13 +197,14 @@ def _noop(*_args: object) -> None:
 class Engine:
     """Run jobs `slots` at a time, first come first served. `slots` can change while it runs:
     raising it starts waiting jobs at once, lowering it never stops a running one (nothing new
-    starts until fewer than `slots` run). Use as a context manager; leaving it cancels
-    anything still running, so no yt-dlp is ever left behind.
+    starts until fewer than `slots` run). Only restart_running(keep=…) stops a running one to
+    put it back in line. Use as a context manager; leaving it cancels anything still
+    running, so no yt-dlp is ever left behind.
 
     Each job runs on its own non-daemon thread, started when it gets a slot."""
 
     def __init__(self, slots: int, on_line: OnLine = _noop, on_start: OnStart = _noop,
-                 on_done: OnDone = _noop) -> None:
+                 on_done: OnDone = _noop, on_requeue: OnRequeue = _noop) -> None:
         self._lock = threading.Lock()
         self._slots = max(1, slots)
         self._limit: int | None = None   # bytes/s for each job started from now on
@@ -209,7 +214,9 @@ class Engine:
         self._closed = False
         self._running: dict[int, subprocess.Popen[str]] = {}   # id(job) -> process
         self._jobs: dict[int, Job] = {}
+        self._started = 0                # how many jobs have ever started (Job.started)
         self.on_line, self.on_start, self.on_done = on_line, on_start, on_done
+        self.on_requeue = on_requeue     # a running job was stopped and put back in line
 
     def __enter__(self) -> Engine:
         return self
@@ -269,16 +276,24 @@ class Engine:
         if proc is not None:
             terminate_tree(proc)
 
-    def restart_running(self) -> int:
-        """Stop every running job and start it again at once, in the slot it holds, so it
-        picks up the current `limit` and resumes from its partial files. Returns how many."""
+    def restart_running(self, keep: int | None = None) -> tuple[int, int]:
+        """Stop every running job so it picks up the current `limit` and resumes from its
+        partial files. The first *keep* to have started (all, without *keep*) start again at
+        once in the slot they hold; the rest go back to the front of the waiting line,
+        reported through `on_requeue`, until a slot frees. Returns (restarted, requeued)."""
         with self._lock:
-            procs = [(self._jobs[key], proc) for key, proc in self._running.items()]
-            for job, _proc in procs:
-                job.restarting = True
+            procs = sorted(((self._jobs[key], proc) for key, proc in self._running.items()),
+                           key=lambda pair: pair[0].started)
+            cut = len(procs) if keep is None else max(0, keep)
+            for i, (job, _proc) in enumerate(procs):
+                if i < cut:
+                    job.restarting = True
+                else:
+                    job.requeue = True
         for _job, proc in procs:
             terminate_tree(proc)
-        return len(procs)
+        restarted = min(cut, len(procs))
+        return restarted, len(procs) - restarted
 
     def shutdown(self, cancel: bool = False, wait: bool = True) -> None:
         """Stop taking jobs. With `cancel`, stop the running ones and drop the waiting ones
@@ -354,48 +369,66 @@ class Engine:
         thread.start()
 
     def _thread(self, job: Job, future: Future[Job], holds_slot: bool) -> None:
-        if not future.set_running_or_notify_cancel():
-            result = job
-        else:
+        requeued = False
+        if future.running() or future.set_running_or_notify_cancel():
             try:
-                result = self._run(job)
+                requeued = not self._run(job)
+                if not requeued:
+                    future.set_result(job)
             except BaseException as exc:   # noqa: BLE001 — handed to whoever waits on it
                 future.set_exception(exc)
-                result = None
-            if result is not None:
-                future.set_result(result)
         with self._lock:
             self._threads.discard(threading.current_thread())
             if holds_slot:
                 self._busy -= 1
+            if requeued:
+                if job.cancelled or self._closed:   # cancelled or quit while it stopped
+                    job.cancelled = True
+                    self._spawn(job, future, holds_slot=False)
+                else:   # at the front, among the others put back, in the order they started
+                    at = next((i for i, (other, _f) in enumerate(self._waiting)
+                               if not other.started or other.started > job.started),
+                              len(self._waiting))
+                    self._waiting.insert(at, (job, future))
             self._pump()
 
     # ── one job ──
 
-    def _run(self, job: Job) -> Job:
+    def _run(self, job: Job) -> bool:
+        """Run *job* to its end and report it (True), or stop it to go back in line (False:
+        `requeue`, reported through on_requeue)."""
         if not job.cancelled and job.still_wanted is not None and not job.still_wanted():
             job.cancelled = True
         if job.cancelled:
             with self._lock:
                 self._jobs.pop(id(job), None)
             self.on_done(job)   # a job cancelled while it waited still reports its end
-            return job
+            return True
+        requeued = False
         try:
             while True:
                 if not self._attempt(job):
                     break
                 with self._lock:
-                    again = job.restarting and not job.cancelled and not self._closed
-                    job.restarting = False
+                    # A download that finished before the stop took effect is done.
+                    stopped = (job.returncode != 0 and not job.cancelled
+                               and not self._closed)
+                    again, requeued = stopped and job.restarting, stopped and job.requeue
+                    job.restarting = job.requeue = False
                 if not again:
                     break
                 job.returncode = None   # stopped to restart: resume under the new limit
         finally:
             with self._lock:
                 self._running.pop(id(job), None)
-                self._jobs.pop(id(job), None)
+                if not requeued:
+                    self._jobs.pop(id(job), None)
+        if requeued:
+            job.returncode = None
+            self.on_requeue(job)
+            return False
         self.on_done(job)
-        return job
+        return True
 
     def _attempt(self, job: Job) -> bool:
         """Run yt-dlp once for *job*; False if it couldn't start at all."""
@@ -422,9 +455,12 @@ class Engine:
             return False
         with self._lock:
             self._running[id(job)] = proc
+            if not job.started:
+                self._started += 1
+                job.started = self._started
             if limit != self._limit:   # the limit changed while it started: start it again
                 job.restarting = True
-            if job.cancelled or job.restarting:   # asked between the check and Popen
+            if job.cancelled or job.restarting or job.requeue:   # asked before it registered
                 terminate_tree(proc)
         self.on_start(job)
         try:

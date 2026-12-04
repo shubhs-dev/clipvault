@@ -415,7 +415,7 @@ def test_the_speed_limit_is_set_kept_and_cleared_over_the_api(serve, private_con
     assert pace == {"count": 2, "ceiling": 2, "mode": "auto", "speed": 0.0, "limit_mbps": None}
 
     assert client.post("/api/downloads/limit", {"limit_mbps": 2.5}) == (
-        200, {"limit_mbps": 2.5, "restarted": 0})
+        200, {"limit_mbps": 2.5, "restarted": 0, "requeued": 0})
     pace = client.state()["pace"]
     assert pace["mode"] == "limited" and pace["count"] == 1 and pace["limit_mbps"] == 2.5
     assert config.download_limit(private_config) == 2.5

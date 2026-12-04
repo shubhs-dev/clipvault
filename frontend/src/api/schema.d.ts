@@ -224,7 +224,8 @@ export interface paths {
         /**
          * Set Limit
          * @description Set or clear the cap on the total download speed. It's kept in config.json, and
-         *     restarts the running downloads, which resume under their new share.
+         *     restarts the running downloads, which resume under their new share; any beyond the
+         *     cap's count go back to the front of the queue.
          */
         post: operations["set_limit_api_downloads_limit_post"];
         delete?: never;
@@ -1037,6 +1038,8 @@ export interface components {
             limit_mbps: number | null;
             /** Restarted */
             restarted: number;
+            /** Requeued */
+            requeued: number;
         } & {
             [key: string]: unknown;
         };

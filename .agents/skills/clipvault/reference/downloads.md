@@ -21,7 +21,11 @@ parsed `Progress`, `on_done`), never printing.
   yt-dlp starts: aria2c's `--max-download-limit` and yt-dlp's `--limit-rate` (for what yt-dlp
   fetches itself, such as HLS). Neither can change a running download, so `restart_running()`
   terminates each one and starts it again on the same thread and slot (no `on_done`, a second
-  `on_start`); it resumes from its `.part`/`.aria2` files. Title fetches and `-u` stay uncapped.
+  `on_start`); it resumes from its `.part`/`.aria2` files. With `keep=N`, only the first N to
+  have started (`Job.started`) restart in place; the rest give up their slots and go back to
+  the front of the waiting line in start order (`on_requeue`, then a fresh `on_start` when a
+  slot frees). A download that finished before the stop took effect is reported as done.
+  Title fetches and `-u` stay uncapped.
 - Leaving the `Engine` context on an exception cancels everything, so no yt-dlp outlives a
   Ctrl+C. Quitting goes through `Engine.stop()`: terminate, `STOP_GRACE` (3 s), then SIGKILL.
   aria2c's "graceful" shutdown can take long, and Python waits for every non-daemon thread (the
@@ -81,7 +85,11 @@ in `DownloadManager` (`pace_tick`, once a second) feeds it the summed `rate` of 
   30 s average) and `limit_mbps`.
 - `set_limit` restarts every running download (`restart_running`), clearing the cap included;
   clearing it adapts again from the current count. Setting the same cap again does nothing.
-- A lower count never stops a download: the rows over it keep `downloading`, and waiting ones stay
-  `queued` (so KeepAwake holds) until a slot frees.
+- ⚠️ A cap is the one thing that stops running downloads: restarting all of them under a cap
+  whose count is lower would run them at count × share, over the cap. So the ones beyond the
+  count, the last to start, go back to the front of the queue (rows `queued` again, partial
+  files kept) and resume as slots free. The route answers `{restarted, requeued}`.
+- Otherwise a lower count (a probe stepping back) never stops a download: the rows over it keep
+  `downloading`, and waiting ones stay `queued` (so KeepAwake holds) until a slot frees.
 - Lock order: `DownloadManager.lock` → the engine's lock. The engine never calls back while holding
   its own.

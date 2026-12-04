@@ -174,7 +174,7 @@ def test_a_limit_change_restarts_running_downloads_and_they_resume(manager, rate
     part = mgr.staging / str(dl.id) / "Big.mp4.part"
     until(lambda: part.exists() and part.stat().st_size >= 300_000)
 
-    assert mgr.set_limit(0.5) == 1
+    assert mgr.set_limit(0.5) == (1, 0)
     until(lambda: len(fake_starts(rate_ytdlp)) == 2)
     first, second = fake_starts(rate_ytdlp)
     assert first["limit"] is None and first["offset"] == 0
@@ -182,8 +182,8 @@ def test_a_limit_change_restarts_running_downloads_and_they_resume(manager, rate
     until(lambda: mgr.snapshot()["downloads"][0]["speed"] == "500000B/s")
     assert mgr.snapshot()["pace"]["mode"] == "limited"
 
-    assert mgr.set_limit(0.5) == 0          # the same limit again changes nothing
-    assert mgr.set_limit(None) == 1         # clearing it restarts them too, uncapped
+    assert mgr.set_limit(0.5) == (0, 0)     # the same limit again changes nothing
+    assert mgr.set_limit(None) == (1, 0)    # clearing it restarts them too, uncapped
     until(lambda: status(mgr, dl.id) == "imported")
     starts = fake_starts(rate_ytdlp)
     assert len(starts) == 3 and starts[2]["limit"] is None
@@ -191,15 +191,43 @@ def test_a_limit_change_restarts_running_downloads_and_they_resume(manager, rate
     assert (mgr.library / "Big.mp4").stat().st_size == 2_000_000
 
 
-def test_lowering_the_count_stops_nothing_and_waiting_rows_stay_queued(manager):
-    mgr = manager(workers=3, limit_mbps=6)
-    ids = [mgr.add(f"https://x/{n}?size=5000000&speed=1000000", n).id for n in "abcd"]
-    until(lambda: len(fake_starts_of(mgr)) == 3)
-    assert {s["limit"] for s in fake_starts_of(mgr)} == {2_000_000}
-    assert mgr.set_limit(1) == 3            # one at a time under 1 MB/s: restarted, not stopped
-    until(lambda: len(fake_starts_of(mgr)) >= 6)
-    assert mgr.running == 3 and mgr.engine.slots == 1 and mgr.engine.waiting == 1
-    assert [status(mgr, i) for i in ids] == ["downloading"] * 3 + ["queued"]
+def test_a_limit_below_the_running_count_puts_the_last_started_back_in_line(manager):
+    mgr = manager(workers=4, limit_mbps=8)
+    urls = {n: f"https://x/{n}?size=4000000&speed=1000000" for n in "abcde"}
+    ids = {n: mgr.add(url, n).id for n, url in urls.items()}
+    until(lambda: len(fake_starts_of(mgr)) == 4)
+    assert mgr.running == 4 and status(mgr, ids["e"]) == "queued"
+
+    # Clearing a limit stops nothing: all four restart, uncapped, in their slots.
+    assert mgr.set_limit(None) == (4, 0)
+    until(lambda: len(fake_starts_of(mgr)) == 8)
+    assert mgr.pacer.count == 4 and mgr.engine.waiting == 1
+    assert all(s["limit"] is None for s in fake_starts_of(mgr)[4:])
+    parts = [mgr.staging / str(ids[n]) / f"{n}.mp4.part" for n in "abcd"]
+    until(lambda: all(p.exists() and p.stat().st_size >= 400_000 for p in parts))
+
+    # 4 MB/s: two at once. The first two to start restart under 2 MB/s each; the other two
+    # stop and go back to the front of the queue, ahead of e, their rows queued again.
+    with mgr.lock:
+        by_start = sorted((j for j in mgr.jobs.values() if j.started), key=lambda j: j.started)
+    first, last = [j.id for j in by_start[:2]], [j.id for j in by_start[2:4]]
+    assert mgr.set_limit(4) == (2, 2)
+    until(lambda: len(fake_starts_of(mgr)) == 10)
+    restarted = fake_starts_of(mgr)[8:]
+    assert {s["url"] for s in restarted} == {mgr.items[i].url for i in first}
+    assert all(s["limit"] == 2_000_000 for s in restarted)
+    until(lambda: all(status(mgr, i) == "queued" for i in last))
+    assert [status(mgr, i) for i in first] == ["downloading"] * 2
+    assert mgr.running == 2 and mgr.engine.waiting == 3
+    with mgr.engine._lock:
+        assert [j.id for j, _f in mgr.engine._waiting] == [*last, ids["e"]]
+
+    # When one finishes, the next to start is one of those two, resuming its partial file.
+    until(lambda: len(fake_starts_of(mgr)) >= 11, timeout=20)
+    nxt = fake_starts_of(mgr)[10]
+    assert nxt["url"] in {mgr.items[i].url for i in last} and nxt["offset"] > 0
+    assert nxt["limit"] == 2_000_000
+    until(lambda: all(status(mgr, i) == "imported" for i in ids.values()), timeout=30)
 
 
 def test_the_page_tick_feeds_the_pacer_the_running_speeds(manager):
