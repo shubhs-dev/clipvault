@@ -12,29 +12,29 @@ export function EncodingPage() {
     <>
       <PageHeader title="Encoding" />
       <PageBody className="mx-auto w-full max-w-6xl">
-      {pipeline === undefined ? (
-        <Skeleton className="h-32 w-full" />
-      ) : pipeline === null ? (
-        <p className="text-muted-foreground text-sm">
-          Nothing is encoded in download-only mode: downloads wait in their folder until they're moved into the
-          library.
-        </p>
-      ) : (
-        <>
-          <PipelinePanel pipeline={pipeline} />
-          {pipeline.merges.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Merges</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm">
-                <MergeJobs merges={pipeline.merges} />
-              </CardContent>
-            </Card>
-          )}
-          <RecentResults recent={pipeline.recent} />
-        </>
-      )}
+        {pipeline === undefined ? (
+          <Skeleton className="h-32 w-full" />
+        ) : pipeline === null ? (
+          <p className="text-muted-foreground text-sm">
+            Nothing is encoded in download-only mode: downloads wait in their folder until they're moved into the
+            library.
+          </p>
+        ) : (
+          <>
+            <PipelinePanel pipeline={pipeline} />
+            {pipeline.merges.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Merges</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm">
+                  <MergeJobs merges={pipeline.merges} />
+                </CardContent>
+              </Card>
+            )}
+            <RecentResults recent={pipeline.recent} />
+          </>
+        )}
       </PageBody>
     </>
   )

@@ -64,25 +64,25 @@ export function AddPage() {
     <>
       <PageHeader title="Add" />
       <PageBody className="mx-auto w-full max-w-6xl">
-      <AddForm
-        key={formKey}
-        naming={handoff?.kind === 'naming' ? handoff.row : null}
-        reAdd={handoff?.kind === 'reAdd' ? handoff.row : null}
-        sent={sent?.seq === shownSeq ? sent : null}
-        onEdit={() => setEdited(true)}
-        onDone={done}
-      />
-      <BulkPaste />
-      {incoming && busy && (
-        <ReplaceDialog
-          sent={incoming}
-          onReplace={() => {
-            if (handoff) clearHandoff(handoff.seq)
-            startForm({ sent: incoming })
-          }}
-          onKeep={() => clearSent(incoming.seq)}
+        <AddForm
+          key={formKey}
+          naming={handoff?.kind === 'naming' ? handoff.row : null}
+          reAdd={handoff?.kind === 'reAdd' ? handoff.row : null}
+          sent={sent?.seq === shownSeq ? sent : null}
+          onEdit={() => setEdited(true)}
+          onDone={done}
         />
-      )}
+        <BulkPaste />
+        {incoming && busy && (
+          <ReplaceDialog
+            sent={incoming}
+            onReplace={() => {
+              if (handoff) clearHandoff(handoff.seq)
+              startForm({ sent: incoming })
+            }}
+            onKeep={() => clearSent(incoming.seq)}
+          />
+        )}
       </PageBody>
     </>
   )
