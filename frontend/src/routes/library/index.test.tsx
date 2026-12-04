@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,6 +10,7 @@ import { libraryVideo, page } from '@/test/fixtures'
 import { json, posted, record, resetPosted, stubApi } from '@/test/render'
 import { Shell } from '@/test/shell'
 import { LibraryPage } from '.'
+import { LAYOUT_KEY, resetLayoutCache } from './layout'
 import { parseSearch } from './search'
 
 /** The page at `url`, under a route with the app's id (`/_app/library`), as the router has it. */
@@ -51,6 +52,8 @@ let answer: LibraryVideo[]
 let trashAnswer: () => Response
 beforeEach(() => {
   resetPosted()
+  localStorage.clear()
+  resetLayoutCache()
   answer = videos
   trashAnswer = () =>
     json(200, { results: [{ id: 1, path: videos[0]!.path, ok: true, error: '' }, { id: 3, path: videos[2]!.path, ok: true, error: '' }] })
@@ -136,5 +139,36 @@ describe('the Library page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
     await vi.waitFor(() => expect(router.state.location.search).not.toHaveProperty('person'))
     expect(router.state.location.search).toMatchObject({ sort: 'size' })
+  })
+
+  it('remembers the layout in this browser, and the list sorts by its headers', async () => {
+    let router = await renderPage()
+    expect(await screen.findByRole('list', { name: 'Videos' })).toBeInTheDocument()   // medium grid
+    await userEvent.click(screen.getByRole('button', { name: 'List' }))
+    expect(localStorage.getItem(LAYOUT_KEY)).toBe('list')
+    const table = await screen.findByRole('table', { name: 'Videos' })
+    expect(within(table).getAllByRole('row')).toHaveLength(4)
+    expect(within(table).getByRole('columnheader', { name: /Name/ })).toHaveAttribute('aria-sort', 'ascending')
+
+    await userEvent.click(within(table).getByRole('button', { name: 'Size' }))
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ sort: 'size' }))
+    // The sorted column again flips the direction the server reported.
+    await userEvent.click(within(table).getByRole('button', { name: /^Name/ }))
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ sort: 'name', order: 'desc' }))
+
+    // A row's facet filters; the row itself opens the video.
+    const row = within(table).getAllByRole('row')[2]!
+    await userEvent.click(within(row).getByRole('button', { name: '720p' }))
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ resolution: '720p' }))
+    expect(router.state.location.search).not.toHaveProperty('video')
+    await userEvent.click(within(row).getByRole('button', { name: 'Clip 2' }))
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ video: 2 }))
+
+    // Still a list after a reload (a fresh page), and not in the URL.
+    cleanup()
+    resetLayoutCache()
+    router = await renderPage()
+    expect(await screen.findByRole('table', { name: 'Videos' })).toBeInTheDocument()
+    expect(router.state.location.search).not.toHaveProperty('layout')
   })
 })

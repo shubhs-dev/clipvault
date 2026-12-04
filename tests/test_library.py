@@ -88,6 +88,7 @@ def test_browsing_and_filtering(client):
         "Alice, Bob - Day 1 - Lakes [1080p].mp4", "Bob and Alice - Day 1 - Lakes [720p].mp4",
         "Carol - Summit - Peaks [720p Restored].mp4", "Odd name.mp4"]   # no review, no missing
     assert data["library"] == {"videos": 4, "size": 1800}
+    assert all(isinstance(v["added"], float) for v in data["videos"])
     assert {p["name"]: p["count"] for p in data["people"]} == {"Alice": 3, "Bob": 2, "Carol": 1}
     assert [c["name"] for c in data["collections"]] == ["Lakes", "Peaks"]
 

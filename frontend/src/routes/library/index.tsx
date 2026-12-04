@@ -13,16 +13,19 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { TabsContent } from '@/components/ui/tabs'
 import { humanSize } from '@/lib/format'
 import { LIBRARY_TAB_LABEL, LIBRARY_TABS } from '@/lib/tabs'
-import { CardGrid } from './card-grid'
+import { CardGrid, type GridSize } from './card-grid'
 import { DuplicateGroups } from './duplicates'
 import { FilterBar } from './filters'
+import { useLayout } from './layout'
+import { LayoutSwitch } from './layout-switch'
 import { LoadMore } from './load-more'
 import { MergeDialog, type MergeRequest } from './merge-dialog'
 import { PartsView } from './parts-view'
-import { toQuery, type FilterPatch } from './search'
+import { toQuery, type FilterPatch, type Sort } from './search'
 import { SelectionBar } from './selection-bar'
 import { VideoCard } from './video-card'
 import { VideoDialog } from './video-dialog'
+import { VideoTable } from './video-table'
 
 const route = getRouteApi('/_app/library')
 
@@ -32,6 +35,11 @@ export function LibraryPage() {
   const search = route.useSearch()
   const navigate = route.useNavigate()
   const view = search.view ?? 'all'
+
+  const [layout, setLayout] = useLayout()
+  // Duplicates stay grouped in grids; a list choice shows them at the medium size.
+  const gridSize: GridSize = layout === 'list' ? 'm' : (layout.slice(5) as GridSize)
+  const listed = view === 'all' || view === 'unnamed'
 
   const [merge, setMerge] = useState<MergeRequest | null>(null)
   // Ticked by hand to merge, by id, in the order picked.
@@ -92,9 +100,20 @@ export function LibraryPage() {
             )}
           </EmptyState>
         ) : view === 'duplicates' ? (
-          <DuplicateGroups videos={videos} onOpen={open} isSelected={isPicked} onSelect={select} />
+          <DuplicateGroups videos={videos} onOpen={open} isSelected={isPicked} onSelect={select} size={gridSize} />
+        ) : layout === 'list' ? (
+          <VideoTable
+            videos={videos}
+            onOpen={open}
+            isSelected={isPicked}
+            onSelect={select}
+            onFacet={(patch) => change(patch)}
+            sort={(last?.sort ?? 'name') as Sort}
+            desc={last?.desc}
+            onSort={(patch) => change(patch)}
+          />
         ) : (
-          <CardGrid label="Videos">
+          <CardGrid label="Videos" size={gridSize}>
             {videos.map((v) => (
               <VideoCard
                 key={v.path}
@@ -122,7 +141,12 @@ export function LibraryPage() {
             </CardContent>
           </Card>
         )}
-        <PageTabs tabs={LIBRARY_TABS.map((value) => ({ value, label: LIBRARY_TAB_LABEL[value] }))} value={view} param="view">
+        <PageTabs
+          tabs={LIBRARY_TABS.map((value) => ({ value, label: LIBRARY_TAB_LABEL[value] }))}
+          value={view}
+          param="view"
+          actions={listed ? <LayoutSwitch value={layout} onChange={setLayout} /> : undefined}
+        >
           {LIBRARY_TABS.map((value) => (
             <TabsContent key={value} value={value} className="mt-4 flex flex-col gap-4">
               {value === view && (

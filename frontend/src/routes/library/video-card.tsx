@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { videoMeta } from "./helpers";
+import { FacetButton as Facet } from "./facet-button";
 import { RESOLUTIONS, type FilterPatch } from "./search";
 
 interface VideoCardProps {
@@ -18,24 +19,6 @@ interface VideoCardProps {
   onFacet?: (patch: FilterPatch) => void;
   /** Something over the thumbnail's corner, e.g. "Part 2 of 3". */
   badge?: ReactNode;
-}
-
-/** A facet on a card: its own button, which sets its filter and stops the click there, so
- * the card doesn't open. */
-function Facet({ label, title, onClick }: { label: string; title: string; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className="hover:text-foreground focus-visible:ring-ring/50 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2"
-    >
-      {label}
-    </button>
-  );
 }
 
 /**

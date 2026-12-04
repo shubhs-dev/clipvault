@@ -294,6 +294,8 @@ class Video(Model):
     reason: str
     compared_with: str
     updated_at: str
+    # The file's mtime (Unix seconds; 0 when unknown): what the "added" sort orders by.
+    added: float
     # Review items, their library copies and a parked video's detail only (ffprobe).
     media: MediaInfo | None = None
 
