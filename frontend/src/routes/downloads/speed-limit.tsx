@@ -1,9 +1,13 @@
+import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Controller, useForm } from 'react-hook-form'
+import { z } from 'zod'
 import { endpoints } from '@/api/endpoints'
 import type { State } from '@/api/models'
 import { useLiveSelect } from '@/api/queries'
 import { Button } from '@/components/ui/button'
+import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { paceLine } from './state'
@@ -19,29 +23,34 @@ const ITEMS = [
 
 const pace = (state: State) => state.pace
 
+const schema = z.object({
+  limit: z.string().refine((v) => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) > 0, 'Enter a speed above 0 MB/s.'),
+})
+type CustomValues = z.infer<typeof schema>
+
 /** The cap on total download speed, and how many downloads run at once under it. The page
  * shows what the server reports: a choice only calls the route, the new `pace` comes back
  * through the state stream. */
 export function SpeedLimit() {
   const live = useLiveSelect(pace)
   const [customOpen, setCustomOpen] = useState(false)
-  // What's typed in the custom field; null shows the current custom cap.
-  const [typed, setTyped] = useState<string | null>(null)
   const set = useMutation({ mutationFn: endpoints.downloads.setLimit })
 
-  if (!live) return null
-  const limit = live.limit_mbps
+  const limit = live?.limit_mbps ?? null
   const isPreset = limit !== null && PRESETS.includes(limit)
+  // The field shows the cap the server holds when it is a custom one.
+  const { control, handleSubmit, reset } = useForm<CustomValues>({
+    resolver: zodResolver(schema),
+    values: { limit: limit !== null && !isPreset ? String(limit) : '' },
+  })
+
+  if (!live) return null
   const selected = customOpen || (limit !== null && !isPreset) ? CUSTOM : limit === null ? NONE : String(limit)
-  const showCustom = selected === CUSTOM
-  const custom = typed ?? (limit !== null && !isPreset ? String(limit) : '')
-  const value = Number(custom)
-  const valid = custom.trim() !== '' && Number.isFinite(value) && value > 0
 
   function choose(next: string | null) {
     if (next === null) return
     if (next === CUSTOM) {
-      setTyped(null)
+      reset()
       setCustomOpen(true)
       return
     }
@@ -50,52 +59,62 @@ export function SpeedLimit() {
   }
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <span id="speed-limit-label" className="text-sm whitespace-nowrap text-muted-foreground">
-          Speed limit
-        </span>
-        <Select items={ITEMS} value={selected} onValueChange={choose} disabled={set.isPending}>
-          <SelectTrigger aria-labelledby="speed-limit-label" className="min-w-32">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {ITEMS.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {showCustom && (
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-4">
+      <div className="flex flex-wrap items-start gap-2">
+        <Field orientation="horizontal" className="w-auto items-center">
+          <FieldLabel htmlFor="speed-limit" className="whitespace-nowrap text-muted-foreground">
+            Speed limit
+          </FieldLabel>
+          <Select items={ITEMS} value={selected} onValueChange={choose} disabled={set.isPending}>
+            <SelectTrigger id="speed-limit" className="min-w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        {selected === CUSTOM && (
           <form
-            className="flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!valid) return
+            noValidate
+            onSubmit={handleSubmit(({ limit: typed }) => {
               setCustomOpen(false)
-              setTyped(null)
-              set.mutate(value)
-            }}
+              set.mutate(Number(typed))
+            })}
           >
-            <Input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="any"
-              aria-label="Custom speed limit in MB/s"
-              placeholder="MB/s"
-              className="w-20"
-              value={custom}
-              onChange={(e) => setTyped(e.target.value)}
+            <Controller
+              name="limit"
+              control={control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid} className="w-auto gap-1">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      {...field}
+                      id="speed-limit-custom"
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      aria-label="Custom speed limit in MB/s"
+                      aria-invalid={fieldState.invalid}
+                      placeholder="MB/s"
+                      className="w-20"
+                    />
+                    <Button type="submit" size="sm" disabled={set.isPending}>
+                      Set
+                    </Button>
+                  </div>
+                  {fieldState.error && <FieldError errors={[fieldState.error]} />}
+                </Field>
+              )}
             />
-            <Button type="submit" size="sm" disabled={!valid || set.isPending}>
-              Set
-            </Button>
           </form>
         )}
       </div>
-      <p className="text-sm text-muted-foreground" data-testid="pace-line">
+      <p className="text-sm text-muted-foreground sm:pt-1.5" data-testid="pace-line">
         {paceLine(live)}
       </p>
     </div>

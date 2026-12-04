@@ -73,16 +73,19 @@ describe('the speed limit control', () => {
     await waitFor(() => expect(posted.limit).toEqual([{ limit_mbps: null }]))
   })
 
-  it('posts a custom value, and not an invalid one', async () => {
+  it('posts a custom value, and shows an error for an invalid one', async () => {
     stubApi({ 'POST /api/downloads/limit': record('limit', () => json(200, { ...OUT, limit_mbps: 3.5 })) })
     const user = userEvent.setup()
     renderControl()
     await user.click(screen.getByRole('combobox', { name: 'Speed limit' }))
     await user.click(await screen.findByRole('option', { name: 'Custom…' }))
     const input = screen.getByRole('spinbutton', { name: 'Custom speed limit in MB/s' })
-    expect(screen.getByRole('button', { name: 'Set' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(await screen.findByText('Enter a speed above 0 MB/s.')).toBeInTheDocument()
     await user.type(input, '0')
-    expect(screen.getByRole('button', { name: 'Set' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Set' }))
+    expect(await screen.findByText('Enter a speed above 0 MB/s.')).toBeInTheDocument()
+    expect(posted.limit).toBeUndefined()
     await user.clear(input)
     await user.type(input, '3.5')
     await user.click(screen.getByRole('button', { name: 'Set' }))

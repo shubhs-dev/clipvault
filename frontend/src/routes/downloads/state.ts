@@ -39,7 +39,6 @@ export function groupDownloads(state: State): Groups {
 /** A cap as the user typed it: "5", "2.5" (no trailing zeros). */
 const formatLimit = (mbps: number) => `${Number(mbps.toFixed(2))} MB/s`
 
-
 /** "3 at once · auto · 18.2 MB/s total" or "2 at once · limited to 5 MB/s". Decimal MB/s. */
 export function paceLine(p: State['pace']): string {
   const at = `${p.count} at once`
