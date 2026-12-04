@@ -93,7 +93,7 @@ most one sub-item.
 - [x] 2 Downloads
 - [x] 3 Encoding
 - [x] 4 Library tabs, facets, bulk trash
-- [ ] 5 Library layouts
+- [x] 5 Library layouts
 - [ ] 6 Naming (saved-as, recent pills, merge dialog)
 - [ ] 7 Polish sweep
 
@@ -105,6 +105,7 @@ most one sub-item.
 - 2026-12-04 step 2 (Downloads) done: PR `ui/downloads-tabs`. `Queue` (`routes/downloads/queue.tsx`) takes `tab` from the page and renders `PageTabs` + `EmptyState` per tab; the open tab's toolbar goes in `PageTabs`' `actions` (Clear finished on Done, Move N into library on Waiting). Row pattern for later steps: status badge + one main button + `⋯` `DropdownMenu` (`size="icon-sm"`, `aria-label="More actions"`) in one right-hand cluster. Tests wrap pages in a memory router (see `queue.test.tsx`). Shots and `shoot.py` in `shots/2/`.
 - 2026-12-04 step 3 (Encoding) done: PR #27 (`ui/encoding-tabs`). `PipelineControls` (Pause / Stop now… / Resume, the Now tab's toolbar), `PipelineNow` and `RecentResults` (a `Table`) in `routes/encoding/pipeline-panel.tsx`; `stateText` and `savedPercent` in `routes/encoding/format.ts` (helpers out of component files keep `react-refresh` lint quiet). The pipeline's state is a badge in `PageHeader`'s title. Destructive trigger pattern: `outline` + icon with `className="text-destructive"`, label ending in `…`. In the cloud: `apt-get install handbrake-cli` makes the e2e run (`CHROMIUM_PATH=/opt/pw-browsers/chromium`); it passed. Shots in `shots/3/`, taken with `shots/shoot.py` against `scripts/dev-library`.
 - 2026-12-04 step 4 (Library tabs, facets, bulk trash) done: PR #28 (`ui/library-tabs-trash`). `POST /api/library/trash-many` → `Library.trash_many`, per-id results; single and bulk trash share `Library._trash` (library lock held from check to row removal, `move_to_trash` only, Review items refused in bulk). No In review view (server `VIEWS`, `LIBRARY_TABS` in `lib/tabs.ts` used by the page and sidebar). Library page: `PageTabs param="view"` with the `FilterBar` inside the open tab; `selection-bar.tsx` (Clear · Move selected to Trash… · Merge selected…), selection also in Duplicates. `VideoCard`: the card `div` opens on click, its `<button>` is thumbnail + name, `onFacet` makes person/collection/resolution buttons that `stopPropagation` (a stretched `::after` overlay was tried and dropped: it blocks the filmstrip's pointer events). Page tests in `routes/library/index.test.tsx` (router with an `_app` layout id so `getRouteApi('/_app/library')` resolves). e2e 7/7. `shoot.py` takes `PATH::check=N;click=Name` steps. Shots in `shots/4/`.
+- 2026-12-04 step 5 (Library layouts) done: PR #29 (`ui/library-layouts`). `routes/library/layout.ts` (`useLayout`, localStorage key `clipvault.library.layout`, default `grid-m`), `layout-switch.tsx` (ToggleGroup in the All / Badly named tab toolbar), `video-table.tsx` (sortable headers → `sort`/`order`), `CardGrid size`, shared `facet-button.tsx`. Server sends `added` (file mtime) on every video. Tests reset with `localStorage.clear()` + `resetLayoutCache()`. Shots in `shots/5/`.
 
 ## Running in the cloud (from step 3)
 
