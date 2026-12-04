@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
 
 const MERGE_TEXT: Record<MergeJob['state'], string> = {
   queued: 'waiting',
@@ -23,11 +24,11 @@ const MERGE_TEXT: Record<MergeJob['state'], string> = {
 export function MergeJobs({ merges }: { merges: MergeJob[] }) {
   if (merges.length === 0) return null
   return (
-    <ul className="divide-y" aria-label="Merges">
+    <ItemGroup className="gap-2" aria-label="Merges">
       {merges.map((m) => (
         <MergeRow key={m.id} merge={m} />
       ))}
-    </ul>
+    </ItemGroup>
   )
 }
 
@@ -36,52 +37,52 @@ function MergeRow({ merge: m }: { merge: MergeJob }) {
   const finished = m.state !== 'queued' && m.state !== 'running'
   const dismiss = () => act.mutate(() => endpoints.merge.forget(m.id))
   return (
-    <li className="flex flex-col gap-1 py-2">
-      <div className="flex items-start justify-between gap-2">
-        <span className="min-w-0 font-medium break-words">
+    <Item variant="outline" size="sm" role="listitem">
+      <ItemContent className="min-w-0 max-sm:basis-full">
+        <ItemTitle className="line-clamp-none break-words">
           Merge {m.paths.length} parts → {m.name}
-        </span>
-        {/* The row's one visible action, with the rest in its ⋯ menu. */}
-        <div className="flex shrink-0 items-center gap-2">
-          <Badge variant={m.state === 'failed' ? 'destructive' : 'secondary'}>{MERGE_TEXT[m.state]}</Badge>
-          {m.state === 'unverified' ? (
-            <>
-              <ConfirmDialog
-                trigger={
-                  <Button size="sm" variant="outline">
-                    <Trash2 data-icon="inline-start" className="text-destructive" />
-                    Discard the join…
-                  </Button>
-                }
-                title="Discard the joined file?"
-                description="Its length couldn't be confirmed, so the parts were kept. The joined file goes to the Trash; the parts stay where they are."
-                confirmLabel="Discard"
-                destructive
-                onConfirm={() => endpoints.merge.discard(m.id)}
-              >
-                {m.output && <p className="text-sm break-all">{m.output}</p>}
-              </ConfirmDialog>
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" />}>
-                  <EllipsisVertical />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem disabled={act.isPending} onClick={dismiss}>
-                    Dismiss
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
-          ) : (
-            finished && (
-              <Button size="sm" variant="ghost" disabled={act.isPending} onClick={dismiss}>
-                Dismiss
-              </Button>
-            )
-          )}
-        </div>
-      </div>
-      {m.detail && <div className="text-muted-foreground text-xs break-words">{m.detail}</div>}
-    </li>
+        </ItemTitle>
+        {m.detail && <ItemDescription className="line-clamp-none text-xs break-words">{m.detail}</ItemDescription>}
+      </ItemContent>
+      {/* The row's one visible action, with the rest in its ⋯ menu. */}
+      <ItemActions className="max-sm:w-full max-sm:justify-end">
+        <Badge variant={m.state === 'failed' ? 'destructive' : 'secondary'}>{MERGE_TEXT[m.state]}</Badge>
+        {m.state === 'unverified' ? (
+          <>
+            <ConfirmDialog
+              trigger={
+                <Button size="sm" variant="outline">
+                  <Trash2 data-icon="inline-start" className="text-destructive" />
+                  Discard the join…
+                </Button>
+              }
+              title="Discard the joined file?"
+              description="Its length couldn't be confirmed, so the parts were kept. The joined file goes to the Trash; the parts stay where they are."
+              confirmLabel="Discard"
+              destructive
+              onConfirm={() => endpoints.merge.discard(m.id)}
+            >
+              {m.output && <p className="text-sm break-all">{m.output}</p>}
+            </ConfirmDialog>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" />}>
+                <EllipsisVertical />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem disabled={act.isPending} onClick={dismiss}>
+                  Dismiss
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        ) : (
+          finished && (
+            <Button size="sm" variant="ghost" disabled={act.isPending} onClick={dismiss}>
+              Dismiss
+            </Button>
+          )
+        )}
+      </ItemActions>
+    </Item>
   )
 }

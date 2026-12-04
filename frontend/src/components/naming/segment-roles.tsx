@@ -1,5 +1,6 @@
 import type { Role, Segment } from '@/api/models'
 import { ROLES } from './roles'
+import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 
@@ -16,7 +17,7 @@ const ROW: Record<Role, string> = {
   people: 'bg-role-people-muted',
   title: 'bg-muted',
   collection: 'bg-role-collection-muted',
-  skip: 'border border-dashed bg-transparent',
+  skip: 'border-dashed border-border bg-transparent',
 }
 const PRESSED: Record<Role, string> = {
   people: 'aria-pressed:border-role-people aria-pressed:bg-role-people aria-pressed:text-role-people-foreground',
@@ -42,45 +43,51 @@ export function SegmentRoles({ segments, onRole }: SegmentRolesProps) {
     .sort((a, b) => ORDER[a.segment.role] - ORDER[b.segment.role] || a.index - b.index)
 
   return (
-    <ol className="flex flex-col gap-1" aria-label="Segments">
+    <ItemGroup className="gap-1" aria-label="Segments">
       {ordered.map(({ segment, index }) => (
-        <li
+        <Item
           key={index}
+          role="listitem"
+          size="xs"
           data-role={segment.role}
-          className={cn('flex items-center justify-between gap-2 rounded-md py-0.5 pr-0.5 pl-2.5', ROW[segment.role])}
+          className={cn('flex-nowrap py-0.5 pr-0.5', ROW[segment.role])}
         >
-          <span
-            className={cn(
-              'min-w-0 text-sm break-words',
-              segment.role === 'skip' && 'text-muted-foreground line-through',
-            )}
-            title={segment.site ? "After the last | — usually the site's name" : undefined}
-          >
-            {segment.text}
-          </span>
-          <ToggleGroup
-            size="sm"
-            variant="outline"
-            spacing={0}
-            value={[segment.role]}
-            onValueChange={(value: string[]) => {
-              const role = ROLES.find((r) => r.role === value[0])?.role
-              if (role) onRole(index, role)
-            }}
-          >
-            {ROLES.map(({ role, key, label }) => (
-              <ToggleGroupItem
-                key={role}
-                value={role}
-                aria-label={`${segment.text}: ${label}`}
-                className={cn('w-8', PRESSED[role])}
-              >
-                {key}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-        </li>
+          <ItemContent className="min-w-0">
+            <ItemTitle
+              className={cn(
+                'line-clamp-none font-normal break-words',
+                segment.role === 'skip' && 'text-muted-foreground line-through',
+              )}
+              title={segment.site ? "After the last | — usually the site's name" : undefined}
+            >
+              {segment.text}
+            </ItemTitle>
+          </ItemContent>
+          <ItemActions>
+            <ToggleGroup
+              size="sm"
+              variant="outline"
+              spacing={0}
+              value={[segment.role]}
+              onValueChange={(value: string[]) => {
+                const role = ROLES.find((r) => r.role === value[0])?.role
+                if (role) onRole(index, role)
+              }}
+            >
+              {ROLES.map(({ role, key, label }) => (
+                <ToggleGroupItem
+                  key={role}
+                  value={role}
+                  aria-label={`${segment.text}: ${label}`}
+                  className={cn('w-8', PRESSED[role])}
+                >
+                  {key}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </ItemActions>
+        </Item>
       ))}
-    </ol>
+    </ItemGroup>
   )
 }

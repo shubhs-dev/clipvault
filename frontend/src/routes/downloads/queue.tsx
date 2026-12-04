@@ -10,6 +10,7 @@ import { PageTabs } from '@/components/page-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TabsContent } from '@/components/ui/tabs'
@@ -103,11 +104,11 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
             {groups[value].length === 0 ? (
               <EmptyState {...EMPTY[value]} />
             ) : (
-              <ul className="divide-y rounded-xl border px-4">
+              <ItemGroup className="gap-2" aria-label={DOWNLOAD_TAB_LABEL[value]}>
                 {groups[value].map((id) => (
                   <DownloadItem key={id} id={id} onName={onName} onReAdd={onReAdd} />
                 ))}
-              </ul>
+              </ItemGroup>
             )}
           </TabsContent>
         ))}
@@ -165,35 +166,37 @@ export const DownloadItem = memo(function DownloadItem({
   const canReAdd = row.status === 'failed' || row.status === 'cancelled'
 
   return (
-    <li className="flex flex-col gap-1.5 py-3" data-testid={`download-${id}`}>
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium break-words">{name}</div>
-          <div className="text-muted-foreground truncate text-xs" title={sub}>
-            {sub}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>{STATUS_TEXT[row.status]}</Badge>
-          {main}
-          {!active && (
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" />}>
-                <EllipsisVertical />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {canReAdd && <DropdownMenuItem onClick={() => onReAdd(row)}>Edit and re-add</DropdownMenuItem>}
-                <DropdownMenuItem variant="destructive" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.remove(id))}>
-                  Remove
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
-      </div>
-      {active && <Progress value={row.percent} aria-label={`${name}: downloaded`} />}
-      {stats && <div className="text-muted-foreground text-xs tabular-nums">{stats}</div>}
-      {row.error && <div className="text-destructive text-xs break-words">{row.error}</div>}
-    </li>
+    <Item variant="outline" size="sm" role="listitem" data-testid={`download-${id}`}>
+      <ItemContent className="min-w-0 max-sm:basis-full">
+        <ItemTitle className="line-clamp-none break-words">{name}</ItemTitle>
+        <ItemDescription className="truncate text-xs" title={sub}>
+          {sub}
+        </ItemDescription>
+      </ItemContent>
+      <ItemActions className="max-sm:w-full max-sm:justify-end">
+        <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>{STATUS_TEXT[row.status]}</Badge>
+        {main}
+        {!active && (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" />}>
+              <EllipsisVertical />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {canReAdd && <DropdownMenuItem onClick={() => onReAdd(row)}>Edit and re-add</DropdownMenuItem>}
+              <DropdownMenuItem variant="destructive" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.remove(id))}>
+                Remove
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </ItemActions>
+      {(active || stats || row.error) && (
+        <ItemFooter className="flex-col items-stretch gap-1.5">
+          {active && <Progress value={row.percent} aria-label={`${name}: downloaded`} />}
+          {stats && <div className="text-muted-foreground text-xs tabular-nums">{stats}</div>}
+          {row.error && <div className="text-destructive text-xs break-words">{row.error}</div>}
+        </ItemFooter>
+      )}
+    </Item>
   )
 })

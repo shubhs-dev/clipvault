@@ -6,8 +6,8 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { EmptyState } from '@/components/empty-state'
+import { Item, ItemContent, ItemDescription, ItemFooter, ItemTitle } from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { clockTime, humanSize, humanTimeLeft } from '@/lib/format'
@@ -102,12 +102,14 @@ export function PipelineNow({ pipeline: p }: { pipeline: Pipeline }) {
         </Alert>
       )}
       {cur ? (
-        <Card>
-          <CardContent className="flex flex-col gap-1.5">
-            <div className="font-medium break-words">{cur.file}</div>
-            <div className="text-muted-foreground text-xs">
+        <Item variant="outline">
+          <ItemContent className="min-w-0">
+            <ItemTitle className="line-clamp-none break-words">{cur.file}</ItemTitle>
+            <ItemDescription className="text-xs">
               {cur.step === 'encoding' ? `${cur.preset} · ${cur.encoder}` : 'checking the file…'}
-            </div>
+            </ItemDescription>
+          </ItemContent>
+          <ItemFooter className="flex-col items-stretch gap-1.5">
             <Progress value={cur.percent} aria-label={`Encoding ${cur.file}`} />
             <div className="text-muted-foreground text-xs tabular-nums">
               {[
@@ -120,8 +122,8 @@ export function PipelineNow({ pipeline: p }: { pipeline: Pipeline }) {
             </div>
             {line && <p className="text-muted-foreground mt-1.5">{line}</p>}
             {settingsLine}
-          </CardContent>
-        </Card>
+          </ItemFooter>
+        </Item>
       ) : (
         p.state !== 'disk_missing' && (
           <EmptyState icon={Clapperboard} title="Nothing encoding" description={line || undefined}>
