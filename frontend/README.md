@@ -1,6 +1,6 @@
 # clipvault frontend
 
-React 19 + Vite + TypeScript (strict) + Tailwind v4 + shadcn/ui (`base-nova`, Base UI),
+React 19 + Vite + TypeScript (strict) + Tailwind v4 + shadcn/ui (`base-rhea`, Base UI),
 TanStack Query and Router. `npm run build` writes it into `../src/clipvault/data/app/`
 (git-ignored package data), where clipvault serves it at `/`; the release workflow builds it
 into the wheel. The rules for this folder are in the repo's `AGENTS.md` ("Frontend").
@@ -70,7 +70,8 @@ the project's TypeScript 6.
   `nav-activity.tsx`: under Downloads and Encoding in the sidebar, a bar and a line while
   something downloads or encodes (a percent badge on the bottom nav's icons), and the tab title;
   each reads `lib/activity.ts` through `useLiveSelect`, so it re-renders only when what it shows
-  changes. `src/components/ui/` and `src/hooks/use-mobile.ts` are shadcn CLI output, untouched.
+  changes. `src/components/ui/` and `src/hooks/use-mobile.ts` are shadcn CLI output, untouched
+  but for one line: `scroll-area.tsx` loses its unused `React` import (`noUnusedLocals`).
 - Shared page parts: `page-header.tsx` (`PageHeader`: the slim sticky bar with the sidebar
   toggle, the page title and the page's actions on the right; `PageBody` under it),
   `page-tabs.tsx` (`PageTabs`: a page's tabs with counts, the open one in the URL) and
