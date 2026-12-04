@@ -1,6 +1,5 @@
-import { ArrowDown, ArrowUp, ChevronDown, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useState } from 'react'
-import type { Facet } from './facets'
+import { ArrowDown, ArrowUp, Search, SlidersHorizontal, X } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,10 +10,20 @@ import {
   ComboboxItem,
   ComboboxList,
 } from '@/components/ui/combobox'
+import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui/drawer'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { cn } from '@/lib/utils'
+import { useIsPhone } from '@/hooks/use-phone'
+import type { Facet } from './facets'
 import {
   RESOLUTIONS,
   SORTS,
@@ -42,12 +51,13 @@ interface FilterBarProps {
 
 /**
  * The Library's filters, all reading and writing the URL's search params (the views are the
- * page's tabs): a search box, and (behind a "Filters" button on a phone, always open from
- * `md`) person, collection, resolution and sort. Person and collection are picked from the library's own lists, so the
+ * page's tabs): a search box, and (in a bottom drawer behind a "Filters" button on a phone,
+ * always shown from `md`) person, collection, resolution and sort. Person and collection are picked from the library's own lists, so the
  * server matches exactly what was picked.
  */
 export function FilterBar({ search, onChange, people, collections, desc }: FilterBarProps) {
   const [open, setOpen] = useState(false)
+  const phone = useIsPhone()
   const active = activeFilters(search)
   const filtering = takesFilters(search.view)
 
@@ -57,17 +67,9 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
         <div className="flex gap-2">
           <SearchBox q={search.q} onSearch={(q) => onChange({ q }, { replace: true })} />
           {filtering && (
-            <Button
-              type="button"
-              variant="outline"
-              className="md:hidden"
-              aria-expanded={open}
-              aria-controls="library-filters"
-              onClick={() => setOpen((o) => !o)}
-            >
-              <SlidersHorizontal />
+            <Button type="button" variant="outline" className="md:hidden" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+              <SlidersHorizontal data-icon="inline-start" />
               Filters{active > 0 && ` (${active})`}
-              <ChevronDown className={open ? 'rotate-180' : ''} />
             </Button>
           )}
         </div>
@@ -83,78 +85,124 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
       )}
 
       {filtering && (
-        // From md the filters are always shown; below, the Filters button folds them away.
-        <div id="library-filters" className={cn(open ? 'block' : 'hidden', 'md:block')}>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <PickFilter
-                label="Person"
-                allLabel="Everyone"
-                facets={people}
-                value={search.person}
-                onPick={(person) => onChange({ person })}
-              />
-              <PickFilter
-                label="Collection"
-                allLabel="All collections"
-                facets={collections}
-                value={search.collection}
-                onPick={(collection) => onChange({ collection })}
-              />
-              <Field>
-                <FieldLabel htmlFor="library-resolution">Resolution</FieldLabel>
+        <PhoneDrawer
+          phone={phone}
+          open={open}
+          onOpenChange={setOpen}
+          onClear={
+            active > 0
+              ? () => onChange({ person: undefined, collection: undefined, resolution: undefined, tag: undefined, sort: undefined, order: undefined })
+              : undefined
+          }
+        >
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+            <PickFilter
+              label="Person"
+              allLabel="Everyone"
+              facets={people}
+              value={search.person}
+              onPick={(person) => onChange({ person })}
+            />
+            <PickFilter
+              label="Collection"
+              allLabel="All collections"
+              facets={collections}
+              value={search.collection}
+              onPick={(collection) => onChange({ collection })}
+            />
+            <Field>
+              <FieldLabel htmlFor="library-resolution">Resolution</FieldLabel>
+              <Select
+                items={RESOLUTION_ITEMS}
+                value={search.resolution ?? ANY}
+                onValueChange={(v) => onChange({ resolution: v === ANY ? undefined : (v ?? undefined) })}
+              >
+                <SelectTrigger id="library-resolution" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {RESOLUTION_ITEMS.map((r) => (
+                    <SelectItem key={r.value} value={r.value}>
+                      {r.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="library-sort">Sort</FieldLabel>
+              <div className="flex gap-2">
                 <Select
-                  items={RESOLUTION_ITEMS}
-                  value={search.resolution ?? ANY}
-                  onValueChange={(v) => onChange({ resolution: v === ANY ? undefined : (v ?? undefined) })}
+                  items={SORT_ITEMS}
+                  value={search.sort ?? 'name'}
+                  // A new order starts in its own natural direction, so `order` is dropped.
+                  onValueChange={(sort) => onChange({ sort: (sort ?? undefined) as Sort | undefined, order: undefined })}
                 >
-                  <SelectTrigger id="library-resolution" className="w-full">
+                  <SelectTrigger id="library-sort" className="min-w-0 flex-1">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {RESOLUTION_ITEMS.map((r) => (
-                      <SelectItem key={r.value} value={r.value}>
-                        {r.label}
+                    {SORT_ITEMS.map((s) => (
+                      <SelectItem key={s.value} value={s.value}>
+                        {s.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="library-sort">Sort</FieldLabel>
-                <div className="flex gap-2">
-                  <Select
-                    items={SORT_ITEMS}
-                    value={search.sort ?? 'name'}
-                    // A new order starts in its own natural direction, so `order` is dropped.
-                    onValueChange={(sort) => onChange({ sort: (sort ?? undefined) as Sort | undefined, order: undefined })}
-                  >
-                    <SelectTrigger id="library-sort" className="min-w-0 flex-1">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {SORT_ITEMS.map((s) => (
-                        <SelectItem key={s.value} value={s.value}>
-                          {s.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon"
-                    aria-label={desc ? 'Descending, switch to ascending' : 'Ascending, switch to descending'}
-                    disabled={desc === undefined}
-                    onClick={() => onChange({ order: desc ? 'asc' : 'desc' })}
-                  >
-                    {desc ? <ArrowDown /> : <ArrowUp />}
-                  </Button>
-                </div>
-              </Field>
-            </div>
-        </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={desc ? 'Descending, switch to ascending' : 'Ascending, switch to descending'}
+                  disabled={desc === undefined}
+                  onClick={() => onChange({ order: desc ? 'asc' : 'desc' })}
+                >
+                  {desc ? <ArrowDown /> : <ArrowUp />}
+                </Button>
+              </div>
+            </Field>
+          </div>
+        </PhoneDrawer>
       )}
     </div>
+  )
+}
+
+/** On a phone the filters sit in a bottom drawer, which the list updates behind; from `md`
+ * they're shown in place. */
+function PhoneDrawer({
+  phone,
+  open,
+  onOpenChange,
+  onClear,
+  children,
+}: {
+  phone: boolean
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Clears every filter; absent while none is set. */
+  onClear?: () => void
+  children: ReactNode
+}) {
+  if (!phone) return children
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
+      <DrawerContent>
+        <DrawerHeader>
+          <DrawerTitle>Filters</DrawerTitle>
+          <DrawerDescription>The library updates as you pick.</DrawerDescription>
+        </DrawerHeader>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+        <DrawerFooter className="rounded-b-[inherit] border-t bg-muted/50 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <DrawerClose render={<Button type="button" />}>Done</DrawerClose>
+          {onClear && (
+            <Button type="button" variant="outline" onClick={onClear}>
+              Clear filters
+            </Button>
+          )}
+        </DrawerFooter>
+      </DrawerContent>
+    </Drawer>
   )
 }
 

@@ -80,7 +80,10 @@ the project's TypeScript 6.
   toggle, the page title and the page's actions on the right; `PageBody` under it),
   `page-tabs.tsx` (`PageTabs`: a page's tabs with counts, the open one in the URL),
   `empty-state.tsx` (`EmptyState`, over shadcn `Empty`, for every "nothing here") and `hint.tsx`
-  (`Hint`, shadcn's `Tooltip` around one element, for what a `title` attribute would say). Tests render
+  (`Hint`, shadcn's `Tooltip` around one element, for what a `title` attribute would say).
+  `responsive-dialog.tsx`: the video and merge forms are a `Dialog` on desktop and a bottom
+  `Drawer` on phones (`hooks/use-phone.ts` reads the breakpoint on the first render, so a
+  dialog never opens and then turns into a drawer); the Library's phone filters are a drawer too. Tests render
   pages inside `test/shell.tsx`, the sidebar and tooltip context the shell gives them.
 - `src/routes/add/`: the Add screen, in tabs (`?tab=`): One link (the add form) and Many links
   (`bulk-paste.tsx`), both in `routes/downloads/`; a link or row that arrives while Many links is
