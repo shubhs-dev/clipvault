@@ -4,12 +4,20 @@ import type { ReactElement } from 'react'
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import { vi } from 'vitest'
 import { createQueryClient } from '@/lib/query-client'
+import { Shell } from './shell'
 
 /** Render inside a fresh QueryClient (the app's own setup, toasts included). */
 export function renderWithClient(ui: ReactElement) {
   const queryClient = createQueryClient()
   queryClient.setDefaultOptions({ queries: { retry: false } })
-  return { queryClient, ...render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>) }
+  return {
+    queryClient,
+    ...render(
+      <QueryClientProvider client={queryClient}>
+        <Shell>{ui}</Shell>
+      </QueryClientProvider>,
+    ),
+  }
 }
 
 export function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
@@ -52,7 +60,7 @@ export function renderWithRouter(ui: ReactElement) {
   queryClient.setDefaultOptions({ queries: { retry: false } })
   const root = createRootRoute({ component: Outlet })
   const routeTree = root.addChildren([
-    createRoute({ getParentRoute: () => root, path: '/', component: () => ui }),
+    createRoute({ getParentRoute: () => root, path: '/', component: () => <Shell>{ui}</Shell> }),
     createRoute({ getParentRoute: () => root, path: '/library', component: () => <p>library page</p> }),
   ])
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) })

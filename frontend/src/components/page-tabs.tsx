@@ -35,7 +35,7 @@ export function PageTabs<T extends string>({ tabs, value, param = 'tab', actions
     <Tabs
       value={open}
       onValueChange={(next: T) =>
-        void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, [param]: next }) } as never)
+        void navigate({ to: '.', search: (prev: Record<string, unknown>) => ({ ...prev, [param]: next }) })
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

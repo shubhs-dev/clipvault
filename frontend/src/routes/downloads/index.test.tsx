@@ -7,6 +7,7 @@ import { applyState } from '@/api/events'
 import type { DownloadRow, State } from '@/api/models'
 import { createQueryClient } from '@/lib/query-client'
 import { clearHandoff, getHandoff } from '@/routes/add/handoff'
+import { Shell } from '@/test/shell'
 import { DownloadsPage } from '.'
 
 const row = (id: number, status: DownloadRow['status']): DownloadRow => ({
@@ -40,7 +41,9 @@ function renderPage() {
   })
   render(
     <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
+      <Shell>
+        <RouterProvider router={router} />
+      </Shell>
     </QueryClientProvider>,
   )
 }
