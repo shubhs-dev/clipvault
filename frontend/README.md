@@ -106,8 +106,9 @@ the project's TypeScript 6.
   click on the card opens the video, its button is the thumbnail and name; each person, the
   collection and the resolution are buttons that set their filter and stop the click; the
   selection checkbox is a sibling), `duplicates.tsx` (sets with why, "Not the same video"), `parts-view.tsx` (sets,
-  "Not parts", Merge), `merge-dialog.tsx` (parts in join order, concatvid's notes, the name
-  form, a confirmation), `video-dialog.tsx` (details, Open and Show in Finder when `/api/me`
+  "Not parts", Merge), `merge-dialog.tsx` (wide, two columns from `md`: parts in join
+  order and concatvid's notes on the left, saved-as and the name form on the right; the body
+  scrolls between a fixed header and a pinned `DialogFooter`, so Merge stays in view), `video-dialog.tsx` (details, Open and Show in Finder when `/api/me`
   says `local`, otherwise Download; Trash through `ConfirmDialog`; Rename with the shared name
   form). Merge progress is the live state's `pipeline.merges` (`components/merge-jobs.tsx`,
   also on Encoding). `useEvents()` refetches the Library when a merge finishes, the pipeline
@@ -115,7 +116,10 @@ the project's TypeScript 6.
 - Shared, for every screen:
   - `components/naming/`: `NameFields` (People / Title / Collection with library
     autocomplete, the server's match chips, known-name pills applied only while the title is
-    the one they were worked out on, fill-ins), `NamePreview` (stem, problems, `same_as`),
+    the one they were worked out on, the last five people and collections saved in this
+    browser (`recent.ts`, localStorage; recorded from the server's verdict on each save:
+    add, rename, merge, Keep both), fill-ins), `NamePreview` (the "Will be saved as" block:
+    the whole file name in monospace with Copy, its problems under it, `same_as`),
     `SegmentRoles`, `SuggestInput`. The rename and merge forms reuse `NameFields` +
     `NamePreview` through `use-name-form.ts` (react-hook-form + zod, and the server's verdict
     from `/api/name/fields` with `fill_unknown`, plus the video's `path` so it isn't its own

@@ -9,6 +9,7 @@ import { meQuery, useLibraryVideo } from "@/api/queries";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { NameFields } from "@/components/naming/name-fields";
 import { NamePreview } from "@/components/naming/name-preview";
+import { rememberNames } from "@/components/naming/recent";
 import { useNameForm } from "@/components/naming/use-name-form";
 import { Thumbnail } from "@/components/thumbnail";
 import { Button } from "@/components/ui/button";
@@ -164,6 +165,7 @@ function VideoDetails({
     },
     meta: { quiet: true },
     onSuccess: (moved) => {
+      rememberNames(draft);
       toast.success(
         `Renamed: now in ${moved.folder === "." ? "the library root" : moved.folder}`,
       );

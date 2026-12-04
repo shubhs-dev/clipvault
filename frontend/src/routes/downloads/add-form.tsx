@@ -10,6 +10,7 @@ import { keys } from '@/api/keys'
 import type { DownloadRow, NameOut, Role, Seen } from '@/api/models'
 import { NameFields, type NameValues } from '@/components/naming/name-fields'
 import { NamePreview } from '@/components/naming/name-preview'
+import { rememberNames } from '@/components/naming/recent'
 import { withRole } from '@/components/naming/roles'
 import { SegmentRoles } from '@/components/naming/segment-roles'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -162,6 +163,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: A
     },
     onSuccess: async () => {
       toast.success(`Queued ${draft?.stem || 'the video'}`)
+      if (draft?.stem) rememberNames(draft)
       if (reAdd && !naming) {
         // The new download is queued either way; only the old entry may be left behind.
         try {
