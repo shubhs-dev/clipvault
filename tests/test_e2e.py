@@ -197,7 +197,11 @@ def test_the_downloads_and_encoding_pages(page, clipvault):
     expect(page.get_by_role("button", name="Clear finished")).to_have_count(0)
     page.get_by_role("link", name="Encoding").first.click()
     expect(page).to_have_url(f"{url}/encoding")
-    expect(page.get_by_text("Recent results", exact=True)).to_be_visible()
+    # Now is the first tab; Results is a table of what the pipeline finished.
+    expect(page.get_by_role("tab", name="Now")).to_have_attribute("aria-selected", "true")
+    page.get_by_role("tab", name=re.compile("^Results")).click()
+    expect(page).to_have_url(f"{url}/encoding?tab=results")
+    expect(page.get_by_role("tab", name=re.compile("^Results"))).to_have_attribute("aria-selected", "true")
 
 
 def test_rename_a_video(page, clipvault):

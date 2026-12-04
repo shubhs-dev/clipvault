@@ -1,25 +1,18 @@
 import { useMutation } from '@tanstack/react-query'
-import { HardDrive } from 'lucide-react'
+import { Clapperboard, HardDrive, OctagonX, Pause, Play } from 'lucide-react'
 import { endpoints } from '@/api/endpoints'
 import type { Pipeline, RecentFile } from '@/api/models'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
+import { EmptyState } from '@/components/empty-state'
 import { Progress } from '@/components/ui/progress'
-import { clockTime, humanTimeLeft } from '@/lib/format'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { clockTime, humanSize, humanTimeLeft } from '@/lib/format'
+import { savedPercent } from './format'
 
-const STATE_TEXT: Record<string, string> = {
-  starting: 'starting',
-  scanning: 'scanning',
-  encoding: 'encoding',
-  idle: 'idle',
-  paused: 'paused',
-  outside_hours: 'outside hours',
-  high_load: 'high load',
-  disk_missing: 'disk missing',
-}
 const RESULT_TEXT: Record<string, string> = {
   sorted: 'sorted',
   review: 'to review',
@@ -41,13 +34,54 @@ function nextLine(p: Pipeline): string {
   return ''
 }
 
-/** The encode pipeline: its state, the file being encoded, what's next and its settings,
- * with Pause / Stop now / Resume. */
-export function PipelinePanel({ pipeline: p }: { pipeline: Pipeline }) {
+/** Pause / Stop now / Resume: the Now tab's toolbar. */
+export function PipelineControls({ pipeline: p }: { pipeline: Pipeline }) {
   const control = useMutation({ mutationFn: (call: () => Promise<unknown>) => call() })
-
   const cur = p.current
-  const state = p.paused && p.state === 'encoding' ? 'pausing after this file' : (STATE_TEXT[p.state] ?? p.state)
+  return (
+    <>
+      {!p.paused && (
+        <Button size="sm" variant="outline" disabled={control.isPending} onClick={() => control.mutate(endpoints.pipeline.pause)}>
+          <Pause data-icon="inline-start" />
+          Pause
+        </Button>
+      )}
+      {!(p.paused && !cur) && (
+        <ConfirmDialog
+          trigger={
+            <Button size="sm" variant="outline">
+              <OctagonX data-icon="inline-start" className="text-destructive" />
+              Stop now…
+            </Button>
+          }
+          title="Stop encoding now?"
+          description="The current encode stops and its file is left as it was; nothing else starts until you resume."
+          confirmLabel="Stop now"
+          destructive
+          onConfirm={endpoints.pipeline.stop}
+        >
+          {cur && (
+            <p className="text-sm break-words">
+              Encoding <span className="font-medium">{cur.file}</span>
+              {cur.step === 'encoding' && ` (${cur.percent.toFixed(0)}%)`}
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
+      {p.paused && (
+        <Button size="sm" disabled={control.isPending} onClick={() => control.mutate(endpoints.pipeline.resume)}>
+          <Play data-icon="inline-start" />
+          Resume
+        </Button>
+      )}
+    </>
+  )
+}
+
+/** The Now tab: a missing disk, the file being encoded, what's next and the pipeline's
+ * settings; an empty state while nothing is encoding. */
+export function PipelineNow({ pipeline: p }: { pipeline: Pipeline }) {
+  const cur = p.current
   const line = nextLine(p)
   const settings = [
     p.settings.interval != null && `every ${p.settings.interval}s`,
@@ -55,54 +89,21 @@ export function PipelinePanel({ pipeline: p }: { pipeline: Pipeline }) {
     p.settings.hours && `hours ${p.settings.hours}`,
     p.settings.max_load != null && `max load ${p.settings.max_load}`,
   ].filter(Boolean)
+  const settingsLine = settings.length > 0 && <p className="text-muted-foreground text-xs">{settings.join(' · ')}</p>
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          Encoding <Badge variant={p.state === 'disk_missing' ? 'destructive' : 'secondary'}>{state}</Badge>
-        </CardTitle>
-        <CardAction className="flex gap-1.5">
-          {!p.paused && (
-            <Button size="sm" variant="outline" disabled={control.isPending} onClick={() => control.mutate(endpoints.pipeline.pause)}>
-              Pause
-            </Button>
-          )}
-          {!(p.paused && !cur) && (
-            <ConfirmDialog
-              trigger={<Button size="sm" variant="outline">Stop now</Button>}
-              title="Stop encoding now?"
-              description="The current encode stops and its file is left as it was; nothing else starts until you resume."
-              confirmLabel="Stop now"
-              destructive
-              onConfirm={endpoints.pipeline.stop}
-            >
-              {cur && (
-                <p className="text-sm break-words">
-                  Encoding <span className="font-medium">{cur.file}</span>
-                  {cur.step === 'encoding' && ` (${cur.percent.toFixed(0)}%)`}
-                </p>
-              )}
-            </ConfirmDialog>
-          )}
-          {p.paused && (
-            <Button size="sm" disabled={control.isPending} onClick={() => control.mutate(endpoints.pipeline.resume)}>
-              Resume
-            </Button>
-          )}
-        </CardAction>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 text-sm">
-        {p.state === 'disk_missing' && (
-          <Alert variant="destructive">
-            <HardDrive />
-            <AlertDescription>
-              {p.detail} isn't there. Is the library's disk connected? Nothing is synced or encoded until it's back.
-            </AlertDescription>
-          </Alert>
-        )}
-        {cur && (
-          <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-3 text-sm">
+      {p.state === 'disk_missing' && (
+        <Alert variant="destructive">
+          <HardDrive />
+          <AlertDescription>
+            {p.detail} isn't there. Is the library's disk connected? Nothing is synced or encoded until it's back.
+          </AlertDescription>
+        </Alert>
+      )}
+      {cur ? (
+        <Card>
+          <CardContent className="flex flex-col gap-1.5">
             <div className="font-medium break-words">{cur.file}</div>
             <div className="text-muted-foreground text-xs">
               {cur.step === 'encoding' ? `${cur.preset} · ${cur.encoder}` : 'checking the file…'}
@@ -117,51 +118,66 @@ export function PipelinePanel({ pipeline: p }: { pipeline: Pipeline }) {
                 .filter(Boolean)
                 .join(' · ')}
             </div>
-          </div>
-        )}
-        {line && <p className="text-muted-foreground">{line}</p>}
-        {settings.length > 0 && <p className="text-muted-foreground text-xs">{settings.join(' · ')}</p>}
-      </CardContent>
-    </Card>
+            {line && <p className="text-muted-foreground mt-1.5">{line}</p>}
+            {settingsLine}
+          </CardContent>
+        </Card>
+      ) : (
+        p.state !== 'disk_missing' && (
+          <EmptyState icon={Clapperboard} title="Nothing encoding" description={line || undefined}>
+            {settingsLine}
+          </EmptyState>
+        )
+      )}
+    </div>
   )
 }
 
-/** The files the pipeline finished (the server keeps the last 30), newest first, and Clear. */
+/** The files the pipeline finished (the server keeps the last 30), newest first: what became of
+ * each, its size before and after, where it went, and why it failed. */
 export function RecentResults({ recent }: { recent: RecentFile[] }) {
-  const clear = useMutation({ mutationFn: endpoints.pipeline.clearRecent })
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Recent results</CardTitle>
-        {recent.length > 0 && (
-          <CardAction>
-            <Button size="sm" variant="ghost" disabled={clear.isPending} onClick={() => clear.mutate()}>
-              Clear
-            </Button>
-          </CardAction>
-        )}
-      </CardHeader>
-      <CardContent>
-        {recent.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No recent results.</p>
-        ) : (
-          <ul className="flex flex-col gap-1.5" aria-label="Recent results">
-            {recent.map((r) => (
-              <RecentRow key={`${r.at}-${r.file}`} result={r} />
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+    <div className="rounded-xl border">
+      <Table aria-label="Recent results">
+        <TableHeader>
+          <TableRow>
+            <TableHead className="pl-4">File</TableHead>
+            <TableHead>Result</TableHead>
+            <TableHead className="text-right">Size</TableHead>
+            <TableHead className="text-right">Saved</TableHead>
+            <TableHead>Saved in</TableHead>
+            <TableHead className="pr-4 text-right">Time</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {recent.map((r) => (
+            <RecentRow key={`${r.at}-${r.file}`} result={r} />
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   )
 }
 
 function RecentRow({ result: r }: { result: RecentFile }) {
+  const size = r.original_size
+    ? r.compressed_size
+      ? `${humanSize(r.original_size)} → ${humanSize(r.compressed_size)}`
+      : humanSize(r.original_size)
+    : ''
   return (
-    <li className="flex items-center gap-2 text-xs" title={[r.file, r.reason].filter(Boolean).join(' — ')}>
-      <Badge variant={r.status === 'failed' ? 'destructive' : 'outline'}>{RESULT_TEXT[r.status] ?? r.status}</Badge>
-      <span className="min-w-0 flex-1 truncate">{r.path || r.file}</span>
-      <span className="text-muted-foreground tabular-nums">{clockTime(r.at)}</span>
-    </li>
+    <TableRow>
+      <TableCell className="max-w-72 pl-4 whitespace-normal">
+        <div className="font-medium break-words">{r.file}</div>
+        {r.reason && <div className="text-muted-foreground text-xs break-words">{r.reason}</div>}
+      </TableCell>
+      <TableCell>
+        <Badge variant={r.status === 'failed' ? 'destructive' : 'outline'}>{RESULT_TEXT[r.status] ?? r.status}</Badge>
+      </TableCell>
+      <TableCell className="text-right tabular-nums">{size || '—'}</TableCell>
+      <TableCell className="text-right tabular-nums">{savedPercent(r) || '—'}</TableCell>
+      <TableCell className="text-muted-foreground max-w-72 text-xs whitespace-normal break-all">{r.path || '—'}</TableCell>
+      <TableCell className="text-muted-foreground pr-4 text-right tabular-nums">{clockTime(r.at)}</TableCell>
+    </TableRow>
   )
 }
