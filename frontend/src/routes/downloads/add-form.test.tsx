@@ -87,6 +87,18 @@ const segmentOrder = () =>
     .map((li) => li.firstElementChild?.textContent)
 
 describe('AddForm', () => {
+  it('waits for a title before showing the name fields, unless asked for them', async () => {
+    serve()
+    renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    const empty = screen.getByRole('region', { name: 'Will be saved as' })
+    expect(empty).toHaveTextContent(/Paste the page's title/)
+    expect(screen.queryByLabelText('People')).not.toBeInTheDocument()
+    await userEvent.click(within(empty).getByRole('button', { name: 'Name it yourself' }))
+    expect(screen.getByLabelText('People')).toBeInTheDocument()
+    // No title, no name yet: Unknown is offered beside each empty field.
+    expect(within(screen.getByRole('group', { name: 'Title fill-ins' })).getByRole('button', { name: 'Unknown' })).toBeInTheDocument()
+  })
+
   it("lists the server's segments people → title → collection → skipped, and fills the fields from its answer", async () => {
     serve()
     renderWithClient(<AddForm naming={null} onDone={() => {}} />)
@@ -138,7 +150,9 @@ describe('AddForm', () => {
     const title = screen.getByLabelText('Title')
     await user.click(title)
     await user.keyboard('{End} with Dave')
-    const people = screen.getByRole('group', { name: 'People in the title' })
+    // The row of pills shows once the title gives a name away (People holds Erin, so no
+    // Unknown fill-in before that).
+    const people = await screen.findByRole('group', { name: 'People in the title' })
     await user.click(await within(people).findByRole('button', { name: 'Dave' }))
     expect(screen.getByLabelText('People')).toHaveValue('Erin, Dave')
     expect(title).toHaveValue('TravelChannel42 - Tokyo Alleys')

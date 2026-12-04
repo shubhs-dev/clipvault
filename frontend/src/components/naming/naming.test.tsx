@@ -51,13 +51,14 @@ describe('recent names', () => {
     renderWithClient(<Form initial={{ people: 'Alice', title: 'Carol Day', collection: '' }} answer={answer} />)
 
     const people = screen.getByRole('group', { name: 'People in the title' })
-    // Alice is in the field and Carol is the title's own pill: only Bob is a recent one.
-    expect(within(people).getAllByRole('button').map((b) => b.textContent)).toEqual(['+ Carol', 'Bob', 'Unknown'])
+    // Alice is in the field and Carol is the title's own pill: only Bob is a recent one. The
+    // field holds a name, so no Unknown fill-in.
+    expect(within(people).getAllByRole('button').map((b) => b.textContent)).toEqual(['+ Carol', 'Bob'])
     await userEvent.click(within(people).getByRole('button', { name: 'Bob' }))
     expect(screen.getByTestId('people')).toHaveTextContent('Alice, Bob')
 
     const collections = screen.getByRole('group', { name: 'Collections in the title' })
-    // Clips is a fill-in already.
+    // The field is empty, so Clips is a fill-in already.
     expect(within(collections).getAllByRole('button').map((b) => b.textContent)).toEqual(['Lakes', 'Unknown', 'Clips'])
     await userEvent.click(within(collections).getByRole('button', { name: 'Lakes' }))
     expect(screen.getByTestId('collection')).toHaveTextContent('Lakes')

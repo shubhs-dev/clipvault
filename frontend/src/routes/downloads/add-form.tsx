@@ -25,7 +25,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
@@ -191,24 +191,30 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: A
       else save.mutate()
     })
 
+  // Nothing to name yet: no title to work from, and no name typed.
+  const nothingYet = !hasTitle && mode === 'segments'
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{naming ? 'Name a download' : reAdd ? 'Re-add a download' : 'Add a download'}</CardTitle>
-        {reAdd && !naming && (
-          <CardDescription>Change the link or name and queue it again. The old entry is replaced.</CardDescription>
-        )}
-        <CardAction>
-          <Button type="button" variant="ghost" size="sm" onClick={onDone}>
-            {naming ? 'Stop naming' : 'Clear'}
-          </Button>
-        </CardAction>
-      </CardHeader>
+    // overflow-visible: the action bar sticks to the bottom of the scroller, which a clipping
+    // card would stop.
+    <Card className="overflow-visible pb-0">
+      {(naming || reAdd) && (
+        // Adding a new link needs no heading (the page says Add); naming or re-adding one does.
+        <CardHeader>
+          <CardTitle>{naming ? 'Name a download' : 'Re-add a download'}</CardTitle>
+          {reAdd && !naming && (
+            <CardDescription>Change the link or name and queue it again. The old entry is replaced.</CardDescription>
+          )}
+        </CardHeader>
+      )}
       <CardContent>
+        {/* Two columns from lg, so the whole form fits on one screen: what was pasted on the
+            left, the name it makes on the right. */}
         <form
+          id="add-form"
           onSubmit={submit(false)}
           autoComplete="off"
-          className="grid gap-4 lg:grid-cols-2 lg:gap-x-8"
+          className="grid gap-6 lg:grid-cols-2 lg:gap-x-8"
           aria-label="Add a download"
         >
           <div className="flex flex-col gap-3">
@@ -266,19 +272,26 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: A
           </div>
 
           <div className="flex flex-col gap-3">
-            <NameFields idPrefix="add" values={shown} onEdit={editFields} draft={draft} basis={basis} compact />
-            <NamePreview draft={draft} empty="Named after the video's own title" />
-
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={!ready || save.isPending}>
-                {naming ? 'Save and queue' : 'Add to queue'}
-              </Button>
-              {hasUrl && !complete && (
-                <Button type="button" variant="ghost" disabled={save.isPending} onClick={submit(true)}>
-                  Download anyway
+            {nothingYet ? (
+              <section
+                aria-label="Will be saved as"
+                className="text-muted-foreground flex flex-col justify-center gap-1 rounded-lg border border-dashed p-5 text-sm lg:min-h-full"
+              >
+                <h3 className="text-foreground font-medium">Will be saved as</h3>
+                <p>
+                  Paste the page's title and clipvault works out the name: who's in it, the title and the collection.
+                  Without one, the video keeps its own title.
+                </p>
+                <Button type="button" variant="outline" size="sm" className="mt-2 self-start" onClick={() => setMode('fields')}>
+                  Name it yourself
                 </Button>
-              )}
-            </div>
+              </section>
+            ) : (
+              <>
+                <NamePreview draft={draft} empty="Named after the video's own title" />
+                <NameFields idPrefix="add" values={shown} onEdit={editFields} draft={draft} basis={basis} compact />
+              </>
+            )}
           </div>
         </form>
         <AlertDialog open={confirming} onOpenChange={setConfirming}>
@@ -316,6 +329,23 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone }: A
           </AlertDialogContent>
         </AlertDialog>
       </CardContent>
+      {/* Pinned to the bottom of the screen while the form runs past it (above the phone's
+          bottom nav, BottomNav in app-shell.tsx: 3.5rem), like a dialog's footer. */}
+      <CardFooter className="bg-muted sticky bottom-0 z-10 justify-between gap-2 border-t py-3 [.border-t]:pt-3 max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]">
+        <Button type="button" variant="ghost" onClick={onDone}>
+          {naming ? 'Stop naming' : 'Clear'}
+        </Button>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {hasUrl && !complete && (
+            <Button type="button" variant="ghost" disabled={save.isPending} onClick={submit(true)}>
+              Download anyway
+            </Button>
+          )}
+          <Button type="submit" form="add-form" disabled={!ready || save.isPending}>
+            {naming ? 'Save and queue' : 'Add to queue'}
+          </Button>
+        </div>
+      </CardFooter>
     </Card>
   )
 }

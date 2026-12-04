@@ -1,13 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation } from '@tanstack/react-query'
-import { ChevronDown } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { endpoints } from '@/api/endpoints'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -33,43 +31,36 @@ export function BulkPaste() {
   })
 
   return (
-    <Card size="sm">
+    <Card className="pb-0">
       <CardContent>
-        <Collapsible>
-          <CollapsibleTrigger render={<Button variant="ghost" className="w-full justify-between" />}>
-            Paste many links
-            <ChevronDown className="transition-transform in-data-[panel-open]:rotate-180" />
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <form onSubmit={handleSubmit(({ urls }) => add.mutate(urls))} className="flex flex-col gap-3 pt-3">
-              <Controller
-                name="urls"
-                control={control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="bulk-urls">Links</FieldLabel>
-                    <Textarea
-                      {...field}
-                      id="bulk-urls"
-                      rows={4}
-                      spellCheck={false}
-                      placeholder={'https://…\nhttps://…'}
-                      aria-invalid={fieldState.invalid}
-                    />
-                    <FieldDescription>
-                      One per line. Each one's title is fetched, then it waits under Needs a name.
-                    </FieldDescription>
-                    {fieldState.error && <FieldError errors={[fieldState.error]} />}
-                  </Field>
-                )}
-              />
-              <Button type="submit" disabled={add.isPending} className="self-start">
-                Fetch titles
-              </Button>
-            </form>
-          </CollapsibleContent>
-        </Collapsible>
+        <form id="bulk-paste" onSubmit={handleSubmit(({ urls }) => add.mutate(urls))}>
+          <Controller
+            name="urls"
+            control={control}
+            render={({ field, fieldState }) => (
+              <Field data-invalid={fieldState.invalid}>
+                <FieldLabel htmlFor="bulk-urls">Links</FieldLabel>
+                <Textarea
+                  {...field}
+                  id="bulk-urls"
+                  rows={6}
+                  spellCheck={false}
+                  placeholder={'https://…\nhttps://…'}
+                  aria-invalid={fieldState.invalid}
+                />
+                <FieldDescription>One per line. Each one's title is fetched, then it waits under Needs a name.</FieldDescription>
+                {fieldState.error && <FieldError errors={[fieldState.error]} />}
+              </Field>
+            )}
+          />
+        </form>
       </CardContent>
+      {/* The same action bar as the one-link form. */}
+      <CardFooter className="bg-muted justify-end border-t py-3 [.border-t]:pt-3">
+        <Button type="submit" form="bulk-paste" disabled={add.isPending}>
+          Fetch titles
+        </Button>
+      </CardFooter>
     </Card>
   )
 }
