@@ -8,7 +8,6 @@ import { MergeJobs } from '@/components/merge-jobs'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { PageTabs } from '@/components/page-tabs'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TabsContent } from '@/components/ui/tabs'
 import { humanSize } from '@/lib/format'
@@ -134,13 +133,7 @@ export function LibraryPage() {
     <>
       <PageHeader title="Library" />
       <PageBody className="mx-auto w-full max-w-7xl">
-        {merges.length > 0 && (
-          <Card size="sm">
-            <CardContent>
-              <MergeJobs merges={merges} />
-            </CardContent>
-          </Card>
-        )}
+        <MergeJobs merges={merges} />
         <PageTabs
           tabs={LIBRARY_TABS.map((value) => ({ value, label: LIBRARY_TAB_LABEL[value] }))}
           value={view}

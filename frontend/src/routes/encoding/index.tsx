@@ -69,9 +69,7 @@ export function EncodingPage() {
           {pipeline.merges.length === 0 ? (
             <EmptyState icon={GitMerge} title="No merges" description="Merges started from the Library show up here." />
           ) : (
-            <div className="rounded-xl border px-4 text-sm">
-              <MergeJobs merges={pipeline.merges} />
-            </div>
+            <MergeJobs merges={pipeline.merges} />
           )}
         </TabsContent>
         <TabsContent value="results" className="mt-4">
