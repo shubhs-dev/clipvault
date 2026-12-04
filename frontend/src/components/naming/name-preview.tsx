@@ -47,7 +47,7 @@ export function NamePreview({ draft, empty, ext = '.ext', className }: NamePrevi
             </Button>
           )}
         </div>
-        <output aria-live="polite" className={cn('font-mono text-base break-all', !name && 'text-muted-foreground font-sans text-sm')}>
+        <output aria-live="polite" className={cn('font-mono text-base break-words', !name && 'text-muted-foreground font-sans text-sm')}>
           {name || empty}
         </output>
         {problems.length > 0 && (
