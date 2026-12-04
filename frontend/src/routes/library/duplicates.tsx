@@ -3,6 +3,7 @@ import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { LibraryVideo, Video } from '@/api/models'
 import { Button } from '@/components/ui/button'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item'
 import { CardGrid, type GridSize } from './card-grid'
 import { groupDuplicates } from './helpers'
 import { VideoCard } from './video-card'
@@ -23,15 +24,19 @@ export function DuplicateGroups({ videos, onOpen, isSelected, onSelect, size }: 
     <div className="flex flex-col gap-6">
       {groupDuplicates(videos).map((set) => (
         <section key={set.group} aria-label={set.head.title} className="flex flex-col gap-2">
-          <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <h2 className="min-w-0 text-sm font-medium break-words">
-              {set.head.complete ? `${set.head.people.join(', ')} — ${set.head.title}` : set.head.title}
-            </h2>
-            <span className="text-muted-foreground text-xs">{set.head.why_text}</span>
+          <Item size="xs" variant="muted" render={<header />}>
+            <ItemContent className="min-w-0">
+              <ItemTitle className="line-clamp-none break-words" role="heading" aria-level={2}>
+                {set.head.complete ? `${set.head.people.join(', ')} — ${set.head.title}` : set.head.title}
+              </ItemTitle>
+              <ItemDescription className="text-xs">{set.head.why_text}</ItemDescription>
+            </ItemContent>
             {set.head.why === 'picture' && (set.head.group_ids?.length ?? 0) > 1 && (
-              <NotTheSame ids={set.head.group_ids ?? []} />
+              <ItemActions>
+                <NotTheSame ids={set.head.group_ids ?? []} />
+              </ItemActions>
             )}
-          </header>
+          </Item>
           <CardGrid size={size}>
             {set.videos.map((v) => (
               <VideoCard key={v.path} video={v} onOpen={onOpen} selected={isSelected?.(v)} onSelect={onSelect} />

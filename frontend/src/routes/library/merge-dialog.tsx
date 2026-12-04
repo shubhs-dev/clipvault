@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Info, OctagonX, TriangleAlert, CircleCheck } from 'lucide-react'
+import { ArrowDown, ArrowUp, Info, Plus, OctagonX, TriangleAlert, CircleCheck } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
@@ -16,6 +16,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { humanDuration } from '@/lib/format'
@@ -71,7 +72,7 @@ export function MergeDialog({ request, onClose, onQueued }: MergeDialogProps) {
   )
 }
 
-interface Item {
+interface Part {
   video: Video
   include: boolean
 }
@@ -88,7 +89,7 @@ function MergeForm({
   onQueued?: () => void
 }) {
   const queryClient = useQueryClient()
-  const [items, setItems] = useState<Item[]>(() => request.members.map((video) => ({ video, include: true })))
+  const [items, setItems] = useState<Part[]>(() => request.members.map((video) => ({ video, include: true })))
   const [gapOk, setGapOk] = useState(false)
   const ids = idsOf(items.filter((i) => i.include).map((i) => i.video))
 
@@ -127,18 +128,26 @@ function MergeForm({
     <>
       <div className="-mx-6 grid min-h-0 flex-1 gap-6 overflow-y-auto px-6 pb-1 md:grid-cols-2">
         <section aria-label="Parts" className="flex min-w-0 flex-col gap-4">
-          <ol aria-label="Parts to join" className="flex flex-col gap-2">
+          <ItemGroup aria-label="Parts to join" className="gap-2">
             {items.map((item, index) => (
-              <li key={item.video.path} className={cn('flex items-center gap-2 rounded-lg border p-2', !item.include && 'opacity-50')}>
+              <Item
+                key={item.video.path}
+                role="listitem"
+                variant="outline"
+                size="xs"
+                className={cn('flex-nowrap', !item.include && 'opacity-50')}
+              >
                 <Checkbox
                   checked={item.include}
                   onCheckedChange={(checked) => toggle(index, checked)}
                   aria-label={`Include ${item.video.filename}`}
                 />
-                <Thumbnail video={item.video} still className="w-16 shrink-0" />
-                <span className="flex min-w-0 flex-1 flex-col text-sm">
-                  <span className="line-clamp-2 font-medium break-words">{item.video.filename}</span>
-                  <span className="text-muted-foreground truncate text-xs">
+                <ItemMedia>
+                  <Thumbnail video={item.video} still className="w-16" />
+                </ItemMedia>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="line-clamp-2 break-words">{item.video.filename}</ItemTitle>
+                  <ItemDescription className="truncate text-xs">
                     {[
                       isPart(item.video) ? partLabel(item.video) : '',
                       item.video.resolution,
@@ -147,31 +156,33 @@ function MergeForm({
                     ]
                       .filter(Boolean)
                       .join(' · ')}
-                  </span>
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Move ${item.video.filename} up`}
-                  disabled={index === 0}
-                  onClick={() => move(index, index - 1)}
-                >
-                  <ArrowUp />
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Move ${item.video.filename} down`}
-                  disabled={index === items.length - 1}
-                  onClick={() => move(index, index + 1)}
-                >
-                  <ArrowDown />
-                </Button>
-              </li>
+                  </ItemDescription>
+                </ItemContent>
+                <ItemActions className="gap-0 max-sm:flex-col">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Move ${item.video.filename} up`}
+                    disabled={index === 0}
+                    onClick={() => move(index, index - 1)}
+                  >
+                    <ArrowUp />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Move ${item.video.filename} down`}
+                    disabled={index === items.length - 1}
+                    onClick={() => move(index, index + 1)}
+                  >
+                    <ArrowDown />
+                  </Button>
+                </ItemActions>
+              </Item>
             ))}
-          </ol>
+          </ItemGroup>
 
           <AddPart have={new Set(items.map((i) => i.video.path))} onAdd={(video) => setItems((list) => [...list, { video, include: true }])} />
 
@@ -251,15 +262,21 @@ function AddPart({ have, onAdd }: { have: Set<string>; onAdd: (video: Video) => 
         <p className="text-muted-foreground text-sm">No other video matches “{q}”.</p>
       )}
       {found.length > 0 && (
-        <ul className="flex flex-col gap-1">
+        <ItemGroup aria-label="Matching videos" className="gap-1">
           {found.map((v) => (
-            <li key={v.path}>
-              <Button type="button" variant="ghost" size="sm" className="h-auto w-full justify-start py-1 text-left break-words whitespace-normal" onClick={() => { onAdd(v); setText('') }}>
-                + {v.filename}
-              </Button>
-            </li>
+            <Item key={v.path} role="listitem" size="xs" variant="muted">
+              <ItemContent className="min-w-0">
+                <ItemTitle className="line-clamp-2 font-normal break-words">{v.filename}</ItemTitle>
+              </ItemContent>
+              <ItemActions>
+                <Button type="button" variant="outline" size="sm" aria-label={`Add ${v.filename}`} onClick={() => { onAdd(v); setText('') }}>
+                  <Plus data-icon="inline-start" />
+                  Add
+                </Button>
+              </ItemActions>
+            </Item>
           ))}
-        </ul>
+        </ItemGroup>
       )}
     </Field>
   )

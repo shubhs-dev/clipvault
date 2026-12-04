@@ -13,6 +13,7 @@ import { useNameForm } from '@/components/naming/use-name-form'
 import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { cn } from '@/lib/utils'
 import { facts, verdictText } from './compare'
 
@@ -106,16 +107,24 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
 /** What a decision keeps and what it sends to the Trash, by file name. */
 function Preview({ keep, trash }: { keep: Video; trash: Video | null }) {
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-      <dt className="text-muted-foreground">Keeps</dt>
-      <dd className="break-all">{keep.filename}</dd>
-      {trash && (
-        <>
-          <dt className="text-muted-foreground">Trashes</dt>
-          <dd className="break-all">{trash.filename}</dd>
-        </>
-      )}
-    </dl>
+    <ItemGroup className="gap-2">
+      <PreviewItem icon={Check} label="Keeps" video={keep} />
+      {trash && <PreviewItem icon={Trash2} label="Trashes" video={trash} destructive />}
+    </ItemGroup>
+  )
+}
+
+function PreviewItem({ icon: Icon, label, video, destructive = false }: { icon: typeof Check; label: string; video: Video; destructive?: boolean }) {
+  return (
+    <Item role="listitem" variant="outline" size="xs">
+      <ItemMedia variant="icon">
+        <Icon className={cn(destructive && 'text-destructive')} aria-hidden />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemDescription className="text-xs">{label}</ItemDescription>
+        <ItemTitle className="line-clamp-none font-normal break-all">{video.filename}</ItemTitle>
+      </ItemContent>
+    </Item>
   )
 }
 
