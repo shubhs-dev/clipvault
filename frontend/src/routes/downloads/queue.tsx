@@ -32,7 +32,6 @@ interface QueueProps {
 /** The Downloads page: every download, grouped by what it's waiting for. */
 export function Queue({ onName, onReAdd }: QueueProps) {
   const groups = useLiveSelect(groupDownloads)
-  const clear = useMutation({ mutationFn: endpoints.downloads.clear })
   const importWaiting = useMutation({
     mutationFn: endpoints.downloads.importWaiting,
     onSuccess: ({ moved, problems }) => {
@@ -44,12 +43,6 @@ export function Queue({ onName, onReAdd }: QueueProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Downloads</h1>
-        <Button variant="ghost" size="sm" disabled={clear.isPending} onClick={() => clear.mutate()}>
-          Clear finished
-        </Button>
-      </div>
       <SpeedLimit />
       {groups === undefined ? (
         <Skeleton className="h-32 w-full" />

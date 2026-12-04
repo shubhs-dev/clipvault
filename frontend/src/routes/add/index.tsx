@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useDownload } from '@/api/queries'
+import { PageBody, PageHeader } from '@/components/page-header'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -60,8 +61,9 @@ export function AddPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">Add</h1>
+    <>
+      <PageHeader title="Add" />
+      <PageBody className="mx-auto w-full max-w-6xl">
       <AddForm
         key={formKey}
         naming={handoff?.kind === 'naming' ? handoff.row : null}
@@ -81,7 +83,8 @@ export function AddPage() {
           onKeep={() => clearSent(incoming.seq)}
         />
       )}
-    </div>
+      </PageBody>
+    </>
   )
 }
 

@@ -1,5 +1,6 @@
 import { usePipeline } from '@/api/queries'
 import { MergeJobs } from '@/components/merge-jobs'
+import { PageBody, PageHeader } from '@/components/page-header'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PipelinePanel, RecentResults } from './pipeline-panel'
@@ -8,8 +9,9 @@ import { PipelinePanel, RecentResults } from './pipeline-panel'
 export function EncodingPage() {
   const pipeline = usePipeline()
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">Encoding</h1>
+    <>
+      <PageHeader title="Encoding" />
+      <PageBody className="mx-auto w-full max-w-6xl">
       {pipeline === undefined ? (
         <Skeleton className="h-32 w-full" />
       ) : pipeline === null ? (
@@ -33,6 +35,7 @@ export function EncodingPage() {
           <RecentResults recent={pipeline.recent} />
         </>
       )}
-    </div>
+      </PageBody>
+    </>
   )
 }

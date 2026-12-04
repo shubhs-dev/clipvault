@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { PartGroup, Video } from '@/api/models'
 import { useLibrary, usePipeline } from '@/api/queries'
 import { MergeJobs } from '@/components/merge-jobs'
+import { PageBody, PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -51,8 +52,9 @@ export function LibraryPage() {
     })
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">Library</h1>
+    <>
+      <PageHeader title="Library" />
+      <PageBody className="mx-auto w-full max-w-7xl">
       {merges.length > 0 && (
         <Card size="sm">
           <CardContent>
@@ -136,6 +138,7 @@ export function LibraryPage() {
           onQueued={() => setPicked(new Map())}
         />
       )}
-    </div>
+      </PageBody>
+    </>
   )
 }

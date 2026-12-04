@@ -1,0 +1,32 @@
+// The pages' tabs: the sidebar lists them as each page's sub-items, and the pages render them
+// with `PageTabs`. The open tab lives in the URL (`?tab=…`; the Library keeps `?view=…`), so a
+// sidebar link opens it and Back steps through tabs.
+
+export const DOWNLOAD_TABS = ['naming', 'active', 'waiting', 'failed', 'done'] as const
+export type DownloadTab = (typeof DOWNLOAD_TABS)[number]
+export const DOWNLOAD_TAB_LABEL: Record<DownloadTab, string> = {
+  naming: 'Needs a name',
+  active: 'In progress',
+  waiting: 'Waiting',
+  failed: 'Failed',
+  done: 'Done',
+}
+
+export const ENCODING_TABS = ['now', 'merges', 'results'] as const
+export type EncodingTab = (typeof ENCODING_TABS)[number]
+export const ENCODING_TAB_LABEL: Record<EncodingTab, string> = {
+  now: 'Now',
+  merges: 'Merges',
+  results: 'Results',
+}
+
+export interface TabSearch<T extends string> {
+  /** Absent: the page's first (or most useful) tab. */
+  tab?: T
+}
+
+/** A router `validateSearch` that keeps `tab` when it names one of `tabs`, and drops it
+ * otherwise. */
+export const tabSearch =
+  <T extends string>(tabs: readonly T[]) =>
+  (search: Record<string, unknown>): TabSearch<T> => ({ tab: tabs.find((t) => t === search.tab) })
