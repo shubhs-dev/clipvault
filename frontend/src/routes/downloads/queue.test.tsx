@@ -136,4 +136,17 @@ describe('Queue under live updates', () => {
     expect(await screen.findByText('Nothing downloading')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Clear finished' })).not.toBeInTheDocument()
   })
+
+  it('offers the same actions on a right-click', async () => {
+    const qc = createQueryClient()
+    const onReAdd = vi.fn()
+    act(() => applyState(qc, state([row(4, 'failed')])))
+    await renderQueue(qc, { onReAdd, tab: 'failed' })
+    const item = await screen.findByTestId('download-4')
+    await userEvent.setup().pointer({ keys: '[MouseRight]', target: item })
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Retry', 'Edit and re-add', 'Remove'])
+    await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Edit and re-add' }))
+    expect(onReAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }))
+  })
 })
