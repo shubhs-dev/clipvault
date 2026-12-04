@@ -3,7 +3,7 @@ import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { LibraryVideo, Video } from '@/api/models'
 import { Button } from '@/components/ui/button'
-import { CardGrid } from './card-grid'
+import { CardGrid, type GridSize } from './card-grid'
 import { groupDuplicates } from './helpers'
 import { VideoCard } from './video-card'
 
@@ -13,11 +13,12 @@ interface DuplicateGroupsProps {
   /** Ticking copies, e.g. the worse ones to move to the Trash together. */
   isSelected?: (video: Video) => boolean
   onSelect?: (video: Video, selected: boolean) => void
+  size?: GridSize
 }
 
 /** Each set of the same video: what it is, why the files are together, and, for a set only
  * the pictures matched, "Not the same video". */
-export function DuplicateGroups({ videos, onOpen, isSelected, onSelect }: DuplicateGroupsProps) {
+export function DuplicateGroups({ videos, onOpen, isSelected, onSelect, size }: DuplicateGroupsProps) {
   return (
     <div className="flex flex-col gap-6">
       {groupDuplicates(videos).map((set) => (
@@ -31,7 +32,7 @@ export function DuplicateGroups({ videos, onOpen, isSelected, onSelect }: Duplic
               <NotTheSame ids={set.head.group_ids ?? []} />
             )}
           </header>
-          <CardGrid>
+          <CardGrid size={size}>
             {set.videos.map((v) => (
               <VideoCard key={v.path} video={v} onOpen={onOpen} selected={isSelected?.(v)} onSelect={onSelect} />
             ))}

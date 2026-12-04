@@ -86,6 +86,7 @@ def _video_json(v: Video, video_id: int | None) -> dict[str, Any]:
         "resolution": v.resolution, "height": v.height, "bit_depth": v.bit_depth,
         "duration": v.duration, "size": v.size, "has_sub": v.has_sub,
         "reason": v.reason, "compared_with": v.compared_with, "updated_at": v.updated_at,
+        "added": v.mtime,
     }
 
 

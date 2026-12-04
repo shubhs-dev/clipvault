@@ -6,7 +6,7 @@ export function video(id: number, over: Partial<Video> = {}): Video {
     id, path: `Lakes/Alice - Clip ${id} - Lakes [1080p].mp4`, filename: `Alice - Clip ${id} - Lakes [1080p].mp4`,
     folder: 'Lakes', people: ['Alice'], title: `Clip ${id}`, collection: 'Lakes', tags: ['1080p'], complete: true,
     status: 'compressed', resolution: '1080p', height: 1080, bit_depth: 8, duration: 90, size: 5_000_000,
-    has_sub: false, reason: '', compared_with: '', updated_at: '', ...over,
+    has_sub: false, reason: '', compared_with: '', updated_at: '', added: 1_780_000_000, ...over,
   }
 }
 

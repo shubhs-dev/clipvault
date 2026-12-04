@@ -1036,6 +1036,8 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            /** Added */
+            added: number;
             media?: components["schemas"]["MediaInfo"] | null;
             /** Group */
             group?: number | null;
@@ -1351,6 +1353,8 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            /** Added */
+            added: number;
             media?: components["schemas"]["MediaInfo"] | null;
             /** First */
             first: number;
@@ -1518,6 +1522,8 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            /** Added */
+            added: number;
             media?: components["schemas"]["MediaInfo"] | null;
             library_copy: components["schemas"]["Video"] | null;
         } & {
@@ -1687,6 +1693,8 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            /** Added */
+            added: number;
             media?: components["schemas"]["MediaInfo"] | null;
         } & {
             [key: string]: unknown;
@@ -1731,6 +1739,8 @@ export interface components {
             compared_with: string;
             /** Updated At */
             updated_at: string;
+            /** Added */
+            added: number;
             media?: components["schemas"]["MediaInfo"] | null;
             library_copy?: components["schemas"]["Video"] | null;
         } & {

@@ -94,7 +94,10 @@ the project's TypeScript 6.
   `q`, `person`, `collection`, `resolution`, `tag`, `sort`, `order`, and `video` for the open
   dialog), so a view is bookmarkable and Back steps through filters. The views (All /
   Duplicates / Badly named / Parts, `LIBRARY_TABS`) are `PageTabs` with `param="view"`.
-  `filters.tsx` (search box that reaches the URL after a pause, person/collection comboboxes that pick from the
+  The layout (List, or a Small / Medium / Large grid: `layout.ts`, `layout-switch.tsx` in the
+  tab toolbar) is this browser's choice, kept in `localStorage`, not the URL; `video-table.tsx`
+  is the list (its headers set the server's `sort` / `order`; the video's `added` is the file's
+  mtime, what the "added" sort uses), `card-grid.tsx` the grids. `filters.tsx` (search box that reaches the URL after a pause, person/collection comboboxes that pick from the
   library's lists so the server matches exactly, resolution, sort with the direction the server
   reported; behind a Filters button on a phone), `index.tsx` (the list as an infinite query, a
   page at a time by the API's `offset`, a "Show more" button that presses itself when scrolled
