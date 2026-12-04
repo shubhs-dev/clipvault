@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { useRecentNames } from './recent'
 import { SuggestInput } from './suggest-input'
@@ -15,6 +16,10 @@ export interface NameValues {
   collection: string
 }
 export type NameField = keyof NameValues
+
+// The fill-in the field holds wears the primary colour, as the form's other choices do: the
+// toggle's own pressed shade is too close to its neighbours' to read at a glance.
+const PRESSED_FILL = 'rounded-full aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground'
 
 // The user's own fill-ins for a field they can't name yet, beside what the title gives away.
 const FILL_INS: Record<NameField, string[]> = {
@@ -53,16 +58,31 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
     const now = values[field].trim().toLowerCase()
     return now === '' || FILL_INS[field].some((fill) => fill.toLowerCase() === now)
   }
+  // One toggle group per field: pressed shows the fill-in the field holds; pressing another
+  // sets the field, and un-pressing the pressed one does nothing (the field keeps it).
   const fillIns = (field: NameField) => {
-    if (!showsFillIns(field)) return []
-    return FILL_INS[field].map((fill) => {
-      const chosen = values[field].trim().toLowerCase() === fill.toLowerCase()
-      return (
-        <Pill key={`fill-${fill}`} pressed={chosen} onClick={() => !chosen && onEdit({ [field]: fill })}>
-          {fill}
-        </Pill>
-      )
-    })
+    if (!showsFillIns(field)) return null
+    const chosen = FILL_INS[field].find((fill) => fill.toLowerCase() === values[field].trim().toLowerCase())
+    return (
+      <ToggleGroup
+        key={`fill-${field}`}
+        variant="outline"
+        size="sm"
+        spacing={1.5}
+        aria-label="Fill in"
+        value={chosen ? [chosen] : []}
+        onValueChange={(next: string[]) => {
+          const fill = next.find((f) => f !== chosen)
+          if (fill) onEdit({ [field]: fill })
+        }}
+      >
+        {FILL_INS[field].map((fill) => (
+          <ToggleGroupItem key={fill} value={fill} className={PRESSED_FILL}>
+            {fill}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    )
   }
 
   const personPills = found
@@ -274,15 +294,13 @@ function Pills({ children, label }: { children: ReactNode; label: string }) {
 function Pill({
   children,
   onClick,
-  pressed,
-  kind = 'fill',
+  kind,
   role,
 }: {
   children: ReactNode
   onClick: () => void
-  pressed?: boolean
-  /** fill: a fill-in, pressed when chosen; found: a name in the title; recent: one saved lately. */
-  kind?: 'fill' | 'found' | 'recent'
+  /** found: a name in the title; recent: one saved lately. */
+  kind: 'found' | 'recent'
   /** For a found name: the role whose colour it wears. */
   role?: 'people' | 'collection'
 }) {
@@ -290,9 +308,8 @@ function Pill({
     <Button
       type="button"
       size="sm"
-      variant={kind === 'fill' && pressed ? 'default' : 'outline'}
+      variant="outline"
       className={cn('rounded-full', kind === 'found' && role && FOUND[role])}
-      aria-pressed={kind === 'fill' ? Boolean(pressed) : undefined}
       onClick={onClick}
     >
       {children}

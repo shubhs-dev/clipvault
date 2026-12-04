@@ -11,6 +11,7 @@ import { NamePreview } from '@/components/naming/name-preview'
 import { rememberNames } from '@/components/naming/recent'
 import { useNameForm } from '@/components/naming/use-name-form'
 import { Thumbnail } from '@/components/thumbnail'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -187,11 +188,11 @@ function MergeForm({
           <AddPart have={new Set(items.map((i) => i.video.path))} onAdd={(video) => setItems((list) => [...list, { video, include: true }])} />
 
           {plan.data && plan.data.notes.length > 0 && (
-            <ul aria-label="What the merge will do" className="flex flex-col gap-1.5 text-sm">
+            <div role="list" aria-label="What the merge will do" className="flex flex-col gap-2">
               {plan.data.notes.map((note, i) => (
                 <Note key={i} note={note} />
               ))}
-            </ul>
+            </div>
           )}
 
           {gaps.length > 0 && (
@@ -235,13 +236,13 @@ const NOTE_ICON = { ok: CircleCheck, info: Info, warn: TriangleAlert, block: Oct
 function Note({ note }: { note: MergeNote }) {
   const Icon = NOTE_ICON[note.level]
   return (
-    <li className={cn('flex gap-2', note.level === 'block' ? 'text-destructive' : note.level === 'warn' ? 'font-medium' : 'text-muted-foreground')}>
-      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <span>
+    <Alert role="listitem" variant={note.level === 'block' ? 'destructive' : 'default'}>
+      <Icon aria-hidden />
+      <AlertDescription>
         <span className="sr-only">{note.level}: </span>
         {note.text}
-      </span>
-    </li>
+      </AlertDescription>
+    </Alert>
   )
 }
 

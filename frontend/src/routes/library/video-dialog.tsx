@@ -7,11 +7,13 @@ import { keys } from "@/api/keys";
 import type { VideoDetail } from "@/api/models";
 import { meQuery, useLibraryVideo } from "@/api/queries";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { Hint } from "@/components/hint";
 import { NameFields } from "@/components/naming/name-fields";
 import { NamePreview } from "@/components/naming/name-preview";
 import { rememberNames } from "@/components/naming/recent";
 import { useNameForm } from "@/components/naming/use-name-form";
 import { Thumbnail } from "@/components/thumbnail";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,12 +23,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { humanDuration, humanSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Spinner } from "@/components/ui/spinner";
-import { Separator } from "@/components/ui/separator";
 
 interface VideoDialogProps {
   id: number;
@@ -118,16 +120,14 @@ function Facts({
           <dt className="text-muted-foreground text-xs">Tags</dt>
           <dd className="flex flex-wrap gap-1">
             {v.tags.map((tag) => (
-              <Button
-                key={tag}
-                type="button"
-                variant="outline"
-                size="xs"
-                title={`Show videos tagged ${tag}`}
-                onClick={() => onTag(tag)}
-              >
-                {tag}
-              </Button>
+              <Hint key={tag} label={`Show videos tagged ${tag}`}>
+                <Badge
+                  variant="outline"
+                  render={<button type="button" onClick={() => onTag(tag)} />}
+                >
+                  {tag}
+                </Badge>
+              </Hint>
             ))}
           </dd>
         </div>
