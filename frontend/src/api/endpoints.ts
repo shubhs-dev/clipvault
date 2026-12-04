@@ -66,6 +66,9 @@ export const endpoints = {
   rename: (id: number, fields: { people: string; title: string; collection: string }) =>
     unwrap(client.POST('/api/library/rename', { body: { id, ...fields } })),
   trash: (id: number) => unwrap(client.POST('/api/library/trash', { body: { id } })),
+  /** Each to the Trash, one result per id; one that can't go doesn't stop the rest. */
+  trashMany: (ids: number[]) =>
+    unwrap(client.POST('/api/library/trash-many', { body: { ids } })).then((r) => r.results),
   /** Run on the Mac itself: the server refuses both from any other Host. */
   open: (id: number) => unwrap(client.POST('/api/library/open', { body: { id } })),
   reveal: (id: number) => unwrap(client.POST('/api/library/reveal', { body: { id } })),

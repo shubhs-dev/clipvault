@@ -20,6 +20,10 @@ describe('the Library URL', () => {
     expect(parseSearch({ view: 'all' }).view).toBeUndefined()
   })
 
+  it('has no In review view: Review is its own page', () => {
+    expect(parseSearch({ view: 'review' }).view).toBeUndefined()
+  })
+
   it('turns a search into the API query', () => {
     const q = toQuery(parseSearch({ person: 'Alice', collection: 'Lakes', resolution: '1080p', sort: 'size', order: 'asc' }))
     expect(q).toMatchObject({ view: 'all', person: 'Alice', collection: 'Lakes', resolution: '1080p', sort: 'size', order: 'asc' })

@@ -24,10 +24,18 @@ import {
   SidebarRail,
   useSidebar,
 } from '@/components/ui/sidebar'
-import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, ENCODING_TAB_LABEL, ENCODING_TABS, type DownloadTab, type EncodingTab } from '@/lib/tabs'
+import {
+  DOWNLOAD_TAB_LABEL,
+  DOWNLOAD_TABS,
+  ENCODING_TAB_LABEL,
+  ENCODING_TABS,
+  LIBRARY_TAB_LABEL,
+  LIBRARY_TABS,
+  type DownloadTab,
+  type EncodingTab,
+} from '@/lib/tabs'
 import { cn } from '@/lib/utils'
 import { groupDownloads } from '@/routes/downloads/state'
-import { SCREEN_LABEL } from '@/routes/library/search'
 
 /** The app's sidebar (shadcn's inset sidebar, collapsing to icons): which library this is, Add,
  * the pages with their tabs as sub-items, and the account menu. On phones it's a sheet opened
@@ -87,9 +95,6 @@ const downloadCounts = (s: State): Record<DownloadTab, number> => {
 }
 const encodingCounts = (s: State): Partial<Record<EncodingTab, number>> =>
   s.pipeline ? { merges: s.pipeline.merges.length, results: s.pipeline.recent.length } : {}
-
-/** Library views listed in the sidebar (the Library's own `?view=`). */
-const LIBRARY_VIEWS = ['all', 'duplicates', 'unnamed', 'parts'] as const
 
 /** Add, then the pages. Downloads, Encoding and Library open to show their tabs; no Encoding in
  * download-only mode. */
@@ -164,9 +169,9 @@ export function NavMain() {
               icon={Film}
               active={onLibrary}
               link={<Link to="/library" />}
-              sub={LIBRARY_VIEWS.map((v) => ({
+              sub={LIBRARY_TABS.map((v) => ({
                 key: v,
-                label: SCREEN_LABEL[v],
+                label: LIBRARY_TAB_LABEL[v],
                 active: onLibrary && view === v,
                 link: <Link to="/library" search={{ view: v === 'all' ? undefined : v }} />,
               }))}

@@ -1,0 +1,140 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { LibraryVideo } from '@/api/models'
+import { createQueryClient } from '@/lib/query-client'
+import { libraryVideo, page } from '@/test/fixtures'
+import { json, posted, record, resetPosted, stubApi } from '@/test/render'
+import { Shell } from '@/test/shell'
+import { LibraryPage } from '.'
+import { parseSearch } from './search'
+
+/** The page at `url`, under a route with the app's id (`/_app/library`), as the router has it. */
+async function renderPage(url = '/library') {
+  const queryClient = createQueryClient()
+  queryClient.setDefaultOptions({ queries: { retry: false } })
+  const root = createRootRoute({ component: Outlet })
+  const app = createRoute({ getParentRoute: () => root, id: '_app', component: Outlet })
+  const library = createRoute({
+    getParentRoute: () => app,
+    path: '/library',
+    validateSearch: parseSearch,
+    component: () => (
+      <Shell>
+        <LibraryPage />
+      </Shell>
+    ),
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([app.addChildren([library])]),
+    history: createMemoryHistory({ initialEntries: [url] }),
+  })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  await screen.findByRole('tablist')
+  return router
+}
+
+const videos: LibraryVideo[] = [
+  libraryVideo(1, { people: ['Alice', 'Bob'] }),
+  libraryVideo(2, { title: 'Clip 2', resolution: '720p', height: 720 }),
+  libraryVideo(3),
+]
+
+let answer: LibraryVideo[]
+let trashAnswer: () => Response
+beforeEach(() => {
+  resetPosted()
+  answer = videos
+  trashAnswer = () =>
+    json(200, { results: [{ id: 1, path: videos[0]!.path, ok: true, error: '' }, { id: 3, path: videos[2]!.path, ok: true, error: '' }] })
+  stubApi({
+    'GET /api/library': () => json(200, page(answer)),
+    'POST /api/library/trash-many': record('trashMany', () => trashAnswer()),
+  })
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('the Library page', () => {
+  it('shows its views as tabs, with no In review view, and keeps the tab in ?view=', async () => {
+    const router = await renderPage()
+    const tabs = screen.getAllByRole('tab').map((t) => t.textContent)
+    expect(tabs).toEqual(['All', 'Duplicates', 'Badly named', 'Parts'])
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true')
+    await userEvent.click(screen.getByRole('tab', { name: 'Badly named' }))
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ view: 'unnamed' }))
+  })
+
+  it("sets a filter from a card's person, collection or resolution without opening the video", async () => {
+    const router = await renderPage()
+    const card = (await screen.findByRole('button', { name: /Clip 1/ })).closest('li')!
+    await userEvent.click(within(card).getByRole('button', { name: 'Bob' }))
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ person: 'Bob' }))
+    expect(router.state.location.search).not.toHaveProperty('video')
+
+    const second = screen.getByRole('button', { name: /Clip 2/ }).closest('li')!
+    await userEvent.click(within(second).getByRole('button', { name: '720p' }))
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ person: 'Bob', resolution: '720p' }))
+    await userEvent.click(within(second).getByRole('button', { name: 'Lakes' }))
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ collection: 'Lakes' }))
+    expect(router.state.location.search).not.toHaveProperty('video')
+
+    // The card itself still opens the video.
+    await userEvent.click(within(second).getByRole('button', { name: /Clip 2/ }))
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ video: 2 }))
+  })
+
+  it('moves the selected videos to the Trash after a confirm that lists them', async () => {
+    await renderPage()
+    await screen.findByRole('button', { name: /Clip 1/ })
+    await userEvent.click(screen.getByRole('checkbox', { name: `Select ${videos[0]!.filename}` }))
+    await userEvent.click(screen.getByRole('checkbox', { name: `Select ${videos[2]!.filename}` }))
+    const bar = screen.getByRole('region', { name: 'Selection' })
+    expect(within(bar).getByText('2 selected')).toBeInTheDocument()
+
+    await userEvent.click(within(bar).getByRole('button', { name: 'Move selected to Trash…' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Move 2 videos to the Trash?' })
+    const list = within(dialog).getByRole('list', { name: 'Videos to trash' })
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([videos[0]!.filename, videos[2]!.filename])
+    expect(posted.trashMany).toBeUndefined()   // nothing sent before the confirm
+
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Move to Trash' }))
+    await vi.waitFor(() => expect(posted.trashMany).toEqual([{ ids: [1, 3] }]))
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Selection' })).not.toBeInTheDocument())
+  })
+
+  it('keeps selected what could not go, and says why', async () => {
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => '')
+    trashAnswer = () =>
+      json(200, { results: [
+        { id: 1, path: videos[0]!.path, ok: true, error: '' },
+        { id: 3, path: videos[2]!.path, ok: false, error: 'the pipeline is working on that file right now' },
+      ] })
+    await renderPage()
+    await screen.findByRole('button', { name: /Clip 1/ })
+    await userEvent.click(screen.getByRole('checkbox', { name: `Select ${videos[0]!.filename}` }))
+    await userEvent.click(screen.getByRole('checkbox', { name: `Select ${videos[2]!.filename}` }))
+    await userEvent.click(screen.getByRole('button', { name: 'Move selected to Trash…' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Move to Trash' }))
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/1 stayed: .*working on that file/)))
+    expect(within(screen.getByRole('region', { name: 'Selection' })).getByText('1 selected')).toBeInTheDocument()
+  })
+
+  it('offers Clear filters when nothing matches them', async () => {
+    answer = []
+    const router = await renderPage('/library?person=Bob&sort=size')
+    expect(await screen.findByText('Nothing matches')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    await vi.waitFor(() => expect(router.state.location.search).not.toHaveProperty('person'))
+    expect(router.state.location.search).toMatchObject({ sort: 'size' })
+  })
+})

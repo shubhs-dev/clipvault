@@ -48,7 +48,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.routing import APIRoute
 from fastapi.security import APIKeyCookie
-from pydantic import BaseModel, ConfigDict, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -110,6 +110,8 @@ class ApiError(Exception):
 
 
 ID_LIMIT = 2**63
+# Videos one trash-many request may name: a whole selection, not the whole library by mistake.
+TRASH_MANY_LIMIT = 500
 
 
 def error(status: int, message: str, headers: dict[str, str] | None = None) -> JSONResponse:
@@ -221,6 +223,10 @@ class NameItemIn(Body):
 
 class IdsIn(Body):
     ids: list[int]
+
+
+class TrashManyIn(Body):
+    ids: list[int] = Field(min_length=1, max_length=TRASH_MANY_LIMIT)
 
 
 class MergeIn(IdsIn):
@@ -727,6 +733,13 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def trash(body: PathIn) -> dict[str, Any]:
         lib.trash(lib.resolve(body.path, body.id))
         return {"ok": True}
+
+    @api.post("/api/library/trash-many", response_model=schemas.TrashManyOut)
+    def trash_many(body: TrashManyIn) -> dict[str, Any]:
+        """Move several videos to the Trash (never deleted), each as /api/library/trash
+        would; one that can't go is reported in its result and the others still go."""
+        in_range(*body.ids)
+        return {"results": lib.trash_many(body.ids)}
 
     app.include_router(api)
 

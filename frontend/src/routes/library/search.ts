@@ -2,15 +2,9 @@
 // bookmarked and the browser's Back button steps through filters. This file is the one place
 // that reads, writes and turns it into an API query.
 import type { LibraryQuery, LibraryScreen } from '@/api/models'
+import { LIBRARY_TABS } from '@/lib/tabs'
 
-export const SCREENS: readonly LibraryScreen[] = ['all', 'duplicates', 'unnamed', 'review', 'parts']
-export const SCREEN_LABEL: Record<LibraryScreen, string> = {
-  all: 'All',
-  duplicates: 'Duplicates',
-  unnamed: 'Badly named',
-  review: 'In review',
-  parts: 'Parts',
-}
+export const SCREENS: readonly LibraryScreen[] = LIBRARY_TABS
 
 export const SORTS = ['name', 'added', 'people', 'collection', 'size', 'duration', 'resolution'] as const
 export type Sort = (typeof SORTS)[number]

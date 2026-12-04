@@ -19,13 +19,6 @@ function setup(search: Record<string, unknown> = {}) {
 }
 
 describe('the Library filters and the URL', () => {
-  it('shows the view the URL names and changes it through the URL', async () => {
-    const onChange = setup({ view: 'duplicates' })
-    expect(screen.getByRole('button', { name: 'Duplicates' })).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.click(screen.getByRole('button', { name: 'Parts' }))
-    expect(onChange).toHaveBeenCalledWith({ view: 'parts' })
-  })
-
   it('puts the search text in the URL after a pause, not on every key', async () => {
     const onChange = setup({})
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search names' }), 'lake')
