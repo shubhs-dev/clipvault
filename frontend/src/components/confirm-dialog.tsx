@@ -14,8 +14,11 @@ import {
 import { FieldError } from '@/components/ui/field'
 
 interface ConfirmDialogProps {
-  /** The button that opens it (rendered through Base UI's `render`). */
-  trigger: ReactElement
+  /** The button that opens it (rendered through Base UI's `render`). Absent when something
+   * else opens it (a menu item): then `open` and `onOpenChange` hold its state. */
+  trigger?: ReactElement
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   title: string
   /** One line on what happens. */
   description: ReactNode
@@ -34,6 +37,8 @@ interface ConfirmDialogProps {
  */
 export function ConfirmDialog({
   trigger,
+  open: controlled,
+  onOpenChange,
   title,
   description,
   children,
@@ -41,7 +46,12 @@ export function ConfirmDialog({
   destructive = false,
   onConfirm,
 }: ConfirmDialogProps) {
-  const [open, setOpen] = useState(false)
+  const [own, setOwn] = useState(false)
+  const open = controlled ?? own
+  const setOpen = (next: boolean) => {
+    setOwn(next)
+    onOpenChange?.(next)
+  }
   const action = useMutation({
     mutationFn: onConfirm,
     meta: { quiet: true },
@@ -57,7 +67,7 @@ export function ConfirmDialog({
         setOpen(next)
       }}
     >
-      <AlertDialogTrigger render={trigger} />
+      {trigger && <AlertDialogTrigger render={trigger} />}
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>

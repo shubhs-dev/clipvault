@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { humanDuration, humanSize, shortDate } from '@/lib/format'
 import { FacetButton } from './facet-button'
 import { RESOLUTIONS, type FilterPatch, type Sort } from './search'
+import { VideoMenu } from './video-menu'
 
 interface VideoTableProps {
   videos: Video[]
@@ -83,58 +84,59 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
               />
             )
             return (
-              <TableRow
-                key={v.path}
-                data-state={selected ? 'selected' : undefined}
-                className="cursor-pointer"
-                onClick={() => onOpen(v)}
-              >
-                <TableCell className="pl-3" onClick={(e) => e.stopPropagation()}>
-                  {v.id != null && (
-                    <Checkbox
-                      checked={selected}
-                      onCheckedChange={(checked) => onSelect(v, checked)}
-                      aria-label={`Select ${v.filename}`}
-                    />
-                  )}
-                </TableCell>
-                <TableCell>
-                  <Thumbnail video={v} className="w-24" />
-                </TableCell>
-                <TableCell className="max-w-80 min-w-48 whitespace-normal">
-                  <Hint label={v.filename} delay={500}>
-                    <button type="button" className="text-left font-medium break-words outline-none focus-visible:underline">
-                      {v.complete ? v.title : v.filename}
-                    </button>
-                  </Hint>
-                  {(v.people.length > 0 || v.collection) && (
-                    <div className="text-muted-foreground text-xs md:hidden">
-                      {people}
-                      {v.people.length > 0 && v.collection && ' · '}
-                      {collection}
-                    </div>
-                  )}
-                </TableCell>
-                <TableCell className="text-muted-foreground hidden max-w-48 whitespace-normal md:table-cell">{people}</TableCell>
-                <TableCell className="hidden md:table-cell">{collection}</TableCell>
-                <TableCell className="tabular-nums">
-                  {(RESOLUTIONS as readonly string[]).includes(v.resolution) ? (
-                    <FacetButton
-                      label={v.resolution}
-                      title={`Show ${v.resolution} videos`}
-                      onClick={() => onFacet({ resolution: v.resolution })}
-                    />
-                  ) : (
-                    v.resolution
-                  )}
-                  {v.bit_depth > 8 && <span className="text-muted-foreground"> {v.bit_depth}-bit</span>}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">{v.size ? humanSize(v.size) : ''}</TableCell>
-                <TableCell className="hidden text-right tabular-nums sm:table-cell">
-                  {v.duration ? humanDuration(v.duration) : ''}
-                </TableCell>
-                <TableCell className="text-muted-foreground hidden pr-4 tabular-nums lg:table-cell">{added(v)}</TableCell>
-              </TableRow>
+              <VideoMenu key={v.path} video={v} onOpen={onOpen} selected={selected} onSelect={onSelect} onFacet={onFacet}>
+                <TableRow
+                  data-state={selected ? 'selected' : undefined}
+                  className="cursor-pointer"
+                  onClick={() => onOpen(v)}
+                >
+                  <TableCell className="pl-3" onClick={(e) => e.stopPropagation()}>
+                    {v.id != null && (
+                      <Checkbox
+                        checked={selected}
+                        onCheckedChange={(checked) => onSelect(v, checked)}
+                        aria-label={`Select ${v.filename}`}
+                      />
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    <Thumbnail video={v} className="w-24" />
+                  </TableCell>
+                  <TableCell className="max-w-80 min-w-48 whitespace-normal">
+                    <Hint label={v.filename} delay={500}>
+                      <button type="button" className="text-left font-medium break-words outline-none focus-visible:underline">
+                        {v.complete ? v.title : v.filename}
+                      </button>
+                    </Hint>
+                    {(v.people.length > 0 || v.collection) && (
+                      <div className="text-muted-foreground text-xs md:hidden">
+                        {people}
+                        {v.people.length > 0 && v.collection && ' · '}
+                        {collection}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground hidden max-w-48 whitespace-normal md:table-cell">{people}</TableCell>
+                  <TableCell className="hidden md:table-cell">{collection}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {(RESOLUTIONS as readonly string[]).includes(v.resolution) ? (
+                      <FacetButton
+                        label={v.resolution}
+                        title={`Show ${v.resolution} videos`}
+                        onClick={() => onFacet({ resolution: v.resolution })}
+                      />
+                    ) : (
+                      v.resolution
+                    )}
+                    {v.bit_depth > 8 && <span className="text-muted-foreground"> {v.bit_depth}-bit</span>}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{v.size ? humanSize(v.size) : ''}</TableCell>
+                  <TableCell className="hidden text-right tabular-nums sm:table-cell">
+                    {v.duration ? humanDuration(v.duration) : ''}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground hidden pr-4 tabular-nums lg:table-cell">{added(v)}</TableCell>
+                </TableRow>
+              </VideoMenu>
             )
           })}
         </TableBody>

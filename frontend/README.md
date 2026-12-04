@@ -98,7 +98,8 @@ the project's TypeScript 6.
   Downloads, and the form starts again with the cursor in Link; answers from `/api/name` and
   `/api/name/fields` are queries keyed by what was asked, so a superseded answer is never shown
   as current), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
-  its own cache entry, so its buttons stay the same elements across updates), `state.ts`
+  its own cache entry, so its buttons stay the same elements across updates; a right-click or
+  long press offers the row's action and its ⋯ menu's), `state.ts`
   (grouping, and `paceLine`), `speed-limit.tsx` (the cap on total download speed: a select of No limit / 1 / 2 / 5 / 10 MB/s / Custom, and the "3 at once · auto · 18.2 MB/s total" line; a choice only calls `POST /api/downloads/limit`, the page shows the `pace` the state stream reports).
 - `src/routes/encoding/`: the Encoding screen, in tabs: Now (current file, what's next, Pause /
   Stop now / Resume; `pipeline-panel.tsx`), Merges, and Results (a table with each file's size
@@ -113,13 +114,15 @@ the project's TypeScript 6.
   is the list (its headers set the server's `sort` / `order`; the video's `added` is the file's
   mtime, what the "added" sort uses), `card-grid.tsx` the grids. `filters.tsx` (search box that reaches the URL after a pause, person/collection comboboxes that pick from the
   library's lists so the server matches exactly, resolution, sort with the direction the server
-  reported; behind a Filters button on a phone), `index.tsx` (the list as an infinite query, a
+  reported; in a bottom drawer behind a Filters button on a phone), `index.tsx` (the list as an infinite query, a
   page at a time by the API's `offset`, a "Show more" button that presses itself when scrolled
   into view; selection), `selection-bar.tsx` (Merge selected…, Move selected to Trash… through
   `POST /api/library/trash-many` with a confirm listing every file, Clear), `video-card.tsx` (a
   click on the card opens the video, its button is the thumbnail and name; each person, the
   collection and the resolution are buttons that set their filter and stop the click; the
-  selection checkbox is a sibling), `duplicates.tsx` (sets with why, "Not the same video"), `parts-view.tsx` (sets,
+  selection checkbox is a sibling), `video-menu.tsx` (right-click or long press on a card or
+  list row: details, select, open / Show in Finder or download, filter by its people or
+  collection, Move to Trash… with the usual confirm), `duplicates.tsx` (sets with why, "Not the same video"), `parts-view.tsx` (sets,
   "Not parts", Merge), `merge-dialog.tsx` (wide, two columns from `md`: parts in join
   order and concatvid's notes on the left, saved-as and the name form on the right; the body
   scrolls between a fixed header and a pinned `DialogFooter`, so Merge stays in view), `video-dialog.tsx` (details, Open and Show in Finder when `/api/me`

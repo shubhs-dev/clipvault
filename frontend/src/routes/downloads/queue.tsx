@@ -10,6 +10,7 @@ import { Hint } from '@/components/hint'
 import { PageTabs } from '@/components/page-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
@@ -166,44 +167,72 @@ export const DownloadItem = memo(function DownloadItem({
       </Button>
     ) : null
   const canReAdd = row.status === 'failed' || row.status === 'cancelled'
+  const remove = () => act.mutate(() => endpoints.downloads.remove(id))
 
+  // Right-click (long press) offers the row's action and its ⋯ menu's in one place.
   return (
-    <Item variant="outline" size="sm" role="listitem" data-testid={`download-${id}`}>
-      {row.status === 'naming' && row.fetching && !row.page_title && (
-        <ItemMedia variant="icon">
-          <Spinner aria-hidden />
-        </ItemMedia>
-      )}
-      <ItemContent className="min-w-0 max-sm:basis-full">
-        <ItemTitle className="line-clamp-none break-words">{name}</ItemTitle>
-        <Hint label={sub} delay={500}>
-          <ItemDescription className="truncate text-xs">{sub}</ItemDescription>
-        </Hint>
-      </ItemContent>
-      <ItemActions className="max-sm:w-full max-sm:justify-end">
-        <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>{STATUS_TEXT[row.status]}</Badge>
-        {main}
-        {!active && (
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" />}>
-              <EllipsisVertical />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {canReAdd && <DropdownMenuItem onClick={() => onReAdd(row)}>Edit and re-add</DropdownMenuItem>}
-              <DropdownMenuItem variant="destructive" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.remove(id))}>
-                Remove
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+    <ContextMenu>
+      <ContextMenuTrigger render={<Item variant="outline" size="sm" role="listitem" data-testid={`download-${id}`} />}>
+        {row.status === 'naming' && row.fetching && !row.page_title && (
+          <ItemMedia variant="icon">
+            <Spinner aria-hidden />
+          </ItemMedia>
         )}
-      </ItemActions>
-      {(active || stats || row.error) && (
-        <ItemFooter className="flex-col items-stretch gap-1.5">
-          {active && <Progress value={row.percent} aria-label={`${name}: downloaded`} />}
-          {stats && <div className="text-muted-foreground text-xs tabular-nums">{stats}</div>}
-          {row.error && <div className="text-destructive text-xs break-words">{row.error}</div>}
-        </ItemFooter>
-      )}
-    </Item>
+        <ItemContent className="min-w-0 max-sm:basis-full">
+          <ItemTitle className="line-clamp-none break-words">{name}</ItemTitle>
+          <Hint label={sub} delay={500}>
+            <ItemDescription className="truncate text-xs">{sub}</ItemDescription>
+          </Hint>
+        </ItemContent>
+        <ItemActions className="max-sm:w-full max-sm:justify-end">
+          <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>{STATUS_TEXT[row.status]}</Badge>
+          {main}
+          {!active && (
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" />}>
+                <EllipsisVertical />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {canReAdd && <DropdownMenuItem onClick={() => onReAdd(row)}>Edit and re-add</DropdownMenuItem>}
+                <DropdownMenuItem variant="destructive" disabled={act.isPending} onClick={remove}>
+                  Remove
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </ItemActions>
+        {(active || stats || row.error) && (
+          <ItemFooter className="flex-col items-stretch gap-1.5">
+            {active && <Progress value={row.percent} aria-label={`${name}: downloaded`} />}
+            {stats && <div className="text-muted-foreground text-xs tabular-nums">{stats}</div>}
+            {row.error && <div className="text-destructive text-xs break-words">{row.error}</div>}
+          </ItemFooter>
+        )}
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-48">
+        {row.status === 'naming' && <ContextMenuItem onClick={() => onName(row)}>Name</ContextMenuItem>}
+        {active && (
+          <ContextMenuItem disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.cancel(id))}>
+            Cancel
+          </ContextMenuItem>
+        )}
+        {canReAdd && (
+          <>
+            <ContextMenuItem disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.retry(id))}>
+              Retry
+            </ContextMenuItem>
+            <ContextMenuItem onClick={() => onReAdd(row)}>Edit and re-add</ContextMenuItem>
+          </>
+        )}
+        {!active && (
+          <>
+            {(row.status === 'naming' || canReAdd) && <ContextMenuSeparator />}
+            <ContextMenuItem variant="destructive" disabled={act.isPending} onClick={remove}>
+              Remove
+            </ContextMenuItem>
+          </>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
   )
 })
