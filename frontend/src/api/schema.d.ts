@@ -212,6 +212,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/downloads/limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Limit
+         * @description Set or clear the cap on the total download speed. It's kept in config.json, and
+         *     restarts the running downloads, which resume under their new share.
+         */
+        post: operations["set_limit_api_downloads_limit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads/import": {
         parameters: {
             query?: never;
@@ -1005,6 +1026,20 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** LimitIn */
+        LimitIn: {
+            /** Limit Mbps */
+            limit_mbps?: number | null;
+        };
+        /** LimitOut */
+        LimitOut: {
+            /** Limit Mbps */
+            limit_mbps: number | null;
+            /** Restarted */
+            restarted: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** LoginIn */
         LoginIn: {
             /**
@@ -1211,6 +1246,28 @@ export interface components {
             percent: number;
             /** Speed */
             speed: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Pace
+         * @description How many downloads run at once, and why: adapting to their total speed (`auto`), or
+         *     fixed by a cap on it (`limited`).
+         */
+        Pace: {
+            /** Count */
+            count: number;
+            /** Ceiling */
+            ceiling: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "auto" | "limited";
+            /** Speed */
+            speed: number;
+            /** Limit Mbps */
+            limit_mbps: number | null;
         } & {
             [key: string]: unknown;
         };
@@ -1503,6 +1560,7 @@ export interface components {
             /** Downloads */
             downloads: components["schemas"]["DownloadRow"][];
             overall: components["schemas"]["Overall"];
+            pace: components["schemas"]["Pace"];
             pipeline: components["schemas"]["Pipeline"] | null;
             /** Review Count */
             review_count: number;
@@ -2504,6 +2562,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Removed"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    set_limit_api_downloads_limit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LimitIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LimitOut"];
                 };
             };
             /** @description Bad Request */

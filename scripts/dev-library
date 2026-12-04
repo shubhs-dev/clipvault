@@ -64,8 +64,9 @@ SAMPLE = ("sample.mp4", "testsrc,hue=h=300", "1280x720", 12)
 FAKE_YTDLP = """\
 #!{python}
 # A stand-in for yt-dlp (made by scripts/dev-library): titles from TITLES, a "download" is
-# a copy of the sample clip, with progress lines a few seconds long. A URL containing
-# "fail" fails; "slow" takes about a minute.
+# a copy of the sample clip, with progress lines a few seconds long, at a speed that honours
+# --limit-rate. A URL containing "fail" fails; "slow" is 60 MB at 1 MB/s, about a minute
+# uncapped: long enough to try the speed limit on (a change restarts it; it resumes).
 import pathlib, shutil, sys, time
 TITLES = {titles!r}
 args = sys.argv[1:]
@@ -86,13 +87,21 @@ template = args[args.index("-o") + 1]
 title = (TITLES.get(slug) or slug).split(" | ")[0].replace("/", "-")
 out = pathlib.Path(template.replace("%(title)s", title).replace("%(ext)s", "mp4").replace("%%", "%"))
 partial = out.with_name(out.name + ".part")
-steps = 60 if "slow" in url else 12
-for i in range(1, steps + 1):
-    pct = 100 * i / steps
-    left = (steps - i) // 2
-    print(f"[download] {{pct:5.1f}}% of   12.40MiB at  2.48MiB/s ETA 00:{{left:02d}}", flush=True)
-    partial.write_bytes(b"")
-    time.sleep(0.5)
+# The rate limit clipvault starts it with (yt-dlp's own flag; aria2c gets the same one).
+limit = int(args[args.index("--limit-rate") + 1]) if "--limit-rate" in args else None
+size, speed = (60_000_000, 1_000_000) if "slow" in url else (12_400_000, 2_480_000)
+rate = min(speed, limit) if limit else speed
+# The .part's length stands for the bytes so far, so a restarted download resumes.
+done = partial.stat().st_size if partial.exists() else 0
+with open(partial, "ab") as fh:
+    while done < size:
+        time.sleep(0.5)
+        done = min(size, done + rate // 2)
+        fh.truncate(done)
+        fh.flush()
+        left = int((size - done) / rate)
+        print(f"[download] {{100 * done / size:5.1f}}% of {{size / 1e6:.2f}}MB at "
+              f"{{rate / 1e6:.2f}}MB/s ETA {{left // 60:02d}}:{{left % 60:02d}}", flush=True)
 shutil.copyfile({sample!r}, partial)
 partial.rename(out)
 """
@@ -106,6 +115,7 @@ TITLES = {
     "skip-channel": "TravelChannel42 - Erin - Tokyo Alleys - City Walks | DevTube",
     "lemonade": "LemonadeStand - Lemonade Stand Opening Day | DevTube",
     "day-1-again": "Alice, Bob - Day 1 - Lakes | DevTube",
+    "slow-lake-crossing": "Bob - Slow Lake Crossing - Lakes | DevTube",
 }
 
 
@@ -232,8 +242,8 @@ Then the React app:  cd frontend && npm run dev   →  http://localhost:5173
 (or, after npm run build, the page clipvault serves itself: http://127.0.0.1:8642)
 Password: {PASSWORD}
 
-Links the fake yt-dlp knows (paste them on Add; "fail" or "slow" in a link fails or
-takes a minute):
+Links the fake yt-dlp knows (paste them on Add; "fail" in a link fails, "slow" takes a
+minute, or longer under a speed limit — the one to try the limit on):
 {links}
 """)
 

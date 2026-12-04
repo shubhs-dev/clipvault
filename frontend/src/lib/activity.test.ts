@@ -19,6 +19,7 @@ const encoding = (over: Partial<Pipeline> = {}): Pipeline =>
 const state = (overall: Partial<Overall> = {}, p: Pipeline | null = pipeline()): State => ({
   version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
   overall: { ...IDLE, ...overall }, pipeline: p, review_count: 0, index: null,
+  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
 })
 
 describe('downloadActivity', () => {

@@ -19,6 +19,7 @@ const state = (p: Pipeline | null): State => ({
   version: 1, mode: p ? 'library' : 'download-only', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 },
   pipeline: p, review_count: 0, index: null,
+  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
 })
 
 async function renderPage(s: State) {

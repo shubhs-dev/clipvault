@@ -15,6 +15,7 @@ import pytest
 from conftest import session_cookie
 from fastapi.testclient import TestClient
 
+from clipvault import config
 from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager, move_file
 from clipvault.server import ClipvaultServer
@@ -406,6 +407,25 @@ def test_shutting_down_leaves_running_downloads_to_resume(serve, library, fake_y
     time.sleep(0.3)
     with LibraryDB.open(library) as db:
         assert db.downloads()[0].status == "downloading"            # start() requeues it
+
+
+def test_the_speed_limit_is_set_kept_and_cleared_over_the_api(serve, private_config):
+    client, _manager = serve()
+    pace = client.state()["pace"]
+    assert pace == {"count": 2, "ceiling": 2, "mode": "auto", "speed": 0.0, "limit_mbps": None}
+
+    assert client.post("/api/downloads/limit", {"limit_mbps": 2.5}) == (
+        200, {"limit_mbps": 2.5, "restarted": 0})
+    pace = client.state()["pace"]
+    assert pace["mode"] == "limited" and pace["count"] == 1 and pace["limit_mbps"] == 2.5
+    assert config.download_limit(private_config) == 2.5
+
+    status, body = client.post("/api/downloads/limit", {"limit_mbps": -1})
+    assert status == 409 and "positive" in body["error"]
+    assert client.post("/api/downloads/limit", {"limit_mbps": None})[1]["limit_mbps"] is None
+    assert client.state()["pace"]["mode"] == "auto"
+    assert config.download_limit(private_config) is None
+    assert client.post("/api/downloads/limit", {"limit_mbps": 0})[1]["limit_mbps"] is None
 
 
 # ── bulk paste ─────────────────────────────────────────────────────────

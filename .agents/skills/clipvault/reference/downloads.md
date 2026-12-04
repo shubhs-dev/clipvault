@@ -2,7 +2,7 @@
 
 ## `fetcher.py`: yt-dlp (+ aria2c) jobs
 
-Runs jobs in worker threads and reports only through callbacks (`on_start`, `on_line` with a
+Runs jobs on their own threads and reports only through callbacks (`on_start`, `on_line` with a
 parsed `Progress`, `on_done`), never printing.
 
 - Every job writes into its own folder, so the finished file is whatever non-partial file is
@@ -13,7 +13,15 @@ parsed `Progress`, `on_done`), never printing.
 - yt-dlp starts with `detached_kwargs()` and is cancelled with `tooling.terminate_tree()`.
   ⚠️ aria2c is yt-dlp's child and inherits the pipe: terminating yt-dlp alone leaves aria2c
   downloading and the job "running" until it finishes.
-- A job cancelled before it starts still calls `on_done`.
+- **Slots, not a pool.** `Engine.slots` can change while it runs (a `ThreadPoolExecutor`'s size
+  can't): waiting jobs sit in the engine's FIFO, and each gets a non-daemon thread when a slot is
+  free. Raising `slots` starts waiting jobs at once; lowering it never stops a running one.
+- A job cancelled before it starts still calls `on_done`, at once, without waiting for a slot.
+- **Rate limits and restarts.** `Engine.limit` (bytes/s, None = none) is read each time a job's
+  yt-dlp starts: aria2c's `--max-download-limit` and yt-dlp's `--limit-rate` (for what yt-dlp
+  fetches itself, such as HLS). Neither can change a running download, so `restart_running()`
+  terminates each one and starts it again on the same thread and slot (no `on_done`, a second
+  `on_start`); it resumes from its `.part`/`.aria2` files. Title fetches and `-u` stay uncapped.
 - Leaving the `Engine` context on an exception cancels everything, so no yt-dlp outlives a
   Ctrl+C. Quitting goes through `Engine.stop()`: terminate, `STOP_GRACE` (3 s), then SIGKILL.
   aria2c's "graceful" shutdown can take long, and Python waits for every non-daemon thread (the
@@ -50,3 +58,30 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   too.
 - An imported download follows its video: `video_settled` gets the final path from the
   pipeline (`pipeline.md`, `PipelineStatus`).
+
+## How many at once (`pacing.py`), and the speed cap
+
+The owner chose this over a startup speed test: the count adapts from the downloads' own total
+speed. `Pacer` holds no clock and does no I/O, so its tests run on a fake clock; a daemon thread
+in `DownloadManager` (`pace_tick`, once a second) feeds it the summed `rate` of the
+`downloading` rows and sets `engine.slots` to its `count`.
+
+|Rule|Value (constants in `pacing.py`)|
+|---|---|
+|Total speed|sum over running downloads, averaged over `WINDOW` (30 s)|
+|Start|`START` (2), or `-j` if lower; `-j` (default 4) is the ceiling, 1 the floor|
+|Probe up|downloads waiting, every slot busy, below the ceiling, a full window at this count: +1|
+|Keep|the next window's average ≥ the one before + `GAIN` (15%); else −1 and `HOLD` (5 min)|
+|A download ends|history cleared, a probe in progress dropped (its slot given back, no hold)|
+|Under a cap|count = floor(cap / `PER_DOWNLOAD` (2 MB/s)), within 1..ceiling; no probing; each download gets cap / count|
+
+- The cap is MB/s, decimal (10⁶), the page's unit. `-m/--limit` sets it for the run (0 = none);
+  otherwise it's `"download_limit_mbps"` in `config.json`, written by `POST /api/downloads/limit`.
+  `State.pace` carries `count`, `ceiling`, `mode` (`auto`/`limited`), `speed` (bytes/s, the
+  30 s average) and `limit_mbps`.
+- `set_limit` restarts every running download (`restart_running`), clearing the cap included;
+  clearing it adapts again from the current count. Setting the same cap again does nothing.
+- A lower count never stops a download: the rows over it keep `downloading`, and waiting ones stay
+  `queued` (so KeepAwake holds) until a slot frees.
+- Lock order: `DownloadManager.lock` → the engine's lock. The engine never calls back while holding
+  its own.

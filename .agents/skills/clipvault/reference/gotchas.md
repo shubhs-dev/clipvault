@@ -51,7 +51,7 @@ duration against the sum of the parts'. Never trust the exit code alone before r
 
 Children started with `detached_kwargs()` must be terminated by the caller on
 `KeyboardInterrupt`. Terminating yt-dlp alone leaves aria2c (its child) downloading: use
-`terminate_tree()`. A thread pool waiting on a slow child blocks interpreter exit, so shutdown
+`terminate_tree()`. A download thread (non-daemon) waiting on a slow child blocks interpreter exit, so shutdown
 waits are bounded (`STOP_GRACE`). → `downloads.md`
 
 ## 9. VideoToolbox's quality scale is inverted

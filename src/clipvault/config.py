@@ -4,7 +4,8 @@ hold anything about who may open the page.
 
 The folder is `CLIPVAULT_CONFIG_DIR` when set, else `~/Library/Application Support/clipvault`
 on macOS (`$XDG_CONFIG_HOME/clipvault` elsewhere). It
-holds `config.json` (the web page's password hash and extra host names) and `sessions.json`
+holds `config.json` (the web page's password hash, extra host names and the download speed
+limit) and `sessions.json`
 (`auth.py`), both written only by clipvault and readable only by its owner.
 """
 
@@ -24,6 +25,7 @@ from typing import Any
 CONFIG_DIR_ENV = "CLIPVAULT_CONFIG_DIR"
 HOSTS_ENV = "CLIPVAULT_HOSTS"
 CONFIG_FILE = "config.json"
+LIMIT_KEY = "download_limit_mbps"
 MIN_PASSWORD = 8
 
 # scrypt's cost: 32 MiB and about a tenth of a second per check on an M-series Mac. Kept in
@@ -113,6 +115,26 @@ def allowed_hosts(flag: list[str] | None = None, folder: Path | None = None) -> 
             raise ConfigError(f'"hosts" in {CONFIG_FILE} must be a list of host names')
         names = configured  # pyright: ignore[reportUnknownVariableType]
     return sorted({normalize_host(n) for n in names} - LOCAL_HOSTS)  # pyright: ignore[reportUnknownArgumentType]
+
+
+# ── the download speed limit ─────────────────────────────────────────
+
+
+def download_limit(folder: Path | None = None) -> float | None:
+    """The cap on the total download speed, in MB/s, as the page last set it; None = none."""
+    value: Any = load(folder).get(LIMIT_KEY)
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0:
+        raise ConfigError(f'"{LIMIT_KEY}" in {CONFIG_FILE} must be a number of MB/s, or null')
+    return float(value) or None
+
+
+def set_download_limit(mbps: float | None, folder: Path | None = None) -> Path:
+    """Store the cap (None clears it), keeping the other settings."""
+    data = load(folder)
+    data[LIMIT_KEY] = mbps
+    return save(data, folder)
 
 
 # ── the web page's password ──────────────────────────────────────────

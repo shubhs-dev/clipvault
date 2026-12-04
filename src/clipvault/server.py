@@ -55,10 +55,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from toolboxcli._common.console import warn
 
-from clipvault import naming, schemas
+from clipvault import config, naming, schemas
 from clipvault.auth import COOKIE, SESSION_TTL, Auth, LoginRefused
 from clipvault.config import LOCAL_HOSTS
-from clipvault.downloads import DownloadManager
+from clipvault.downloads import DownloadManager, check_limit
 from clipvault.index import Indexer
 from clipvault.library import Library, LibraryError
 from clipvault.status import PipelineStatus
@@ -207,6 +207,10 @@ class DownloadIn(Body):
 
 class BulkIn(Body):
     urls: list[str]
+
+
+class LimitIn(Body):
+    limit_mbps: float | None = None   # MB/s; null or 0 clears the cap
 
 
 class NameItemIn(Body):
@@ -531,6 +535,14 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     @api.post("/api/downloads/clear", response_model=schemas.Removed)
     def clear(_: Empty) -> dict[str, Any]:
         return {"removed": mgr.clear_finished()}
+
+    @api.post("/api/downloads/limit", response_model=schemas.LimitOut)
+    def set_limit(body: LimitIn) -> dict[str, Any]:
+        """Set or clear the cap on the total download speed. It's kept in config.json, and
+        restarts the running downloads, which resume under their new share."""
+        limit = check_limit(body.limit_mbps)
+        config.set_download_limit(limit, srv.auth.folder)
+        return {"limit_mbps": limit, "restarted": mgr.set_limit(limit)}
 
     @api.post("/api/downloads/import", response_model=schemas.Imported)
     def import_waiting(_: Empty) -> dict[str, Any]:

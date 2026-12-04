@@ -201,7 +201,8 @@ size and folder. It's a report only: nothing is moved or deleted.
 | `-V, --version` | — | Show the installed version and exit |
 | `-k, --set-password` | — | Set the web page's password (asked twice), log every device out, and exit |
 | `-b, --no-browser` | off | Don't open the web page in a browser on start |
-| `-j, --jobs` | `2` | Downloads to run at once |
+| `-j, --jobs` | `4` | The most downloads to run at once; how many below that adapts to their total speed |
+| `-m, --limit` | — | Cap the total download speed at this many MB/s for this run, fixing how many run at once; `0` for none. Default: what the Downloads page last set (`config.json`) |
 
 The library root defaults to env `CLIPVAULT_LIBRARY`, else the current folder.
 
@@ -238,7 +239,10 @@ detection would then treat the two files as the same video and keep only the bet
 so two different clips can't both be `Unknown - Unknown - Clips`. When renaming from the Library,
 a field left blank is taken as **Unknown**.
 
-Downloads run `-j` at a time (yt-dlp with aria2c), each in its own folder under `_incoming/`,
+Downloads run a few at a time (yt-dlp with aria2c): the count starts at 2 and adapts to their
+total speed, up to `-j`. A cap on the total speed (MB/s, on the Downloads page or `-m`) fixes it
+at one download per 2 MB/s, each with an equal share; changing the cap restarts the running
+downloads, which resume where they were. Each runs in its own folder under `_incoming/`,
 which the pipeline never looks in. A finished download is moved into the root, where the
 pipeline picks it up like any other new file; a name that's already taken there waits on the
 page instead of overwriting anything. The page shows each download's progress, speed and time
