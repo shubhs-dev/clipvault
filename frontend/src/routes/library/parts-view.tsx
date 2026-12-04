@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { TriangleAlert } from 'lucide-react'
+import { Puzzle, TriangleAlert } from 'lucide-react'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { PartGroup, Video } from '@/api/models'
 import { usePartGroups } from '@/api/queries'
+import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -24,7 +25,14 @@ export function PartsView({ onOpen, onMerge }: PartsViewProps) {
   const { data, error, isPending } = usePartGroups()
   if (isPending) return <Skeleton className="h-40 w-full" />
   if (error) return <p className="text-destructive text-sm">{error.message}</p>
-  if (data.length === 0) return <p className="text-muted-foreground text-sm">No videos look like parts of one.</p>
+  if (data.length === 0)
+    return (
+      <EmptyState
+        icon={Puzzle}
+        title="No parts"
+        description="No videos look like parts of one."
+      />
+    )
   const sure = data.filter((g) => g.sure).length
   return (
     <div className="flex flex-col gap-4">
@@ -86,10 +94,10 @@ function PartSet({ group: g, onOpen, onMerge }: { group: PartGroup } & PartsView
           ))}
         </CardGrid>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" disabled={doubled} onClick={() => onMerge(g)}>
+          <Button type="button" size="sm" disabled={doubled} onClick={() => onMerge(g)}>
             Merge…
           </Button>
-          <Button type="button" variant="outline" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+          <Button type="button" size="sm" variant="outline" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
             Not parts
           </Button>
         </div>

@@ -63,7 +63,7 @@ export function BulkPaste() {
                   </Field>
                 )}
               />
-              <Button type="submit" variant="secondary" disabled={add.isPending} className="self-start">
+              <Button type="submit" disabled={add.isPending} className="self-start">
                 Fetch titles
               </Button>
             </form>
