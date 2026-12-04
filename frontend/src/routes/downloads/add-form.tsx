@@ -25,6 +25,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -355,7 +356,10 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
               Download anyway
             </Button>
           )}
-          <kbd className="text-muted-foreground hidden font-sans text-xs md:inline">{MOD_KEY} Enter</kbd>
+          <KbdGroup className="hidden md:inline-flex" aria-hidden>
+            <Kbd>{MOD_KEY}</Kbd>
+            <Kbd>Enter</Kbd>
+          </KbdGroup>
           <Button type="submit" form="add-form" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!ready || save.isPending}>
             {naming ? 'Save and queue' : 'Add to queue'}
           </Button>

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Video } from "@/api/models";
+import { Hint } from "@/components/hint";
 import { Thumbnail } from "@/components/thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -7,7 +8,6 @@ import { cn } from "@/lib/utils";
 import { videoMeta } from "./helpers";
 import { FacetButton as Facet } from "./facet-button";
 import { RESOLUTIONS, type FilterPatch } from "./search";
-import { Hint } from "@/components/hint";
 
 interface VideoCardProps {
   video: Video;

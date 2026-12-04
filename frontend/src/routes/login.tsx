@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Spinner } from '@/components/ui/spinner'
 
 const schema = z.object({ password: z.string().min(1, 'Enter the password.') })
 type LoginValues = z.infer<typeof schema>
@@ -100,6 +101,7 @@ export function LoginPage() {
             />
             {rootMessage && <FieldError>{rootMessage}</FieldError>}
             <Button type="submit" disabled={login.isPending || waiting}>
+              {login.isPending && <Spinner data-icon="inline-start" aria-hidden />}
               {login.isPending ? 'Logging in…' : 'Log in'}
             </Button>
           </form>

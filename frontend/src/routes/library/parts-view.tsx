@@ -5,6 +5,7 @@ import { keys } from '@/api/keys'
 import type { PartGroup, Video } from '@/api/models'
 import { usePartGroups } from '@/api/queries'
 import { EmptyState } from '@/components/empty-state'
+import { Hint } from '@/components/hint'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,7 +15,6 @@ import { humanDuration } from '@/lib/format'
 import { CardGrid } from './card-grid'
 import { partLabel } from './helpers'
 import { VideoCard } from './video-card'
-import { Hint } from '@/components/hint'
 
 interface PartsViewProps {
   onOpen: (video: Video) => void

@@ -6,6 +6,7 @@ import { keys } from '@/api/keys'
 import type { Video } from '@/api/models'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
 import { Item, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
 
 interface SelectionBarProps {
@@ -45,33 +46,35 @@ export function SelectionBar({ picked, onMerge, onClear }: SelectionBarProps) {
     >
       <span className="px-1 text-sm tabular-nums">{picked.size} selected</span>
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={() => onClear()}>
-          <X data-icon="inline-start" />
-          Clear
-        </Button>
-        <ConfirmDialog
-          trigger={
-            <Button type="button" variant="outline" size="sm">
-              <Trash2 data-icon="inline-start" className="text-destructive" />
-              Move selected to Trash…
-            </Button>
-          }
-          title={`Move ${plural(picked.size, 'video')} to the Trash?`}
-          description="They go to the Mac's Trash, not deleted, and the library forgets them. One that can't go stays where it is."
-          confirmLabel="Move to Trash"
-          destructive
-          onConfirm={trash}
-        >
-          <ItemGroup className="max-h-48 gap-1 overflow-y-auto" aria-label="Videos to trash">
-            {videos.map((v) => (
-              <Item key={v.id} role="listitem" size="xs" variant="muted">
-                <ItemContent className="min-w-0">
-                  <ItemTitle className="line-clamp-none font-normal break-words">{v.filename}</ItemTitle>
-                </ItemContent>
-              </Item>
-            ))}
-          </ItemGroup>
-        </ConfirmDialog>
+        <ButtonGroup>
+          <Button type="button" variant="outline" size="sm" onClick={() => onClear()}>
+            <X data-icon="inline-start" />
+            Clear
+          </Button>
+          <ConfirmDialog
+            trigger={
+              <Button type="button" variant="outline" size="sm">
+                <Trash2 data-icon="inline-start" className="text-destructive" />
+                Move selected to Trash…
+              </Button>
+            }
+            title={`Move ${plural(picked.size, 'video')} to the Trash?`}
+            description="They go to the Mac's Trash, not deleted, and the library forgets them. One that can't go stays where it is."
+            confirmLabel="Move to Trash"
+            destructive
+            onConfirm={trash}
+          >
+            <ItemGroup className="max-h-48 gap-1 overflow-y-auto" aria-label="Videos to trash">
+              {videos.map((v) => (
+                <Item key={v.id} role="listitem" size="xs" variant="muted">
+                  <ItemContent className="min-w-0">
+                    <ItemTitle className="line-clamp-none font-normal break-words">{v.filename}</ItemTitle>
+                  </ItemContent>
+                </Item>
+              ))}
+            </ItemGroup>
+          </ConfirmDialog>
+        </ButtonGroup>
         <Button type="button" size="sm" disabled={picked.size < 2} onClick={onMerge}>
           <GitMerge data-icon="inline-start" />
           Merge selected…

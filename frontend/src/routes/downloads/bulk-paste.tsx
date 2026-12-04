@@ -7,6 +7,7 @@ import { endpoints } from '@/api/endpoints'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Textarea } from '@/components/ui/textarea'
 import { isSubmitShortcut, MOD_KEY } from '@/lib/shortcut'
 
@@ -66,7 +67,10 @@ export function BulkPaste() {
       </CardContent>
       {/* The same action bar as the one-link form. */}
       <CardFooter className="bg-muted justify-end gap-2 border-t py-3 [.border-t]:pt-3">
-        <kbd className="text-muted-foreground hidden font-sans text-xs md:inline">{MOD_KEY} Enter</kbd>
+        <KbdGroup className="hidden md:inline-flex" aria-hidden>
+          <Kbd>{MOD_KEY}</Kbd>
+          <Kbd>Enter</Kbd>
+        </KbdGroup>
         <Button type="submit" form="bulk-paste" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={add.isPending}>
           Fetch titles
         </Button>

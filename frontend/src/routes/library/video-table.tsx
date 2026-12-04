@@ -1,13 +1,13 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { Video } from '@/api/models'
+import { Hint } from '@/components/hint'
 import { Thumbnail } from '@/components/thumbnail'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { humanDuration, humanSize, shortDate } from '@/lib/format'
-import { cn } from '@/lib/utils'
 import { FacetButton } from './facet-button'
 import { RESOLUTIONS, type FilterPatch, type Sort } from './search'
-import { Hint } from '@/components/hint'
 
 interface VideoTableProps {
   videos: Video[]
@@ -32,14 +32,16 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
     const Arrow = desc ? ArrowDown : ArrowUp
     return (
       <TableHead className={className} aria-sort={active ? (desc ? 'descending' : 'ascending') : undefined}>
-        <button
+        <Button
           type="button"
-          className={cn('hover:text-foreground inline-flex items-center gap-1', active && 'text-foreground')}
+          variant="ghost"
+          size="xs"
+          className="-ml-2.5"
           onClick={() => onSort(active ? { sort: column, order: desc ? 'asc' : 'desc' } : { sort: column, order: undefined })}
         >
           {label}
-          {active && <Arrow className="size-3.5" aria-hidden />}
-        </button>
+          {active && <Arrow data-icon="inline-end" aria-hidden />}
+        </Button>
       </TableHead>
     )
   }

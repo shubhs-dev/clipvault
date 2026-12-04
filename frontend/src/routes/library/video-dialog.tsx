@@ -25,6 +25,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { humanDuration, humanSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Spinner } from "@/components/ui/spinner";
+import { Separator } from "@/components/ui/separator";
 
 interface VideoDialogProps {
   id: number;
@@ -47,7 +49,8 @@ export function VideoDialog({ id, onClose, onTag }: VideoDialogProps) {
           <>
             <DialogHeader>
               <DialogTitle>Video</DialogTitle>
-              <DialogDescription>
+              <DialogDescription className="flex items-center gap-2">
+                {!video.error && <Spinner aria-hidden />}
                 {video.error ? "Could not load this video." : "Loading…"}
               </DialogDescription>
             </DialogHeader>
@@ -195,17 +198,20 @@ function VideoDetails({
       </DialogHeader>
 
       {/* The body scrolls between the header and the pinned footer, so Rename stays in view. */}
-      <div className="-mx-6 grid min-h-0 flex-1 gap-4 overflow-y-auto px-6 pb-1 md:grid-cols-2 md:gap-6">
+      <div className="-mx-6 grid min-h-0 flex-1 gap-4 overflow-y-auto px-6 pb-1 md:grid-cols-[1fr_auto_1fr] md:gap-6">
         <div className="flex min-w-0 flex-col gap-3">
           <Thumbnail video={ref} className="w-full" />
           <Facts video={v} onTag={onTag} />
         </div>
 
+        <Separator className="md:hidden" />
+        <Separator orientation="vertical" className="hidden md:block" />
+
         <form
           id="video-rename"
           aria-label="Rename"
           autoComplete="off"
-          className="flex min-w-0 flex-col gap-4 border-t pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6"
+          className="flex min-w-0 flex-col gap-4"
           onSubmit={form.handleSubmit(
             () => settled && draft?.complete && !unchanged && rename.mutate(),
           )}
