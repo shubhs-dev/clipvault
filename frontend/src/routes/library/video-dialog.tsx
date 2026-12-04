@@ -12,21 +12,22 @@ import { NameFields } from "@/components/naming/name-fields";
 import { NamePreview } from "@/components/naming/name-preview";
 import { rememberNames } from "@/components/naming/recent";
 import { useNameForm } from "@/components/naming/use-name-form";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogBody,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogFooter,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@/components/responsive-dialog";
 import { Thumbnail } from "@/components/thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsPhone } from "@/hooks/use-phone";
 import { humanDuration, humanSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -43,28 +44,30 @@ export function VideoDialog({ id, onClose, onTag }: VideoDialogProps) {
   const video = useLibraryVideo(id);
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-4 sm:max-w-4xl">
+    <ResponsiveDialog onOpenChange={(open) => !open && onClose()}>
+      <ResponsiveDialogContent className="sm:max-w-4xl">
         {video.data ? (
           <VideoDetails video={video.data} onClose={onClose} onTag={onTag} />
         ) : (
           <>
-            <DialogHeader>
-              <DialogTitle>Video</DialogTitle>
-              <DialogDescription className="flex items-center gap-2">
+            <ResponsiveDialogHeader>
+              <ResponsiveDialogTitle>Video</ResponsiveDialogTitle>
+              <ResponsiveDialogDescription className="flex items-center gap-2">
                 {!video.error && <Spinner aria-hidden />}
                 {video.error ? "Could not load this video." : "Loading…"}
-              </DialogDescription>
-            </DialogHeader>
-            {video.error ? (
-              <p className="text-destructive text-sm">{video.error.message}</p>
-            ) : (
-              <Skeleton className="h-40 w-full" />
-            )}
+              </ResponsiveDialogDescription>
+            </ResponsiveDialogHeader>
+            <ResponsiveDialogBody>
+              {video.error ? (
+                <p className="text-destructive text-sm">{video.error.message}</p>
+              ) : (
+                <Skeleton className="h-40 w-full" />
+              )}
+            </ResponsiveDialogBody>
           </>
         )}
-      </DialogContent>
-    </Dialog>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   );
 }
 
@@ -183,22 +186,22 @@ function VideoDetails({
   });
   // On a phone the file's actions are icons (their names still read out), so the footer
   // stays one row: the icons on the left, Rename on the right.
-  const compact = useIsMobile();
+  const compact = useIsPhone();
   const actionSize = compact ? "icon" : "default";
   const label = (text: string) =>
     compact ? <span className="sr-only">{text}</span> : text;
 
   return (
     <>
-      <DialogHeader>
-        <DialogTitle className="break-words">{v.filename}</DialogTitle>
-        <DialogDescription className="sr-only">
+      <ResponsiveDialogHeader>
+        <ResponsiveDialogTitle className="break-words">{v.filename}</ResponsiveDialogTitle>
+        <ResponsiveDialogDescription className="sr-only">
           Details, rename and trash for this video
-        </DialogDescription>
-      </DialogHeader>
+        </ResponsiveDialogDescription>
+      </ResponsiveDialogHeader>
 
       {/* The body scrolls between the header and the pinned footer, so Rename stays in view. */}
-      <div className="-mx-6 grid min-h-0 flex-1 gap-4 overflow-y-auto px-6 pb-1 md:grid-cols-[1fr_auto_1fr] md:gap-6">
+      <ResponsiveDialogBody className="grid gap-4 md:grid-cols-[1fr_auto_1fr] md:gap-6">
         <div className="flex min-w-0 flex-col gap-3">
           <Thumbnail video={ref} className="w-full" />
           <Facts video={v} onTag={onTag} />
@@ -233,9 +236,9 @@ function VideoDetails({
             <p className="text-destructive text-sm">{rename.error.message}</p>
           )}
         </form>
-      </div>
+      </ResponsiveDialogBody>
 
-      <DialogFooter className="-mx-6 -mb-6 shrink-0 flex-row items-center justify-between rounded-b-[inherit] border-t bg-muted/50 px-6 py-4">
+      <ResponsiveDialogFooter className="flex-row items-center justify-between">
         <div className="flex flex-wrap gap-2">
           {id != null && local ? (
             <>
@@ -305,7 +308,7 @@ function VideoDetails({
         >
           Rename
         </Button>
-      </DialogFooter>
+      </ResponsiveDialogFooter>
     </>
   );
 }

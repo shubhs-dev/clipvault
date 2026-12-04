@@ -10,11 +10,19 @@ import { NameFields } from '@/components/naming/name-fields'
 import { NamePreview } from '@/components/naming/name-preview'
 import { rememberNames } from '@/components/naming/recent'
 import { useNameForm } from '@/components/naming/use-name-form'
+import {
+  ResponsiveDialog,
+  ResponsiveDialogBody,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogFooter,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from '@/components/responsive-dialog'
 import { Thumbnail } from '@/components/thumbnail'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
@@ -51,25 +59,29 @@ export function MergeDialog({ request, onClose, onQueued }: MergeDialogProps) {
   const first = useQuery({ queryKey: keys.mergePlan(ids), queryFn: () => endpoints.mergePlan(ids) })
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <ResponsiveDialog onOpenChange={(open) => !open && onClose()}>
       {/* Wide, in two columns from md; the body scrolls between a fixed header and footer, so
-          Merge stays in view. */}
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-4 sm:max-w-2xl md:max-w-5xl">
-        <DialogHeader>
-          <DialogTitle>Merge videos</DialogTitle>
-          <DialogDescription>
+          Merge stays in view. On phones a bottom drawer. */}
+      <ResponsiveDialogContent className="sm:max-w-2xl md:max-w-5xl">
+        <ResponsiveDialogHeader>
+          <ResponsiveDialogTitle>Merge videos</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription>
             Joins the ticked videos, in this order, into one file. The parts go to the Trash only after the join checks out.
-          </DialogDescription>
-        </DialogHeader>
+          </ResponsiveDialogDescription>
+        </ResponsiveDialogHeader>
         {first.data ? (
           <MergeForm request={request} initialName={first.data.name} onClose={onClose} onQueued={onQueued} />
-        ) : first.error ? (
-          <p className="text-destructive text-sm">{first.error.message}</p>
         ) : (
-          <Skeleton className="h-48 w-full shrink-0" />
+          <ResponsiveDialogBody>
+            {first.error ? (
+              <p className="text-destructive text-sm">{first.error.message}</p>
+            ) : (
+              <Skeleton className="h-48 w-full shrink-0" />
+            )}
+          </ResponsiveDialogBody>
         )}
-      </DialogContent>
-    </Dialog>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   )
 }
 
@@ -127,7 +139,7 @@ function MergeForm({
 
   return (
     <>
-      <div className="-mx-6 grid min-h-0 flex-1 gap-6 overflow-y-auto px-6 pb-1 md:grid-cols-2">
+      <ResponsiveDialogBody className="grid gap-6 md:grid-cols-2">
         <section aria-label="Parts" className="flex min-w-0 flex-col gap-4">
           <ItemGroup aria-label="Parts to join" className="gap-2">
             {items.map((item, index) => (
@@ -209,9 +221,9 @@ function MergeForm({
           <NamePreview draft={draft} empty="Name the joined video" ext={plan.data?.ext} />
           <NameFields idPrefix="merge" values={values} onEdit={edit} draft={draft} basis={basis} />
         </section>
-      </div>
+      </ResponsiveDialogBody>
 
-      <DialogFooter className="-mx-6 -mb-6 shrink-0 rounded-b-[inherit] border-t bg-muted/50 px-6 py-4">
+      <ResponsiveDialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
@@ -226,7 +238,7 @@ function MergeForm({
             {ids.length} videos → <code className="bg-muted rounded px-1.5 py-0.5 break-all">{`${draft?.stem ?? ''}${plan.data?.ext ?? ''}`}</code>
           </p>
         </ConfirmDialog>
-      </DialogFooter>
+      </ResponsiveDialogFooter>
     </>
   )
 }

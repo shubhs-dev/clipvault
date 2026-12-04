@@ -135,4 +135,25 @@ describe("the video dialog", () => {
     await userEvent.click(await screen.findByRole("button", { name: "1080p" }));
     expect(onTag).toHaveBeenCalledWith("1080p");
   });
+
+  it("is a bottom drawer on a phone, with the same actions", async () => {
+    const phone = (query: string) =>
+      ({
+        matches: query === "(max-width: 767px)",
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as MediaQueryList;
+    vi.stubGlobal("matchMedia", phone);
+    api(true);
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />);
+    const dialog = await screen.findByRole("dialog", { name: detail(7).filename });
+    expect(dialog).toHaveAttribute("data-slot", "drawer-popup");
+    expect(within(dialog).getByRole("button", { name: "Rename" })).toBeInTheDocument();
+    expect(await within(dialog).findByRole("button", { name: "Open" })).toBeInTheDocument();
+  });
 });
