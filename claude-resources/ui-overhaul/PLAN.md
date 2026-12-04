@@ -91,7 +91,7 @@ most one sub-item.
 - [x] 0 Audit report at `claude-resources/ui-overhaul/audit.md`
 - [x] 1 Shell
 - [x] 2 Downloads
-- [ ] 3 Encoding
+- [x] 3 Encoding
 - [ ] 4 Library tabs, facets, bulk trash
 - [ ] 5 Library layouts
 - [ ] 6 Naming (saved-as, recent pills, merge dialog)
@@ -103,6 +103,7 @@ most one sub-item.
 - 2026-12-04 step 1 (Shell) done: PR #24 (`ui/shell`). Shared pieces for later steps: `PageHeader`/`PageBody` (`components/page-header.tsx`), `PageTabs` (`components/page-tabs.tsx`, tab in `?tab=`, `param="view"` for Library), `EmptyState` (`components/empty-state.tsx`), tab ids and labels in `lib/tabs.ts` (`DOWNLOAD_TABS`, `ENCODING_TABS`; routes validate `tab`). Sidebar sub-items already link to them. "Clear finished" sits in the Downloads page header for now. Tests render pages in `test/shell.tsx`. Shots in `shots/1/`.
 - 2026-12-04 step 0 (audit) done: `audit.md`.
 - 2026-12-04 step 2 (Downloads) done: PR `ui/downloads-tabs`. `Queue` (`routes/downloads/queue.tsx`) takes `tab` from the page and renders `PageTabs` + `EmptyState` per tab; the open tab's toolbar goes in `PageTabs`' `actions` (Clear finished on Done, Move N into library on Waiting). Row pattern for later steps: status badge + one main button + `⋯` `DropdownMenu` (`size="icon-sm"`, `aria-label="More actions"`) in one right-hand cluster. Tests wrap pages in a memory router (see `queue.test.tsx`). Shots and `shoot.py` in `shots/2/`.
+- 2026-12-04 step 3 (Encoding) done: PR #27 (`ui/encoding-tabs`). `PipelineControls` (Pause / Stop now… / Resume, the Now tab's toolbar), `PipelineNow` and `RecentResults` (a `Table`) in `routes/encoding/pipeline-panel.tsx`; `stateText` and `savedPercent` in `routes/encoding/format.ts` (helpers out of component files keep `react-refresh` lint quiet). The pipeline's state is a badge in `PageHeader`'s title. Destructive trigger pattern: `outline` + icon with `className="text-destructive"`, label ending in `…`. In the cloud: `apt-get install handbrake-cli` makes the e2e run (`CHROMIUM_PATH=/opt/pw-browsers/chromium`); it passed. Shots in `shots/3/`, taken with `shots/shoot.py` against `scripts/dev-library`.
 
 ## Running in the cloud (from step 3)
 
