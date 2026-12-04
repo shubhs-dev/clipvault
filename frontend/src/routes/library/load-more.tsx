@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
 
 interface LoadMoreProps {
   onLoad: () => void
@@ -27,6 +28,7 @@ export function LoadMore({ onLoad, loading }: LoadMoreProps) {
 
   return (
     <Button ref={ref} type="button" variant="outline" className="self-center" disabled={loading} onClick={onLoad}>
+      {loading && <Spinner data-icon="inline-start" aria-hidden />}
       {loading ? 'Loading…' : 'Show more'}
     </Button>
   )

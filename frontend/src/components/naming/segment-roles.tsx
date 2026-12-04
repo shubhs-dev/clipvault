@@ -1,9 +1,9 @@
 import type { Role, Segment } from '@/api/models'
-import { ROLES } from './roles'
+import { Hint } from '@/components/hint'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
-import { Hint } from '@/components/hint'
+import { ROLES } from './roles'
 
 const ORDER: Record<Role, number> = {
   people: 0,

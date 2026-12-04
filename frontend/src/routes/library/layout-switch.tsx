@@ -1,7 +1,7 @@
 import { Grid2x2, Grid3x3, List, Square } from 'lucide-react'
+import { Hint } from '@/components/hint'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { LAYOUT_LABEL, LAYOUTS, type Layout } from './layout'
-import { Hint } from '@/components/hint'
 
 const ICON = { list: List, 'grid-s': Grid3x3, 'grid-m': Grid2x2, 'grid-l': Square } as const
 

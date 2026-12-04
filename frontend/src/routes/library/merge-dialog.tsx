@@ -195,10 +195,12 @@ function MergeForm({
           )}
 
           {gaps.length > 0 && (
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox checked={gapOk} onCheckedChange={setGapOk} />
-              Merge anyway: Part {gaps.join(', ')} is missing
-            </label>
+            <Field orientation="horizontal">
+              <Checkbox id="merge-gap-ok" checked={gapOk} onCheckedChange={setGapOk} />
+              <FieldLabel htmlFor="merge-gap-ok" className="font-normal">
+                Merge anyway: Part {gaps.join(', ')} is missing
+              </FieldLabel>
+            </Field>
           )}
         </section>
 

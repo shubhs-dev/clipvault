@@ -6,18 +6,19 @@ import { endpoints } from '@/api/endpoints'
 import type { DownloadRow, DownloadStatus } from '@/api/models'
 import { useDownload, useLiveSelect } from '@/api/queries'
 import { EmptyState } from '@/components/empty-state'
+import { Hint } from '@/components/hint'
 import { PageTabs } from '@/components/page-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemTitle } from '@/components/ui/item'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Spinner } from '@/components/ui/spinner'
 import { TabsContent } from '@/components/ui/tabs'
 import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, type DownloadTab } from '@/lib/tabs'
 import { SpeedLimit } from './speed-limit'
 import { groupDownloads } from './state'
-import { Hint } from '@/components/hint'
 
 const STATUS_TEXT: Record<DownloadStatus, string> = {
   naming: 'needs a name',
@@ -168,6 +169,11 @@ export const DownloadItem = memo(function DownloadItem({
 
   return (
     <Item variant="outline" size="sm" role="listitem" data-testid={`download-${id}`}>
+      {row.status === 'naming' && row.fetching && !row.page_title && (
+        <ItemMedia variant="icon">
+          <Spinner aria-hidden />
+        </ItemMedia>
+      )}
       <ItemContent className="min-w-0 max-sm:basis-full">
         <ItemTitle className="line-clamp-none break-words">{name}</ItemTitle>
         <Hint label={sub} delay={500}>

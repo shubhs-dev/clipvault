@@ -6,9 +6,8 @@ import { z } from 'zod'
 import { endpoints } from '@/api/endpoints'
 import type { State } from '@/api/models'
 import { useLiveSelect } from '@/api/queries'
-import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { paceLine } from './state'
 
@@ -91,8 +90,8 @@ export function SpeedLimit() {
               control={control}
               render={({ field, fieldState }) => (
                 <Field data-invalid={fieldState.invalid} className="w-auto gap-1">
-                  <div className="flex items-center gap-2">
-                    <Input
+                  <InputGroup className="w-44">
+                    <InputGroupInput
                       {...field}
                       id="speed-limit-custom"
                       type="number"
@@ -100,13 +99,14 @@ export function SpeedLimit() {
                       step="any"
                       aria-label="Custom speed limit in MB/s"
                       aria-invalid={fieldState.invalid}
-                      placeholder="MB/s"
-                      className="w-20"
                     />
-                    <Button type="submit" size="sm" disabled={set.isPending}>
-                      Set
-                    </Button>
-                  </div>
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupText>MB/s</InputGroupText>
+                      <InputGroupButton type="submit" variant="default" disabled={set.isPending}>
+                        Set
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
                   {fieldState.error && <FieldError errors={[fieldState.error]} />}
                 </Field>
               )}
