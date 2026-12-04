@@ -196,10 +196,11 @@ function VideoDetails({
               <>
                 <Button
                   type="button"
+                  variant="outline"
                   disabled={file.isPending}
                   onClick={() => file.mutate(() => endpoints.open(id))}
                 >
-                  <Play /> Open
+                  <Play data-icon="inline-start" /> Open
                 </Button>
                 <Button
                   type="button"
@@ -207,24 +208,26 @@ function VideoDetails({
                   disabled={file.isPending}
                   onClick={() => file.mutate(() => endpoints.reveal(id))}
                 >
-                  <FolderSearch /> Show in Finder
+                  <FolderSearch data-icon="inline-start" /> Show in Finder
                 </Button>
               </>
             ) : (
               <Button
+                variant="outline"
                 nativeButton={false}
                 render={
                   <a href={downloadUrl(ref)} target="_blank" rel="noreferrer" />
                 }
               >
-                <Download /> Download
+                <Download data-icon="inline-start" /> Download
               </Button>
             )}
             {id != null && (
               <ConfirmDialog
                 trigger={
                   <Button type="button" variant="outline">
-                    <Trash2 /> Move to Trash
+                    <Trash2 data-icon="inline-start" className="text-destructive" />{" "}
+                    Move to Trash…
                   </Button>
                 }
                 title="Move this video to the Trash?"

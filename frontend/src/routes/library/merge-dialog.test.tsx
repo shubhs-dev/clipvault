@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MergePlan } from '@/api/models'
-import { draft, video } from '@/test/fixtures'
+import { draft, page, video } from '@/test/fixtures'
 import { json, posted, record, renderWithClient, resetPosted, stubApi } from '@/test/render'
 import { MergeDialog } from './merge-dialog'
 
@@ -24,6 +24,7 @@ function api(over: Partial<MergePlan> = {}) {
     },
     'POST /api/name/fields': () => json(200, draft('Carol - Ridge - Peaks')),
     'GET /api/suggest': () => json(200, { suggestions: [] }),
+    'GET /api/library': () => json(200, page(parts)),
     'POST /api/library/merge': record('merge', () => json(201, { id: 1, paths: [], name: 'x', state: 'queued', detail: '', output: '' })),
   })
 }
@@ -55,6 +56,14 @@ describe('the merge dialog', () => {
     // Untick one: fewer than two parts can't be merged.
     await userEvent.click(screen.getByRole('checkbox', { name: 'Include Carol - Ridge Part 2.mp4' }))
     await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Merge 1 videos…' })).toBeDisabled())
+  })
+
+  it('says when a search finds no other video to add', async () => {
+    api()
+    renderWithClient(<MergeDialog request={{ members: parts, gaps: [] }} onClose={vi.fn()} />)
+    // The only matches are the parts already in the merge.
+    await userEvent.type(await screen.findByLabelText('Add another video'), 'Ridge')
+    expect(await screen.findByText('No other video matches “Ridge”.')).toBeInTheDocument()
   })
 
   it('cannot be queued while concatvid blocks it', async () => {

@@ -247,6 +247,9 @@ function AddPart({ have, onAdd }: { have: Set<string>; onAdd: (video: Video) => 
     <Field>
       <FieldLabel htmlFor="merge-add">Add another video</FieldLabel>
       <Input id="merge-add" type="search" placeholder="Search names" value={text} onChange={(e) => setText(e.target.value)} />
+      {q !== '' && data !== undefined && found.length === 0 && (
+        <p className="text-muted-foreground text-sm">No other video matches “{q}”.</p>
+      )}
       {found.length > 0 && (
         <ul className="flex flex-col gap-1">
           {found.map((v) => (

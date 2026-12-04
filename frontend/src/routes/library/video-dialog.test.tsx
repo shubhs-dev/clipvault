@@ -66,7 +66,7 @@ describe("the video dialog", () => {
     });
     renderWithClient(<VideoDialog id={7} onClose={onClose} onTag={vi.fn()} />);
     await userEvent.click(
-      await screen.findByRole("button", { name: "Move to Trash" }),
+      await screen.findByRole("button", { name: "Move to Trash…" }),
     );
     const sure = await screen.findByRole("alertdialog", {
       name: "Move this video to the Trash?",
