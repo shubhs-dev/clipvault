@@ -3,8 +3,8 @@
     uv run --with playwright python shoot.py OUT_DIR PATH [PATH ...]
 
 Each PATH is a page path with its query (e.g. /encoding?tab=results). clipvault must be running
-on 127.0.0.1:8642 with the dev-library password. Optional per-path actions: PATH::click=Name
-clicks the button of that name first (e.g. to open a dialog).
+on 127.0.0.1:8642 with the dev-library password. Optional per-path actions: PATH::step;step runs
+steps first: click=Name clicks that button, check=N ticks the first N checkboxes.
 """
 import os
 import re
@@ -28,8 +28,12 @@ with sync_playwright() as p:
             path, _, action = spec.partition("::")
             page.goto(URL + path)
             page.wait_for_timeout(1500)
-            if action.startswith("click="):
-                page.get_by_role("button", name=action[6:]).first.click()
+            for step in filter(None, action.split(";")):
+                if step.startswith("click="):
+                    page.get_by_role("button", name=step[6:]).first.click()
+                elif step.startswith("check="):
+                    for box in page.get_by_role("checkbox").all()[: int(step[6:])]:
+                        box.click()
                 page.wait_for_timeout(800)
             name = re.sub(r"[^a-z0-9]+", "-", (path + "-" + action).lower()).strip("-")
             page.screenshot(path=str(out / f"{name}-{label}.png"), full_page=True)
