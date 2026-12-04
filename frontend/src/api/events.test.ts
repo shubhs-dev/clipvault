@@ -35,6 +35,7 @@ const state = (downloads: DownloadRow[], review = 0): State => ({
   overall: { total: downloads.length, done: 0, running: downloads.length, queued: 0, failed: 0,
     naming: 0, percent: 0, speed: 0 },
   pipeline: null, review_count: review, index: null,
+  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
 })
 
 beforeEach(() => {

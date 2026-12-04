@@ -58,8 +58,17 @@ A pasted title is split into segments on " - " and "|"; each gets a role, guesse
 people and collections the library already has (also matching loosely, so "Doug-Doug"
 suggests your "DougDoug"), then fixed by clicking. Any number of segments can be people or
 title; one is the collection; a part after the last "|" (the site's name) is skipped.
-Downloads run in _incoming/ and move into the root when they finish, -j at a time. They're
-recorded in the library database, so the queue survives a restart.
+Downloads run in _incoming/ and move into the root when they finish. They're recorded in
+the library database, so the queue survives a restart.
+
+How many run at once adapts to their total speed: it starts at 2, and while downloads wait
+it tries one more, keeping it only if the total speed (averaged over 30 seconds) rises by at
+least 15%; after a try that doesn't pay, it waits 5 minutes before the next. -j (default 4)
+is the most it goes to; -j 1 runs one at a time. A cap on the total speed, in MB/s, set on
+the Downloads page or with -m (kept in the config folder's config.json; -m 0 runs without
+one), fixes the count instead, at one download per 2 MB/s of the cap (at least 1, at most
+-j), each with an equal share. Changing the cap restarts the running downloads; they resume
+where they were, and any beyond the new count wait in the queue until a slot frees.
 
 The page's Library tab browses what the database knows — search, people, collection and
 resolution filters, the duplicates, badly named files and the review queue — with a
@@ -133,6 +142,7 @@ Usage:
     clipvault -X ~/Downloads/tmp             # download only, into that folder
     clipvault /Volumes/Media/Library -A ~/Desktop/clip.mp4   # add as is: tag and file, no encode
     clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
+    clipvault -m 5 -j 3                      # downloads: at most 5 MB/s in all, 3 at once
     clipvault -E mac.tailnet.ts.net          # also answer to the Mac's Tailscale name
     clipvault -k                             # set the web page's password
     clipvault -u                             # install the latest release (-u 0.1.0: that one)
@@ -156,6 +166,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import shutil
 import subprocess
@@ -1727,8 +1738,13 @@ def build_parser() -> argparse.ArgumentParser:
                          "and exit")
     ap.add_argument("-b", "--no-browser", action="store_true",
                     help="Don't open the web page in a browser on start")
-    ap.add_argument("-j", "--jobs", type=int, default=2, metavar="N",
-                    help="Downloads to run at once (default: 2)")
+    ap.add_argument("-j", "--jobs", type=int, default=4, metavar="N",
+                    help="The most downloads to run at once; how many below that adapts "
+                         "to their total speed (default: 4)")
+    ap.add_argument("-m", "--limit", type=float, default=None, metavar="MBPS",
+                    help="Cap the total download speed at this many MB/s for this run, "
+                         "fixing how many run at once; 0 for none (default: what the "
+                         "Downloads page last set, kept in the config folder's config.json)")
     return ap
 
 
@@ -1894,6 +1910,12 @@ def web_ui(root: Path, args, dest: Path | None = None,
     Mac awake (KeepAwake) while it is."""
     if args.jobs < 1:
         die("--jobs must be at least 1")
+    if args.limit is not None and not (args.limit >= 0 and math.isfinite(args.limit)):
+        die("--limit must be 0 (none) or a positive number of MB/s")
+    try:
+        limit = args.limit if args.limit is not None else config.download_limit()
+    except config.ConfigError as exc:
+        die(str(exc))
     for tool in ("yt-dlp", "aria2c"):
         if shutil.which(tool) is None:
             if dest is not None:
@@ -1903,7 +1925,7 @@ def web_ui(root: Path, args, dest: Path | None = None,
         db = LibraryDB.open(root, shared=True)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
-    manager = DownloadManager(root, db, dest=dest, workers=args.jobs)
+    manager = DownloadManager(root, db, dest=dest, workers=args.jobs, limit_mbps=limit or None)
     status = None if dest is not None else PipelineStatus(settings=_pipeline_settings(args))
     keep_awake = KeepAwake()
 

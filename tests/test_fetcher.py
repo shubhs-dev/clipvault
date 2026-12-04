@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import fake_starts
 
 from clipvault import fetcher as engine
 from clipvault.fetcher import Progress, parse_progress, rate_bytes
@@ -195,3 +196,107 @@ def test_stop_kills_a_download_that_ignores_the_terminate(fake_ytdlp):
     future.result(timeout=5)
     assert time.monotonic() - start < 5
     assert job.cancelled and job.returncode not in (0, None) and eng.running == 0
+
+
+def test_a_limit_caps_both_aria2c_and_yt_dlp():
+    cmd = engine.build_command("https://x/a", Path("/tmp/x"), "A", limit=2_500_000)
+    assert cmd[cmd.index("--limit-rate") + 1] == "2500000"
+    assert cmd[cmd.index("--external-downloader-args") + 1].endswith(
+        " --max-download-limit=2500000")
+    plain = engine.build_command("https://x/a", Path("/tmp/x"), "A")
+    assert "--limit-rate" not in plain and "max-download-limit" not in " ".join(plain)
+
+
+def test_a_progress_line_carries_its_speed_in_bytes():
+    assert parse_progress("[#1 1KiB/1MiB(1%) CN:1 DL:2.5MiB]").rate == 2.5 * 1024**2
+    assert Progress(1.0).rate == 0
+
+
+def _speed(n: int) -> str:
+    return f"https://x/{n}?size=2000000&speed=1000000"
+
+
+def test_slots_change_while_it_runs(rate_ytdlp, tmp_path):
+    with engine.Engine(1) as eng:
+        futures = [eng.submit(engine.Job(i, _speed(i), tmp_path / str(i))) for i in range(4)]
+        time.sleep(0.3)
+        assert eng.running == 1 and eng.waiting == 3
+        eng.slots = 3                       # waiting jobs start at once
+        assert eng.waiting == 1
+        time.sleep(0.3)
+        assert eng.running == 3
+        eng.slots = 1                       # running ones carry on; nothing new starts
+        time.sleep(0.3)
+        assert eng.running == 3 and eng.waiting == 1
+        for future in futures:
+            assert future.result(timeout=20).returncode == 0
+
+
+def test_a_waiting_job_cancelled_reports_its_end_without_a_slot(rate_ytdlp, tmp_path):
+    done: list[object] = []
+    with engine.Engine(1, on_done=lambda j: done.append(j.id)) as eng:
+        running = eng.submit(engine.Job("run", _speed(0), tmp_path / "run"))
+        job = engine.Job("wait", _speed(1), tmp_path / "wait")
+        eng.submit(job)
+        eng.cancel(job)
+        for _ in range(40):
+            if "wait" in done:
+                break
+            time.sleep(0.05)
+        assert done == ["wait"] and not running.done()
+        eng.shutdown(cancel=True)
+    assert job.returncode is None
+
+
+def test_restart_running_starts_them_again_under_the_new_limit(rate_ytdlp, tmp_path):
+    starts: list[object] = []
+    with engine.Engine(2, on_start=lambda j: starts.append(j.id)) as eng:
+        job = engine.Job("a", _speed(0), tmp_path / "a", "A")
+        future = eng.submit(job)
+        part = tmp_path / "a" / "A.mp4.part"
+        for _ in range(100):
+            if part.exists() and part.stat().st_size >= 200_000:
+                break
+            time.sleep(0.05)
+        eng.limit = 4_000_000
+        assert eng.restart_running() == (1, 0)
+        assert future.result(timeout=20).returncode == 0
+    assert starts == ["a", "a"]
+    assert (tmp_path / "a" / "A.mp4").stat().st_size == 2_000_000
+    lines = fake_starts(rate_ytdlp)
+    assert [x["limit"] for x in lines] == [None, 4_000_000] and lines[1]["offset"] >= 200_000
+
+
+def test_stop_doesnt_restart_and_a_restart_isnt_a_failure_or_a_cancel(rate_ytdlp, tmp_path):
+    eng = engine.Engine(1)
+    job = engine.Job("a", _speed(0), tmp_path / "a", "A")
+    future = eng.submit(job)
+    time.sleep(0.3)
+    eng.restart_running()
+    time.sleep(0.3)
+    assert not job.cancelled and eng.running == 1
+    eng.stop(grace=1)
+    assert future.result(timeout=5).cancelled and eng.running == 0
+
+
+def test_restart_running_can_put_the_last_started_back_in_line(rate_ytdlp, tmp_path):
+    requeued: list[object] = []
+    starts: list[object] = []
+    with engine.Engine(2, on_start=lambda j: starts.append(j.id),
+                       on_requeue=lambda j: requeued.append(j.id)) as eng:
+        a = eng.submit(engine.Job("a", _speed(0), tmp_path / "a", "A"))
+        time.sleep(0.2)
+        b = eng.submit(engine.Job("b", _speed(1), tmp_path / "b", "B"))
+        time.sleep(0.3)
+        eng.slots = 1
+        assert eng.restart_running(keep=1) == (1, 1)
+        for _ in range(40):
+            if requeued:
+                break
+            time.sleep(0.05)
+        assert requeued == ["b"] and eng.waiting == 1 and not b.done()
+        assert a.result(timeout=20).returncode == 0
+        assert b.result(timeout=20).returncode == 0
+    assert starts == ["a", "b", "a", "b"]
+    assert [s["url"] for s in fake_starts(rate_ytdlp)][-1] == _speed(1)
+    assert fake_starts(rate_ytdlp)[-1]["offset"] > 0

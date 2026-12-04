@@ -19,6 +19,7 @@ const STATE: State = {
   downloads: [row(1, 'naming'), row(2, 'cancelled')],
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 1, percent: 0, speed: 0 },
   pipeline: null, review_count: 0, index: null,
+  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
 }
 
 afterEach(() => {

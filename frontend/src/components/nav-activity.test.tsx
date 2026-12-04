@@ -16,7 +16,8 @@ const ENCODING: Pipeline = {
 
 const state = (overall: Partial<Overall> = {}, pipeline: Pipeline | null = null, over: Partial<State> = {}): State => ({
   version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
-  overall: { ...IDLE, ...overall }, pipeline, review_count: 0, index: null, ...over,
+  overall: { ...IDLE, ...overall }, pipeline, review_count: 0, index: null,
+  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null }, ...over,
 })
 
 async function apply(queryClient: Parameters<typeof applyState>[0], next: State) {

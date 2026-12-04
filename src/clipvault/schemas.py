@@ -58,6 +58,17 @@ class Overall(Model):
     speed: float
 
 
+class Pace(Model):
+    """How many downloads run at once, and why: adapting to their total speed (`auto`), or
+    fixed by a cap on it (`limited`)."""
+
+    count: int                  # how many may run at once now
+    ceiling: int                # the most (-j/--jobs)
+    mode: Literal["auto", "limited"]
+    speed: float                # total speed of the running downloads, bytes/s, 30 s average
+    limit_mbps: float | None    # the cap, MB/s (decimal, as the page shows speeds); None = none
+
+
 class CurrentFile(Model):
     file: str
     step: str
@@ -127,6 +138,7 @@ class State(Model):
     target: str
     downloads: list[DownloadRow]
     overall: Overall
+    pace: Pace
     pipeline: Pipeline | None
     review_count: int
     index: IndexProgress | None
@@ -201,6 +213,12 @@ class Created(Model):
 
 class Added(Model):
     added: int
+
+
+class LimitOut(Model):
+    limit_mbps: float | None
+    restarted: int              # running downloads restarted under the new share
+    requeued: int               # running downloads beyond the cap's count, back in the queue
 
 
 class Removed(Model):

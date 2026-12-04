@@ -17,21 +17,28 @@ ever overwritten.
 All state sits behind one lock; engine callbacks arrive on worker threads and take it too.
 Each change bumps `version` and notifies waiters, which is what the server's event stream
 blocks on.
+
+How many downloads run at once is the Pacer's call (`pacing.py`): once a second the manager
+hands it the running downloads' summed speed and sets the engine's slots to its count. A cap
+on the total speed (`set_limit`) fixes that count and gives each download an equal share,
+restarting the running ones so they resume from their partial files under it.
 """
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import shutil
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from clipvault import core, fetcher, naming
+from clipvault import core, fetcher, naming, pacing
 from clipvault.db import INCOMING_DIR, Download, LibraryDB
 
 # The statuses where a download is waiting on, or running in, the engine.
@@ -105,6 +112,7 @@ class _Live:
     percent: float = 0.0
     speed: str = ""
     eta: str = ""
+    rate: float = 0.0     # speed in bytes/s
 
 
 @dataclass
@@ -114,12 +122,15 @@ class DownloadManager:
     library: Path                       # the library root, where .clipvault.db lives
     db: LibraryDB                       # opened with shared=True; used under self.lock only
     dest: Path | None = None            # download-only: where files go; None = the library
-    workers: int = 2
+    workers: int = 2                    # the most downloads at once (-j); the Pacer picks how many
+    limit_mbps: float | None = None     # cap on the total download speed, MB/s; None = none
     title_fetcher: Callable[[str], str] = fetcher.fetch_title
     lock: threading.RLock = field(default_factory=threading.RLock)
     version: int = 0
     # Called (under the lock) after every change, e.g. to re-check KeepAwake.
     after_change: Callable[[], None] | None = None
+    clock: Callable[[], float] = time.monotonic
+    pace_interval: float = 1.0          # seconds between the Pacer's samples; 0 = no ticker
 
     def __post_init__(self) -> None:
         self.changed = threading.Condition(self.lock)
@@ -127,8 +138,12 @@ class DownloadManager:
         self.live: dict[int, _Live] = {}
         self.jobs: dict[int, fetcher.Job] = {}
         self.fetching: set[int] = set()
-        self.engine = fetcher.Engine(self.workers, on_start=self._on_start,
-                                     on_line=self._on_line, on_done=self._on_done)
+        self.limit_mbps = check_limit(self.limit_mbps)
+        self.pacer = pacing.Pacer(self.workers, _limit_bytes(self.limit_mbps))
+        self.engine = fetcher.Engine(self.pacer.count, on_start=self._on_start,
+                                     on_line=self._on_line, on_done=self._on_done,
+                                     on_requeue=self._on_requeue)
+        self.engine.limit = self.pacer.share
         # Title fetches run on daemon threads, two at a time: there's nothing in one worth
         # waiting for on the way out, and Python waits for every non-daemon thread.
         self._titles = threading.Semaphore(2)
@@ -164,6 +179,9 @@ class DownloadManager:
                 elif dl.status == "naming" and not dl.page_title:
                     self._fetch_title(dl)
             self._bump()
+        if self.pace_interval > 0:
+            # A daemon thread: a missed sample on the way out costs nothing.
+            threading.Thread(target=self._pace_loop, name="clipvault-pacer", daemon=True).start()
 
     def shutdown(self, grace: float = fetcher.STOP_GRACE) -> int:
         """Stop every running download: asked to stop, then killed after *grace* seconds
@@ -177,6 +195,52 @@ class DownloadManager:
     def running(self) -> int:
         """Downloads with a yt-dlp running right now."""
         return self.engine.running
+
+    # ── how many at once, and the speed limit ──
+
+    def _pace_loop(self) -> None:
+        while True:
+            time.sleep(self.pace_interval)
+            with self.lock:
+                if self._closing:
+                    return
+                self.pace_tick()
+
+    def pace_tick(self) -> None:
+        """One Pacer sample: the summed speed of the running downloads. Sets the engine's
+        slots to the Pacer's count."""
+        with self.lock:
+            running = [i for i, d in self.items.items() if d.status == "downloading"]
+            total = sum(self.live[i].rate for i in running if i in self.live)
+            before = self._pace()
+            self.pacer.tick(self.clock(), total, len(running), self.engine.waiting)
+            self.engine.slots = self.pacer.count
+            if self._pace() != before:
+                self._bump()
+
+    def set_limit(self, mbps: float | None) -> tuple[int, int]:
+        """Cap the total download speed at *mbps* MB/s, or clear the cap (None). A change
+        restarts the running downloads, which resume from their partial files under their
+        new share. A cap that leaves more running than its count is the one time a running
+        download is stopped: the last to start go back to the front of the queue (`queued`,
+        partial files kept) so the total stays under the cap. Returns (restarted, requeued)."""
+        mbps = check_limit(mbps)
+        with self.lock:
+            if mbps == self.limit_mbps:
+                return 0, 0
+            self.limit_mbps = mbps
+            self.pacer.set_limit(_limit_bytes(mbps), self.clock())
+            self.engine.slots = self.pacer.count
+            self.engine.limit = self.pacer.share
+            keep = self.pacer.count if mbps is not None else None
+            moved = self.engine.restart_running(keep)
+            self._bump()
+            return moved
+
+    def _pace(self) -> dict[str, Any]:
+        return {"count": self.pacer.count, "ceiling": self.pacer.ceiling,
+                "mode": self.pacer.mode, "speed": round(self.pacer.speed(self.clock()), 1),
+                "limit_mbps": self.limit_mbps}
 
     # ── change notification ──
 
@@ -455,13 +519,21 @@ class DownloadManager:
                 self.db.save_download(dl)
                 self._bump()
 
+    def _on_requeue(self, job: fetcher.Job) -> None:
+        with self.lock:
+            dl = self._job_item(job)
+            if dl is not None and dl.id is not None and not self._closing:
+                dl.status = "queued"
+                self.db.save_download(dl)
+                self._bump()
+
     def _on_line(self, job: fetcher.Job, _line: str, prog: fetcher.Progress | None) -> None:
         if prog is None:
             return
         with self.lock:
             dl = self._job_item(job)
             if dl is not None and dl.id is not None:
-                self.live[dl.id] = _Live(prog.percent, prog.speed, prog.eta)
+                self.live[dl.id] = _Live(prog.percent, prog.speed, prog.eta, prog.rate)
                 self._bump()
 
     def _on_done(self, job: fetcher.Job) -> None:
@@ -470,6 +542,8 @@ class DownloadManager:
             if dl is None or dl.id is None or self._closing:
                 return   # shutting down: the row keeps its status, to resume next time
             del self.jobs[dl.id]
+            self.pacer.finished(self.clock())
+            self.engine.slots = self.pacer.count
             if job.cancelled:
                 dl.status = "cancelled"
             elif job.returncode != 0:
@@ -524,7 +598,22 @@ class DownloadManager:
                 "target": str(self.target),
                 "downloads": rows,
                 "overall": _overall(rows),
+                "pace": self._pace(),
             }
+
+
+def check_limit(mbps: float | None) -> float | None:
+    """A speed limit as given (MB/s): None or 0 means none; anything else must be a positive
+    number. Raises ValueError."""
+    if mbps is None or mbps == 0:
+        return None
+    if not math.isfinite(mbps) or mbps < 0:
+        raise ValueError("the speed limit must be a positive number of MB/s")
+    return float(mbps)
+
+
+def _limit_bytes(mbps: float | None) -> float | None:
+    return None if mbps is None else mbps * pacing.MB
 
 
 def _overall(rows: list[dict[str, Any]]) -> dict[str, Any]:

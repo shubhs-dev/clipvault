@@ -17,7 +17,7 @@ file for the area you're changing before you change it.
 |`reference/pipeline.md`|The shape (one process, localhost), the encode/sort loop, filename tags, encoder choice, bit depth, subtitles, `-A`, queries, `PipelineStatus`|
 |`reference/db.md`|`.clipvault.db`: match keys, schema versions and migrations, `sync_library`, `_incoming/`, ignore markers (including the old `.vidlib-ignore`)|
 |`reference/naming-and-parts.md`|Turning a page title into `People - Title - Collection`; finding and merging parts|
-|`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c) and `downloads.py` (the queue, `move_file`, download-only mode)|
+|`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c), `downloads.py` (the queue, `move_file`, download-only mode) and `pacing.py` (how many at once, the speed cap)|
 |`reference/web.md`|`server.py` (FastAPI, Host/Origin/JSON checks, SSE, port fallback), the login (`auth.py`, `config.py`), the built app and its routes, `LibraryLock`|
 |`reference/library-review.md`|The Library and Review tabs, thumbnails and filmstrips (`index.py`), content fingerprints|
 

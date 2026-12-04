@@ -34,6 +34,29 @@ def private_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture
+def rate_ytdlp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The shared fake yt-dlp (`fake_ytdlp.py`: downloads at a speed, under the rate limit
+    it's given) first on PATH. Returns the log of its starts, one JSON line each."""
+    bin_dir = tmp_path / "rate-bin"
+    bin_dir.mkdir()
+    script = bin_dir / "yt-dlp"
+    fake = Path(__file__).parent / "fake_ytdlp.py"
+    script.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n')
+    script.chmod(0o755)
+    log = tmp_path / "yt-dlp-starts.jsonl"
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("FAKE_YTDLP_LOG", str(log))
+    return log
+
+
+def fake_starts(log: Path) -> list[dict]:
+    """What the rate_ytdlp fake was started with, in order."""
+    if not log.exists():
+        return []
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.fixture
 def built_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A stand-in for the built web app (`npm run build` makes the real one), so the server
     tests need no Node."""

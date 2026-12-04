@@ -91,7 +91,7 @@ Never skip or disable a test to get green.
 
 ## Types
 
-pyright is **basic** over `src/` and **strict** for `core.py`, `naming.py` and `parts.py` (the
+pyright is **basic** over `src/` and **strict** for `core.py`, `naming.py`, `parts.py` and `pacing.py` (the
 I/O-free parsing and decision logic). `pythonVersion = "3.11"`, so a stdlib call newer than 3.11
 is flagged. Annotate ffprobe/JSON payloads `dict[str, Any]`, not bare `dict`. When pyright can't
 see an invariant, narrow with an `assert` that states it, never `# type: ignore`. toolbox ships
@@ -104,6 +104,9 @@ no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
   results for `naming` and `parts` (the file names keep their history). A new pattern gets a
   fixture row, not reasoning about the regexes in isolation. Fixtures pin current behaviour: a
   wrong-looking row is a bug to fix in the code (then the row), never a row to delete.
+- Download tests that care about speed use the shared fake in `tests/fake_ytdlp.py` (the
+  `rate_ytdlp` fixture): it downloads at a speed set in the URL, honours the `--limit-rate` /
+  `--max-download-limit` it's started with, resumes a `.part`, and logs each start.
 - `tests/test_integration.py` runs the real command as a subprocess on throwaway folders
   (`run_cli`, `make_video`, `clip`, `sandbox_env` in `conftest.py`): videos are generated with
   ffmpeg, `HOME` points into the tmp dir so nothing reaches the real Trash, and a missing binary
@@ -123,11 +126,12 @@ src/clipvault/
 ├── parts.py       # finding videos that are parts of one (strict)
 ├── fetcher.py     # yt-dlp + aria2c jobs
 ├── downloads.py   # the download queue, move_file
+├── pacing.py      # how many downloads at once: adapts to their total speed, or a speed cap fixes it
 ├── index.py       # thumbnails, filmstrips, content fingerprints; the background Indexer
 ├── library.py     # the Library and Review tabs' backend
 ├── server.py      # FastAPI + uvicorn (in a thread) + Server-Sent Events on 127.0.0.1
 ├── schemas.py     # the API's answers as Pydantic models (/openapi.json)
-├── config.py      # the config folder (~/Library/Application Support/clipvault): password hash, hosts
+├── config.py      # the config folder (~/Library/Application Support/clipvault): password hash, hosts, speed cap
 ├── auth.py        # the web page's login: sessions, the wait after wrong passwords
 ├── update.py      # -u/--update: install a release's wheel with uv
 ├── status.py      # PipelineStatus, KeepAwake, merge queue
