@@ -17,10 +17,12 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { humanDuration, humanSize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +40,7 @@ export function VideoDialog({ id, onClose, onTag }: VideoDialogProps) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-4xl">
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-4 sm:max-w-4xl">
         {video.data ? (
           <VideoDetails video={video.data} onClose={onClose} onTag={onTag} />
         ) : (
@@ -176,6 +178,12 @@ function VideoDetails({
   const file = useMutation({
     mutationFn: (call: () => Promise<unknown>) => call(),
   });
+  // On a phone the file's actions are icons (their names still read out), so the footer
+  // stays one row: the icons on the left, Rename on the right.
+  const compact = useIsMobile();
+  const actionSize = compact ? "icon" : "default";
+  const label = (text: string) =>
+    compact ? <span className="sr-only">{text}</span> : text;
 
   return (
     <>
@@ -186,67 +194,15 @@ function VideoDetails({
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+      {/* The body scrolls between the header and the pinned footer, so Rename stays in view. */}
+      <div className="-mx-6 grid min-h-0 flex-1 gap-4 overflow-y-auto px-6 pb-1 md:grid-cols-2 md:gap-6">
         <div className="flex min-w-0 flex-col gap-3">
           <Thumbnail video={ref} className="w-full" />
           <Facts video={v} onTag={onTag} />
-
-          <div className="flex flex-wrap gap-2">
-            {id != null && local ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={file.isPending}
-                  onClick={() => file.mutate(() => endpoints.open(id))}
-                >
-                  <Play data-icon="inline-start" /> Open
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={file.isPending}
-                  onClick={() => file.mutate(() => endpoints.reveal(id))}
-                >
-                  <FolderSearch data-icon="inline-start" /> Show in Finder
-                </Button>
-              </>
-            ) : (
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={
-                  <a href={downloadUrl(ref)} target="_blank" rel="noreferrer" />
-                }
-              >
-                <Download data-icon="inline-start" /> Download
-              </Button>
-            )}
-            {id != null && (
-              <ConfirmDialog
-                trigger={
-                  <Button type="button" variant="outline">
-                    <Trash2 data-icon="inline-start" className="text-destructive" />{" "}
-                    Move to Trash…
-                  </Button>
-                }
-                title="Move this video to the Trash?"
-                description="It leaves the library; you can put it back from the Trash."
-                confirmLabel="Move to Trash"
-                destructive
-                onConfirm={async () => {
-                  await endpoints.trash(id);
-                  await refresh();
-                  onClose();
-                }}
-              >
-                <p className="text-sm font-medium break-words">{v.filename}</p>
-              </ConfirmDialog>
-            )}
-          </div>
         </div>
 
         <form
+          id="video-rename"
           aria-label="Rename"
           autoComplete="off"
           className="flex min-w-0 flex-col gap-4 border-t pt-4 md:border-t-0 md:border-l md:pt-0 md:pl-6"
@@ -270,22 +226,80 @@ function VideoDetails({
           {rename.error && (
             <p className="text-destructive text-sm">{rename.error.message}</p>
           )}
-          <div>
-            <Button
-              type="submit"
-              disabled={
-                id == null ||
-                !settled ||
-                !draft?.complete ||
-                unchanged ||
-                rename.isPending
-              }
-            >
-              Rename
-            </Button>
-          </div>
         </form>
       </div>
+
+      <DialogFooter className="-mx-6 -mb-6 shrink-0 flex-row items-center justify-between rounded-b-[inherit] border-t bg-muted/50 px-6 py-4">
+        <div className="flex flex-wrap gap-2">
+          {id != null && local ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size={actionSize}
+                disabled={file.isPending}
+                onClick={() => file.mutate(() => endpoints.open(id))}
+              >
+                <Play data-icon="inline-start" /> {label("Open")}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size={actionSize}
+                disabled={file.isPending}
+                onClick={() => file.mutate(() => endpoints.reveal(id))}
+              >
+                <FolderSearch data-icon="inline-start" /> {label("Show in Finder")}
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="outline"
+              size={actionSize}
+              nativeButton={false}
+              render={
+                <a href={downloadUrl(ref)} target="_blank" rel="noreferrer" />
+              }
+            >
+              <Download data-icon="inline-start" /> {label("Download")}
+            </Button>
+          )}
+          {id != null && (
+            <ConfirmDialog
+              trigger={
+                <Button type="button" variant="outline" size={actionSize}>
+                  <Trash2 data-icon="inline-start" className="text-destructive" />{" "}
+                  {label("Move to Trash…")}
+                </Button>
+              }
+              title="Move this video to the Trash?"
+              description="It leaves the library; you can put it back from the Trash."
+              confirmLabel="Move to Trash"
+              destructive
+              onConfirm={async () => {
+                await endpoints.trash(id);
+                await refresh();
+                onClose();
+              }}
+            >
+              <p className="text-sm font-medium break-words">{v.filename}</p>
+            </ConfirmDialog>
+          )}
+        </div>
+        <Button
+          type="submit"
+          form="video-rename"
+          disabled={
+            id == null ||
+            !settled ||
+            !draft?.complete ||
+            unchanged ||
+            rename.isPending
+          }
+        >
+          Rename
+        </Button>
+      </DialogFooter>
     </>
   );
 }

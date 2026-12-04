@@ -110,7 +110,8 @@ the project's TypeScript 6.
   order and concatvid's notes on the left, saved-as and the name form on the right; the body
   scrolls between a fixed header and a pinned `DialogFooter`, so Merge stays in view), `video-dialog.tsx` (details, Open and Show in Finder when `/api/me`
   says `local`, otherwise Download; Trash through `ConfirmDialog`; Rename with the shared name
-  form). Merge progress is the live state's `pipeline.merges` (`components/merge-jobs.tsx`,
+  form; like the merge dialog, the body scrolls above a pinned `DialogFooter` with the file's
+  actions on the left and Rename, the form's submit, on the right). Merge progress is the live state's `pipeline.merges` (`components/merge-jobs.tsx`,
   also on Encoding). `useEvents()` refetches the Library when a merge finishes, the pipeline
   files a video or the review count changes (`refreshLibraryOnChange`).
 - Shared, for every screen:
