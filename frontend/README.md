@@ -75,7 +75,8 @@ the project's TypeScript 6.
 - Shared page parts: `page-header.tsx` (`PageHeader`: the slim sticky bar with the sidebar
   toggle, the page title and the page's actions on the right; `PageBody` under it),
   `page-tabs.tsx` (`PageTabs`: a page's tabs with counts, the open one in the URL) and
-  `empty-state.tsx` (`EmptyState`, over shadcn `Empty`, for every "nothing here"). Tests render
+  `empty-state.tsx` (`EmptyState`, over shadcn `Empty`, for every "nothing here"), `hint.tsx` (`Hint`, shadcn's
+  `Tooltip` around one element, for what a `title` attribute would say). Tests render
   pages inside `test/shell.tsx`, the sidebar and tooltip context the shell gives them.
 - `src/routes/add/`: the Add screen, in tabs (`?tab=`): One link (the add form) and Many links
   (`bulk-paste.tsx`), both in `routes/downloads/`; a link or row that arrives while Many links is
