@@ -145,7 +145,7 @@ export function RecentResults({ recent }: { recent: RecentFile[] }) {
             <TableHead>Result</TableHead>
             <TableHead className="text-right">Size</TableHead>
             <TableHead className="text-right">Saved</TableHead>
-            <TableHead>Saved in</TableHead>
+            <TableHead className="hidden md:table-cell">Saved in</TableHead>
             <TableHead className="pr-4 text-right">Time</TableHead>
           </TableRow>
         </TableHeader>
@@ -167,8 +167,9 @@ function RecentRow({ result: r }: { result: RecentFile }) {
     : ''
   return (
     <TableRow>
-      <TableCell className="max-w-72 pl-4 whitespace-normal">
+      <TableCell className="max-w-72 min-w-44 pl-4 whitespace-normal">
         <div className="font-medium break-words">{r.file}</div>
+        {r.path && <div className="text-muted-foreground text-xs break-all md:hidden">{r.path}</div>}
         {r.reason && <div className="text-muted-foreground text-xs break-words">{r.reason}</div>}
       </TableCell>
       <TableCell>
@@ -176,7 +177,7 @@ function RecentRow({ result: r }: { result: RecentFile }) {
       </TableCell>
       <TableCell className="text-right tabular-nums">{size || '—'}</TableCell>
       <TableCell className="text-right tabular-nums">{savedPercent(r) || '—'}</TableCell>
-      <TableCell className="text-muted-foreground max-w-72 text-xs whitespace-normal break-all">{r.path || '—'}</TableCell>
+      <TableCell className="text-muted-foreground hidden max-w-72 text-xs whitespace-normal break-all md:table-cell">{r.path || '—'}</TableCell>
       <TableCell className="text-muted-foreground pr-4 text-right tabular-nums">{clockTime(r.at)}</TableCell>
     </TableRow>
   )

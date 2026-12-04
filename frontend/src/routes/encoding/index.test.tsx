@@ -96,7 +96,7 @@ describe('the Encoding page', () => {
     assert(first && last)
     expect(within(first).getByText('2 B → 1 B')).toBeInTheDocument()
     expect(within(first).getByText('50%')).toBeInTheDocument()
-    expect(within(first).getByText('A/clip 0.mp4')).toBeInTheDocument()
+    expect(within(first).getAllByText('A/clip 0.mp4')).toHaveLength(2) // its column, and under the name on phones
     expect(within(last).getByText('HandBrake exited 3')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Clear' }))
