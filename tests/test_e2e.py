@@ -185,10 +185,16 @@ def test_the_downloads_and_encoding_pages(page, clipvault):
     log_in(page, url)
     page.get_by_role("link", name="Downloads").first.click()
     expect(page).to_have_url(f"{url}/downloads")
-    expect(page.get_by_role("button", name="Clear finished")).to_be_visible()
+    # The page opens its first tab with items; the tabs carry counts.
+    expect(page.get_by_role("tab", selected=True)).to_be_visible()
     # The sidebar lists the page's tabs under it, as links into ?tab=.
     page.get_by_role("link", name=re.compile("^Done")).click()
     expect(page).to_have_url(f"{url}/downloads?tab=done")
+    expect(page.get_by_role("tab", name=re.compile("^Done"))).to_have_attribute("aria-selected", "true")
+    expect(page.get_by_role("button", name="Clear finished")).to_be_visible()
+    page.get_by_role("tab", name=re.compile("^In progress")).click()
+    expect(page).to_have_url(f"{url}/downloads?tab=active")
+    expect(page.get_by_role("button", name="Clear finished")).to_have_count(0)
     page.get_by_role("link", name="Encoding").first.click()
     expect(page).to_have_url(f"{url}/encoding")
     expect(page.get_by_text("Recent results", exact=True)).to_be_visible()
