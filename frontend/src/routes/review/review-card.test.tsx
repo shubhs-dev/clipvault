@@ -67,7 +67,7 @@ describe('a Review card', () => {
   it("keeps this one only after a confirmation that names what is trashed", async () => {
     api()
     renderWithRouter(<ReviewCard item={parked()} />)
-    await userEvent.click(await screen.findByRole('button', { name: "Keep this one, trash the library's" }))
+    await userEvent.click(await screen.findByRole('button', { name: "Keep this one, trash the library's…" }))
     const sure = await screen.findByRole('alertdialog', { name: "Keep this one and trash the library's?" })
     expect(within(sure).getByText('Alice - Sunset - Lakes [1080p].mp4')).toBeInTheDocument()
     expect(posted.decide).toBeUndefined()
@@ -78,7 +78,7 @@ describe('a Review card', () => {
   it("keeps the library's copy by confirming too", async () => {
     api()
     renderWithRouter(<ReviewCard item={parked()} />)
-    await userEvent.click(await screen.findByRole('button', { name: "Keep the library's, trash this one" }))
+    await userEvent.click(await screen.findByRole('button', { name: "Keep the library's, trash this one…" }))
     const sure = await screen.findByRole('alertdialog')
     await userEvent.click(within(sure).getByRole('button', { name: 'Trash this one' }))
     await vi.waitFor(() => expect(posted.decide).toEqual([{ id: 2, keep: 'old' }]))
@@ -114,7 +114,7 @@ describe('a Review card', () => {
     api()
     renderWithRouter(<ReviewCard item={parked({ library_copy: null })} />)
     expect(await screen.findByText('Not in the library any more.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Put it in the library' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Put it in the library…' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Keep both/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /trash this one/ })).not.toBeInTheDocument()
   })

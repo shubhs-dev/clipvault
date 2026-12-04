@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Link } from '@tanstack/react-router'
 import { endpoints } from '@/api/endpoints'
@@ -56,7 +56,18 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
       </CardContent>
       <CardFooter className="flex flex-wrap gap-2">
         <ConfirmDialog
-          trigger={<Button type="button">{copy ? "Keep this one, trash the library's" : 'Put it in the library'}</Button>}
+          trigger={
+            // Trashing the library's copy is destructive: an outline trigger with a red icon,
+            // the red is kept for the confirm. With no copy it's the card's main action.
+            copy ? (
+              <Button type="button" variant="outline">
+                <Trash2 data-icon="inline-start" className="text-destructive" />
+                Keep this one, trash the library's…
+              </Button>
+            ) : (
+              <Button type="button">Put it in the library…</Button>
+            )
+          }
           title={copy ? "Keep this one and trash the library's?" : 'Put this file in the library?'}
           description={
             copy
@@ -73,7 +84,8 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
           <ConfirmDialog
             trigger={
               <Button type="button" variant="outline">
-                Keep the library's, trash this one
+                <Trash2 data-icon="inline-start" className="text-destructive" />
+                Keep the library's, trash this one…
               </Button>
             }
             title="Keep the library's copy and trash this file?"
