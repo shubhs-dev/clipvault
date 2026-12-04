@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { videoMeta } from "./helpers";
 import { FacetButton as Facet } from "./facet-button";
 import { RESOLUTIONS, type FilterPatch } from "./search";
+import { Hint } from "@/components/hint";
 
 interface VideoCardProps {
   video: Video;
@@ -49,16 +50,17 @@ export function VideoCard({
           selected && "border-primary ring-primary/40 ring-2",
         )}
       >
-        <button
-          type="button"
-          className="flex flex-col gap-2 text-left outline-none"
-          title={v.filename}
-        >
-          <Thumbnail video={v} className="w-full" />
-          <span className="line-clamp-2 min-h-[2lh] text-sm leading-snug font-medium break-words">
-            {name}
-          </span>
-        </button>
+        <Hint label={v.filename} delay={500}>
+          <button
+            type="button"
+            className="flex flex-col gap-2 text-left outline-none"
+          >
+            <Thumbnail video={v} className="w-full" />
+            <span className="line-clamp-2 min-h-[2lh] text-sm leading-snug font-medium break-words">
+              {name}
+            </span>
+          </button>
+        </Hint>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           {v.people.length > 0 && (
             <span className="text-muted-foreground truncate text-xs">

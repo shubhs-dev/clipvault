@@ -1,6 +1,7 @@
 import { Grid2x2, Grid3x3, List, Square } from 'lucide-react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { LAYOUT_LABEL, LAYOUTS, type Layout } from './layout'
+import { Hint } from '@/components/hint'
 
 const ICON = { list: List, 'grid-s': Grid3x3, 'grid-m': Grid2x2, 'grid-l': Square } as const
 
@@ -19,9 +20,11 @@ export function LayoutSwitch({ value, onChange }: { value: Layout; onChange: (la
       {LAYOUTS.map((layout) => {
         const Icon = ICON[layout]
         return (
-          <ToggleGroupItem key={layout} value={layout} aria-label={LAYOUT_LABEL[layout]} title={LAYOUT_LABEL[layout]}>
-            <Icon />
-          </ToggleGroupItem>
+          <Hint key={layout} label={LAYOUT_LABEL[layout]}>
+            <ToggleGroupItem value={layout} aria-label={LAYOUT_LABEL[layout]}>
+              <Icon />
+            </ToggleGroupItem>
+          </Hint>
         )
       })}
     </ToggleGroup>

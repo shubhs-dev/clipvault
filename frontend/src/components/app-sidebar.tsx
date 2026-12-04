@@ -36,6 +36,7 @@ import {
 } from '@/lib/tabs'
 import { cn } from '@/lib/utils'
 import { groupDownloads } from '@/routes/downloads/state'
+import { Hint } from '@/components/hint'
 
 /** The app's sidebar (shadcn's inset sidebar, collapsing to icons): which library this is, Add,
  * the pages with their tabs as sub-items, and the account menu. On phones it's a sheet opened
@@ -64,26 +65,35 @@ function LibraryStatus() {
   const library = useLiveSelect(libraryOf)
   const connected = useConnected()
   return (
-    <div className="flex h-12 items-center gap-2 px-1.5 group-data-[collapsible=icon]:px-0" title={library?.target}>
-      <div className="bg-sidebar-primary text-sidebar-primary-foreground relative flex size-8 shrink-0 items-center justify-center rounded-lg">
-        <Clapperboard className="size-4" />
-        <span
-          role="status"
-          aria-label={connected === false ? 'Reconnecting' : 'Live'}
-          title={connected === false ? 'Reconnecting…' : 'Live updates'}
-          className={cn(
-            'ring-sidebar absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2',
-            connected === false ? 'bg-destructive animate-pulse' : 'bg-primary',
-          )}
-        />
-      </div>
-      <div className="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-        <span className="truncate font-semibold">clipvault</span>
-        <span className="text-muted-foreground truncate text-xs">
-          {library ? (library.downloadOnly ? 'download only' : library.name) : '…'}
+    <Hint
+      side="right"
+      label={
+        <span className="flex flex-col">
+          <span>{connected === false ? 'Reconnecting…' : 'Live updates'}</span>
+          {library?.target && <span className="break-all opacity-70">{library.target}</span>}
         </span>
+      }
+    >
+      <div className="flex h-12 items-center gap-2 px-1.5 group-data-[collapsible=icon]:px-0">
+        <div className="bg-sidebar-primary text-sidebar-primary-foreground relative flex size-8 shrink-0 items-center justify-center rounded-lg">
+          <Clapperboard className="size-4" />
+          <span
+            role="status"
+            aria-label={connected === false ? 'Reconnecting' : 'Live'}
+            className={cn(
+              'ring-sidebar absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full ring-2',
+              connected === false ? 'bg-destructive animate-pulse' : 'bg-primary',
+            )}
+          />
+        </div>
+        <div className="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
+          <span className="truncate font-semibold">clipvault</span>
+          <span className="text-muted-foreground truncate text-xs">
+            {library ? (library.downloadOnly ? 'download only' : library.name) : '…'}
+          </span>
+        </div>
       </div>
-    </div>
+    </Hint>
   )
 }
 

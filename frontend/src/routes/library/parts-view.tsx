@@ -14,6 +14,7 @@ import { humanDuration } from '@/lib/format'
 import { CardGrid } from './card-grid'
 import { partLabel } from './helpers'
 import { VideoCard } from './video-card'
+import { Hint } from '@/components/hint'
 
 interface PartsViewProps {
   onOpen: (video: Video) => void
@@ -66,9 +67,9 @@ function PartSet({ group: g, onOpen, onMerge }: { group: PartGroup } & PartsView
             .join(' · ')}
         </CardDescription>
         <CardAction>
-          <Badge variant={g.sure ? 'secondary' : 'outline'} title={g.sure ? 'The titles match apart from the part numbers' : 'Most of the words match: check these really belong together'}>
-            {g.sure ? 'same title' : 'similar titles'}
-          </Badge>
+          <Hint label={g.sure ? 'The titles match apart from the part numbers' : 'Most of the words match: check these really belong together'}>
+            <Badge variant={g.sure ? 'secondary' : 'outline'}>{g.sure ? 'same title' : 'similar titles'}</Badge>
+          </Hint>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
