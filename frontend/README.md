@@ -76,12 +76,15 @@ the project's TypeScript 6.
   `page-tabs.tsx` (`PageTabs`: a page's tabs with counts, the open one in the URL) and
   `empty-state.tsx` (`EmptyState`, over shadcn `Empty`, for every "nothing here"). Tests render
   pages inside `test/shell.tsx`, the sidebar and tooltip context the shell gives them.
-- `src/routes/add/`: the Add screen: the add form and Paste many links (both in
-  `routes/downloads/`). The form is remounted by key to start empty, with a sent link, or with
+- `src/routes/add/`: the Add screen, in tabs (`?tab=`): One link (the add form) and Many links
+  (`bulk-paste.tsx`), both in `routes/downloads/`; a link or row that arrives while Many links is
+  open switches to One link. The form is remounted by key to start empty, with a sent link, or with
   a row handed over from the Downloads screen (`handoff.ts`, a one-slot store like
   `lib/sent.ts`: Name on a bulk-pasted row, Edit and re-add on a cancelled or failed one).
-- `src/routes/downloads/`: the Downloads screen and the add form's parts. `add-form.tsx` (link,
-  page title, segment roles, People / Title / Collection; answers from `/api/name` and
+- `src/routes/downloads/`: the Downloads screen and the add form's parts. `add-form.tsx` (two columns from `lg` so it fits
+  one screen: link, page title and segment roles on the left; "Will be saved as" and People / Title /
+  Collection on the right, a hint with Name it yourself until there's a title; Clear and Add to
+  queue in a bar pinned to the bottom, above the phone's bottom nav; answers from `/api/name` and
   `/api/name/fields` are queries keyed by what was asked, so a superseded answer is never shown
   as current), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
   its own cache entry, so its buttons stay the same elements across updates), `state.ts`
@@ -119,7 +122,7 @@ the project's TypeScript 6.
     autocomplete, the server's match chips, known-name pills applied only while the title is
     the one they were worked out on, the last five people and collections saved in this
     browser (`recent.ts`, localStorage; recorded from the server's verdict on each save:
-    add, rename, merge, Keep both), fill-ins), `NamePreview` (the "Will be saved as" block:
+    add, rename, merge, Keep both), fill-ins (Unknown, Clips; only beside a field that is empty or holds one)), `NamePreview` (the "Will be saved as" block:
     the whole file name in monospace with Copy, its problems under it, `same_as`),
     `SegmentRoles`, `SuggestInput`. The rename and merge forms reuse `NameFields` +
     `NamePreview` through `use-name-form.ts` (react-hook-form + zod, and the server's verdict

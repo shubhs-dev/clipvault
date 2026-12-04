@@ -152,7 +152,7 @@ def test_login_gate(page, clipvault):
 def test_add_a_download(page, clipvault):
     url, root, _ = clipvault
     log_in(page, url)
-    page.get_by_label("Link").fill("https://devtube.example/watch/new-person")
+    page.get_by_label("Link", exact=True).fill("https://devtube.example/watch/new-person")
     page.get_by_label("Page title").fill("Grace Hopper - Compilers Explained - Lectures | DevTube")
     expect(page.get_by_text("Grace Hopper - Compilers Explained - Lectures").first).to_be_visible()
     page.get_by_role("button", name="Add to queue").click()   # a same-origin JSON POST
@@ -176,7 +176,7 @@ def test_a_sent_link_opens_the_add_form(page, clipvault):
     # What older video-helper builds open; the current ones open /add#send?….
     page.goto(f"{url}/downloads#send?url={quote(link, safe='')}&title={quote('Erin - Sent', safe='')}")
     expect(page).to_have_url(f"{url}/add")
-    expect(page.get_by_label("Link")).to_have_value(link)
+    expect(page.get_by_label("Link", exact=True)).to_have_value(link)
     expect(page.get_by_label("Page title")).to_have_value("Erin - Sent")
 
 

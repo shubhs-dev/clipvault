@@ -1,6 +1,8 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useDownload } from '@/api/queries'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { PageTabs } from '@/components/page-tabs'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,13 +13,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { TabsContent } from '@/components/ui/tabs'
 import { clearSent, getSent, subscribeSent, type Sent } from '@/lib/sent'
+import { ADD_TAB_LABEL, ADD_TABS } from '@/lib/tabs'
 import { AddForm } from '@/routes/downloads/add-form'
 import { BulkPaste } from '@/routes/downloads/bulk-paste'
 import { clearHandoff, getHandoff, stillApplies, subscribeHandoff, type Handoff } from './handoff'
 
 /**
- * The add form and Paste many links. The form starts empty, or with a link sent from the
+ * Two tabs: One link (the add form) and Many links (paste many, name them later). The form starts empty, or with a link sent from the
  * browser (`lib/sent.ts`), or with a download handed over from the Downloads page
  * (`./handoff.ts`: one to name, or one to edit and re-add). It is remounted (keyed) to start
  * each one fresh.
@@ -29,6 +33,15 @@ export function AddPage() {
   // The sent link the form was started with, and whether the user has changed the form since.
   const [shownSeq, setShownSeq] = useState<number | null>(null)
   const [edited, setEdited] = useState(false)
+  const { tab } = useSearch({ strict: false }) as { tab?: string }
+  const navigate = useNavigate()
+  // A link or download that arrives while Many links is open opens One link, where it went.
+  const [arrived, setArrived] = useState(0)
+  useEffect(() => {
+    if (arrived > 0 && tab === 'many') void navigate({ to: '/add', search: {} })
+    // Only on an arrival, not when the owner picks Many links afterwards.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [arrived])
 
   const sent = useSyncExternalStore(subscribeSent, getSent)
   const incoming = sent && sent.seq !== shownSeq ? sent : null
@@ -49,6 +62,7 @@ export function AddPage() {
     setShownSeq(next.sent?.seq ?? null)
     setEdited(false)
     setFormKey((k) => k + 1)
+    if (next.handoff || next.sent) setArrived((n) => n + 1)
   }
   // An empty form takes a sent link straight away; a busy one asks first (the dialog below).
   if (incomingHandoff) startForm({ handoff: incomingHandoff })
@@ -64,15 +78,21 @@ export function AddPage() {
     <>
       <PageHeader title="Add" />
       <PageBody className="mx-auto w-full max-w-6xl">
-        <AddForm
-          key={formKey}
-          naming={handoff?.kind === 'naming' ? handoff.row : null}
-          reAdd={handoff?.kind === 'reAdd' ? handoff.row : null}
-          sent={sent?.seq === shownSeq ? sent : null}
-          onEdit={() => setEdited(true)}
-          onDone={done}
-        />
-        <BulkPaste />
+        <PageTabs tabs={ADD_TABS.map((value) => ({ value, label: ADD_TAB_LABEL[value] }))} value={tab === 'many' ? 'many' : 'one'}>
+          <TabsContent value="one" className="mt-4">
+            <AddForm
+              key={formKey}
+              naming={handoff?.kind === 'naming' ? handoff.row : null}
+              reAdd={handoff?.kind === 'reAdd' ? handoff.row : null}
+              sent={sent?.seq === shownSeq ? sent : null}
+              onEdit={() => setEdited(true)}
+              onDone={done}
+            />
+          </TabsContent>
+          <TabsContent value="many" className="mt-4">
+            <BulkPaste />
+          </TabsContent>
+        </PageTabs>
         {incoming && busy && (
           <ReplaceDialog
             sent={incoming}

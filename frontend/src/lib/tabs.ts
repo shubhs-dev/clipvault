@@ -2,6 +2,14 @@
 // with `PageTabs`. The open tab lives in the URL (`?tab=…`; the Library keeps `?view=…`), so a
 // sidebar link opens it and Back steps through tabs.
 
+/** The Add page: one link with its name, or many links to name later. */
+export const ADD_TABS = ['one', 'many'] as const
+export type AddTab = (typeof ADD_TABS)[number]
+export const ADD_TAB_LABEL: Record<AddTab, string> = {
+  one: 'One link',
+  many: 'Many links',
+}
+
 export const DOWNLOAD_TABS = ['naming', 'active', 'waiting', 'failed', 'done'] as const
 export type DownloadTab = (typeof DOWNLOAD_TABS)[number]
 export const DOWNLOAD_TAB_LABEL: Record<DownloadTab, string> = {

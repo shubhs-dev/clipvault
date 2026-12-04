@@ -1,10 +1,15 @@
-import { act, screen } from '@testing-library/react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyState } from '@/api/events'
 import type { DownloadRow, NameOut, State } from '@/api/models'
 import { captureSend, clearSent, getSent } from '@/lib/sent'
-import { json, renderWithClient, stubApi } from '@/test/render'
+import { createQueryClient } from '@/lib/query-client'
+import { ADD_TABS, tabSearch } from '@/lib/tabs'
+import { json, stubApi } from '@/test/render'
+import { Shell } from '@/test/shell'
 import { AddPage } from '.'
 import { clearHandoff, getHandoff, handOff } from './handoff'
 
@@ -48,13 +53,32 @@ function send(url: string, title: string) {
 
 /** Render the page and apply one event-stream message (and the cache notifications it
  * schedules). */
-async function renderPage(state: State = STATE) {
-  const result = renderWithClient(<AddPage />)
+async function renderPage(state: State = STATE, path = '/add') {
+  const queryClient = createQueryClient()
+  queryClient.setDefaultOptions({ queries: { retry: false } })
+  const root = createRootRoute()
+  const add = createRoute({
+    getParentRoute: () => root,
+    path: '/add',
+    validateSearch: tabSearch(ADD_TABS),
+    component: () => (
+      <Shell>
+        <AddPage />
+      </Shell>
+    ),
+  })
+  const router = createRouter({ routeTree: root.addChildren([add]), history: createMemoryHistory({ initialEntries: [path] }) })
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  await screen.findByRole('tablist')
   await act(async () => {
-    applyState(result.queryClient, state)
+    applyState(queryClient, state)
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
-  return result
+  return { queryClient, router }
 }
 
 const row = (id: number, status: DownloadRow['status'], over: Partial<DownloadRow> = {}): DownloadRow => ({
@@ -147,5 +171,26 @@ describe('a download handed over from the Downloads page', () => {
     await user.click(screen.getByRole('button', { name: 'Stop naming' }))
     expect(link().value).toBe('')
     expect(getHandoff()).toBeNull()
+  })
+})
+
+describe('the tabs', () => {
+  it('opens One link, and Many links pastes several links to name later', async () => {
+    const user = userEvent.setup()
+    const { router } = await renderPage()
+    expect(screen.getByRole('tab', { name: 'One link' })).toHaveAttribute('aria-selected', 'true')
+    await user.click(screen.getByRole('tab', { name: 'Many links' }))
+    await vi.waitFor(() => expect(router.state.location.search).toEqual({ tab: 'many' }))
+    expect(await screen.findByLabelText('Links')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Fetch titles' })).toBeInTheDocument()
+  })
+
+  it('switches to One link when a link arrives while Many links is open', async () => {
+    const { router } = await renderPage(STATE, '/add?tab=many')
+    expect(screen.getByRole('tab', { name: 'Many links' })).toHaveAttribute('aria-selected', 'true')
+    send('https://devtube.example/11', 'Eleventh')
+    await vi.waitFor(() => expect(router.state.location.search).toEqual({}))
+    await vi.waitFor(() => expect(screen.getByRole('tab', { name: 'One link' })).toHaveAttribute('aria-selected', 'true'))
+    expect(link().value).toBe('https://devtube.example/11')
   })
 })

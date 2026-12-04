@@ -13,7 +13,7 @@ import { AppShell } from '@/components/app-shell'
 import { RouteError } from '@/components/route-error'
 import { ADD_PATH, captureSendOnLoad, listenForSends } from '@/lib/sent'
 import { endSession } from '@/lib/session'
-import { DOWNLOAD_TABS, ENCODING_TABS, tabSearch } from '@/lib/tabs'
+import { ADD_TABS, DOWNLOAD_TABS, ENCODING_TABS, tabSearch } from '@/lib/tabs'
 import { parseSearch } from '@/routes/library/search'
 
 interface RouterContext {
@@ -46,6 +46,7 @@ const indexRoute = createRoute({
 const addRoute = createRoute({
   getParentRoute: () => appRoute,
   path: '/add',
+  validateSearch: tabSearch(ADD_TABS),
   component: lazyRouteComponent(() => import('@/routes/add'), 'AddPage'),
 })
 const downloadsRoute = createRoute({

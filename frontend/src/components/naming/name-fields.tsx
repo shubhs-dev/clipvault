@@ -1,5 +1,5 @@
 import { History } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Children, type ReactNode } from 'react'
 import type { Draft, NamedPart } from '@/api/models'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -47,8 +47,15 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
   const fresh = draft !== undefined && basis === values.title
   const found = fresh ? draft.found : []
 
-  const fillIns = (field: NameField) =>
-    FILL_INS[field].map((fill) => {
+  // A fill-in is for a field still to be named: beside one that holds a name it's noise, so it
+  // shows only while the field is empty or holds a fill-in (which then shows pressed).
+  const showsFillIns = (field: NameField) => {
+    const now = values[field].trim().toLowerCase()
+    return now === '' || FILL_INS[field].some((fill) => fill.toLowerCase() === now)
+  }
+  const fillIns = (field: NameField) => {
+    if (!showsFillIns(field)) return []
+    return FILL_INS[field].map((fill) => {
       const chosen = values[field].trim().toLowerCase() === fill.toLowerCase()
       return (
         <Pill key={`fill-${fill}`} pressed={chosen} onClick={() => !chosen && onEdit({ [field]: fill })}>
@@ -56,6 +63,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
         </Pill>
       )
     })
+  }
 
   const personPills = found
     .filter((f) => f.kind === 'people')
@@ -92,7 +100,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
 
   const people = draft?.people ?? []
 
-  // The names this browser saved lately, unless the title's pills, a fill-in or the field
+  // The names this browser saved lately, unless the title's pills, a fill-in shown or the field
   // already has them.
   const recent = useRecentNames()
   const taken = (field: NameField, kind: 'people' | 'collection', name: string) => {
@@ -103,7 +111,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
         : values.collection.trim().toLowerCase() === key
     return (
       inField ||
-      FILL_INS[field].some((f) => f.toLowerCase() === key) ||
+      (showsFillIns(field) && FILL_INS[field].some((f) => f.toLowerCase() === key)) ||
       found.some((f) => f.kind === kind && f.name.toLowerCase() === key)
     )
   }
@@ -233,6 +241,8 @@ function PartChip({
 }
 
 function Pills({ children, label }: { children: ReactNode; label: string }) {
+  // Nothing to offer: no empty row taking up a gap under the field.
+  if (Children.toArray(children).length === 0) return null
   return (
     <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
       {children}
