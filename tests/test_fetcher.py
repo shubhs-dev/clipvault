@@ -287,7 +287,12 @@ def test_restart_running_can_put_the_last_started_back_in_line(rate_ytdlp, tmp_p
         a = eng.submit(engine.Job("a", _speed(0), tmp_path / "a", "A"))
         time.sleep(0.2)
         b = eng.submit(engine.Job("b", _speed(1), tmp_path / "b", "B"))
-        time.sleep(0.3)
+        # Both have written something before the restart (a fixed sleep wasn't always enough
+        # on a slow CI runner), so b resumes from an offset.
+        for _ in range(100):
+            if sum(p.stat().st_size > 0 for p in tmp_path.rglob("*.part")) >= 2:
+                break
+            time.sleep(0.05)
         eng.slots = 1
         assert eng.restart_running(keep=1) == (1, 1)
         for _ in range(40):
