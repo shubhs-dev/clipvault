@@ -62,7 +62,7 @@ export function VideoCard({
       <div
         onClick={() => onOpen(v)}
         className={cn(
-          "bg-card hover:bg-muted/50 has-focus-visible:ring-ring/50 flex h-full w-full cursor-pointer flex-col gap-2 rounded-lg border p-2 has-focus-visible:ring-3",
+          "bg-card hover:bg-muted/50 has-focus-visible:ring-ring/50 flex h-full w-full cursor-pointer flex-col gap-0.5 rounded-lg border p-2 has-focus-visible:ring-3",
           selected && "border-primary ring-primary/40 ring-2",
         )}
       >
