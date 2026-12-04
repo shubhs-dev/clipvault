@@ -2,7 +2,9 @@ import { act, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { applyState } from '@/api/events'
 import type { Overall, Pipeline, State } from '@/api/models'
-import { NavLinks } from '@/components/app-shell'
+import userEvent from '@testing-library/user-event'
+import { BottomNav } from '@/components/app-shell'
+import { AppSidebar } from '@/components/app-sidebar'
 import { renderWithClient, renderWithRouter } from '@/test/render'
 import { DownloadsSummary, EncodingSummary, TabTitle } from './nav-activity'
 
@@ -67,18 +69,51 @@ describe('the sidebar summaries', () => {
   })
 })
 
-describe('the nav', () => {
-  it('lists the pages in order, without Encoding in download-only mode', async () => {
-    const { queryClient } = renderWithRouter(
-      <nav>
-        <NavLinks layout="side" />
-      </nav>,
-    )
+describe('the sidebar nav', () => {
+  const menuLinks = async () =>
+    (await screen.findAllByRole('link'))
+      .filter((a) => a.dataset.sidebar === 'menu-button')
+      .map((a) => a.textContent)
+
+  it('lists Add, then the pages in order, without Encoding in download-only mode', async () => {
+    const { queryClient } = renderWithRouter(<AppSidebar />)
     await apply(queryClient, state())
-    const names = async () => (await screen.findAllByRole('link')).map((a) => a.textContent)
-    expect(await names()).toEqual(['Add', 'Downloads', 'Encoding', 'Library', 'Review'])
+    expect(await menuLinks()).toEqual(['Add', 'Downloads', 'Encoding', 'Library', 'Review'])
 
     await apply(queryClient, state({}, null, { mode: 'download-only' }))
-    expect(await names()).toEqual(['Add', 'Downloads', 'Library', 'Review'])
+    expect(await menuLinks()).toEqual(['Add', 'Downloads', 'Library', 'Review'])
+  })
+
+  it("opens a page's tabs as links to ?tab=, with counts, hiding Needs a name while empty", async () => {
+    const user = userEvent.setup()
+    const { queryClient } = renderWithRouter(<AppSidebar />)
+    const rows = [
+      { id: 1, status: 'failed' },
+      { id: 2, status: 'imported' },
+      { id: 3, status: 'cancelled' },
+    ] as State['downloads']
+    await apply(queryClient, state({}, null, { downloads: rows }))
+
+    expect(screen.queryByRole('link', { name: /^Failed/ })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Downloads tabs' }))
+    const tabs = within(screen.getByRole('link', { name: /^Failed/ }).closest('ul')!).getAllByRole('link')
+    expect(tabs.map((a) => a.textContent)).toEqual(['In progress', 'Failed1', 'Done2'])
+    expect(tabs[1]).toHaveAttribute('href', '/downloads?tab=failed')
+  })
+
+  it('shows the Review count', async () => {
+    const { queryClient } = renderWithRouter(<AppSidebar />)
+    await apply(queryClient, state({}, null, { review_count: 3 }))
+    expect(await screen.findByRole('link', { name: 'Review' })).toBeInTheDocument()
+    expect(screen.getByText('3')).toBeInTheDocument()
+  })
+})
+
+describe('the bottom nav', () => {
+  it('lists the pages, without Encoding in download-only mode', async () => {
+    const { queryClient } = renderWithRouter(<BottomNav />)
+    await apply(queryClient, state({}, null, { mode: 'download-only' }))
+    const nav = await screen.findByRole('navigation', { name: 'Pages' })
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Add', 'Downloads', 'Library', 'Review'])
   })
 })

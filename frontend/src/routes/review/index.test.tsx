@@ -18,6 +18,6 @@ describe('the Review page', () => {
 
     stubApi({ 'GET /api/library/review': () => json(200, { items: [] }) })
     renderWithRouter(<ReviewPage />)
-    expect(await screen.findByText('Nothing waiting for review.')).toBeInTheDocument()
+    expect(await screen.findByText('Nothing waiting for review')).toBeInTheDocument()
   })
 })

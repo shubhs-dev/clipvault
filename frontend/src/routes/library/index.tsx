@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { PartGroup, Video } from '@/api/models'
 import { useLibrary, usePipeline } from '@/api/queries'
 import { MergeJobs } from '@/components/merge-jobs'
+import { PageBody, PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -51,91 +52,93 @@ export function LibraryPage() {
     })
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">Library</h1>
-      {merges.length > 0 && (
-        <Card size="sm">
-          <CardContent>
-            <MergeJobs merges={merges} />
-          </CardContent>
-        </Card>
-      )}
-      <FilterBar
-        search={search}
-        onChange={change}
-        people={last?.people ?? []}
-        collections={last?.collections ?? []}
-        desc={last?.desc}
-      />
+    <>
+      <PageHeader title="Library" />
+      <PageBody className="mx-auto w-full max-w-7xl">
+        {merges.length > 0 && (
+          <Card size="sm">
+            <CardContent>
+              <MergeJobs merges={merges} />
+            </CardContent>
+          </Card>
+        )}
+        <FilterBar
+          search={search}
+          onChange={change}
+          people={last?.people ?? []}
+          collections={last?.collections ?? []}
+          desc={last?.desc}
+        />
 
-      {view === 'parts' ? (
-        <PartsView onOpen={open} onMerge={(group: PartGroup) => setMerge({ members: group.members, gaps: group.gaps })} />
-      ) : library.isPending ? (
-        <Skeleton className="h-40 w-full" />
-      ) : library.error ? (
-        <p className="text-destructive text-sm">{library.error.message}</p>
-      ) : (
-        <>
-          <p className="text-muted-foreground text-sm" aria-live="polite">
-            {last && `${last.total} shown of ${last.library.videos} videos · ${humanSize(last.library.size)} in the library`}
-          </p>
-          {videos.length === 0 ? (
-            <p className="text-muted-foreground text-sm">Nothing matches.</p>
-          ) : view === 'duplicates' ? (
-            <DuplicateGroups videos={videos} onOpen={open} />
-          ) : (
-            <CardGrid label="Videos">
-              {videos.map((v) => (
-                <VideoCard
-                  key={v.path}
-                  video={v}
-                  onOpen={open}
-                  selected={v.id != null && picked.has(v.id)}
-                  onSelect={select}
-                />
-              ))}
-            </CardGrid>
-          )}
-          {library.hasNextPage && <LoadMore loading={library.isFetchingNextPage} onLoad={() => void library.fetchNextPage()} />}
-        </>
-      )}
+        {view === 'parts' ? (
+          <PartsView onOpen={open} onMerge={(group: PartGroup) => setMerge({ members: group.members, gaps: group.gaps })} />
+        ) : library.isPending ? (
+          <Skeleton className="h-40 w-full" />
+        ) : library.error ? (
+          <p className="text-destructive text-sm">{library.error.message}</p>
+        ) : (
+          <>
+            <p className="text-muted-foreground text-sm" aria-live="polite">
+              {last && `${last.total} shown of ${last.library.videos} videos · ${humanSize(last.library.size)} in the library`}
+            </p>
+            {videos.length === 0 ? (
+              <p className="text-muted-foreground text-sm">Nothing matches.</p>
+            ) : view === 'duplicates' ? (
+              <DuplicateGroups videos={videos} onOpen={open} />
+            ) : (
+              <CardGrid label="Videos">
+                {videos.map((v) => (
+                  <VideoCard
+                    key={v.path}
+                    video={v}
+                    onOpen={open}
+                    selected={v.id != null && picked.has(v.id)}
+                    onSelect={select}
+                  />
+                ))}
+              </CardGrid>
+            )}
+            {library.hasNextPage && <LoadMore loading={library.isFetchingNextPage} onLoad={() => void library.fetchNextPage()} />}
+          </>
+        )}
 
-      {picked.size > 0 && view !== 'parts' && (
-        <div
-          role="region"
-          aria-label="Selection"
-          className="bg-card sticky bottom-20 z-10 flex items-center gap-2 rounded-lg border p-2 shadow-md md:bottom-4"
-        >
-          <span className="px-1 text-sm">{picked.size} selected</span>
-          <Button
-            type="button"
-            className="ml-auto"
-            disabled={picked.size < 2}
-            onClick={() => setMerge({ members: [...picked.values()], gaps: [] })}
+        {picked.size > 0 && view !== 'parts' && (
+          <div
+            role="region"
+            aria-label="Selection"
+            className="bg-card sticky bottom-20 z-10 flex items-center gap-2 rounded-lg border p-2 shadow-md md:bottom-4"
           >
-            Merge selected…
-          </Button>
-          <Button type="button" variant="outline" onClick={() => setPicked(new Map())}>
-            Clear
-          </Button>
-        </div>
-      )}
+            <span className="px-1 text-sm">{picked.size} selected</span>
+            <Button
+              type="button"
+              className="ml-auto"
+              disabled={picked.size < 2}
+              onClick={() => setMerge({ members: [...picked.values()], gaps: [] })}
+            >
+              Merge selected…
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setPicked(new Map())}>
+              Clear
+            </Button>
+          </div>
+        )}
 
-      {search.video != null && (
-        <VideoDialog
-          key={search.video}
-          id={search.video}
-          onClose={() => void navigate({ search: (prev) => ({ ...prev, video: undefined }) })}
-          onTag={(tag) => void navigate({ search: (prev) => ({ ...prev, tag, video: undefined }) })}
-        />
-      )}
-      {merge && (
-        <MergeDialog
-          request={merge}
-          onClose={() => setMerge(null)}
-          onQueued={() => setPicked(new Map())}
-        />
-      )}
-    </div>
+        {search.video != null && (
+          <VideoDialog
+            key={search.video}
+            id={search.video}
+            onClose={() => void navigate({ search: (prev) => ({ ...prev, video: undefined }) })}
+            onTag={(tag) => void navigate({ search: (prev) => ({ ...prev, tag, video: undefined }) })}
+          />
+        )}
+        {merge && (
+          <MergeDialog
+            request={merge}
+            onClose={() => setMerge(null)}
+            onQueued={() => setPicked(new Map())}
+          />
+        )}
+      </PageBody>
+    </>
   )
 }

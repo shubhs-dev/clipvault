@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { useDownload } from '@/api/queries'
+import { PageBody, PageHeader } from '@/components/page-header'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -60,28 +61,30 @@ export function AddPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-4">
-      <h1 className="text-xl font-semibold">Add</h1>
-      <AddForm
-        key={formKey}
-        naming={handoff?.kind === 'naming' ? handoff.row : null}
-        reAdd={handoff?.kind === 'reAdd' ? handoff.row : null}
-        sent={sent?.seq === shownSeq ? sent : null}
-        onEdit={() => setEdited(true)}
-        onDone={done}
-      />
-      <BulkPaste />
-      {incoming && busy && (
-        <ReplaceDialog
-          sent={incoming}
-          onReplace={() => {
-            if (handoff) clearHandoff(handoff.seq)
-            startForm({ sent: incoming })
-          }}
-          onKeep={() => clearSent(incoming.seq)}
+    <>
+      <PageHeader title="Add" />
+      <PageBody className="mx-auto w-full max-w-6xl">
+        <AddForm
+          key={formKey}
+          naming={handoff?.kind === 'naming' ? handoff.row : null}
+          reAdd={handoff?.kind === 'reAdd' ? handoff.row : null}
+          sent={sent?.seq === shownSeq ? sent : null}
+          onEdit={() => setEdited(true)}
+          onDone={done}
         />
-      )}
-    </div>
+        <BulkPaste />
+        {incoming && busy && (
+          <ReplaceDialog
+            sent={incoming}
+            onReplace={() => {
+              if (handoff) clearHandoff(handoff.seq)
+              startForm({ sent: incoming })
+            }}
+            onKeep={() => clearSent(incoming.seq)}
+          />
+        )}
+      </PageBody>
+    </>
   )
 }
 

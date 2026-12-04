@@ -6,7 +6,8 @@ import { Progress } from '@/components/ui/progress'
 import { downloadActivity, encodingActivity, tabTitle } from '@/lib/activity'
 import { cn } from '@/lib/utils'
 
-/** The downloads' progress under the sidebar's Downloads item; nothing while idle. */
+/** The downloads' progress under the sidebar's Downloads item (hidden while the sidebar is
+ * collapsed to icons); nothing while idle. */
 export function DownloadsSummary() {
   const a = useLiveSelect(downloadActivity)
   if (!a) return null
@@ -34,7 +35,7 @@ export function EncodingSummary() {
 
 function Summary({ label, percent, children }: { label: string; percent: number | null; children: React.ReactNode }) {
   return (
-    <div className="text-muted-foreground flex flex-col gap-1 pr-3 pb-1 pl-9 text-xs tabular-nums" data-testid={`${label.toLowerCase()}-summary`}>
+    <div className="text-muted-foreground flex flex-col gap-1 pt-0.5 pr-2 pb-1.5 pl-8 text-xs tabular-nums group-data-[collapsible=icon]:hidden" data-testid={`${label.toLowerCase()}-summary`}>
       {percent !== null && <Progress value={percent} aria-label={`${label}: overall progress`} />}
       {children}
     </div>
