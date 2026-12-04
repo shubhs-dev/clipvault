@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import type { Draft } from '@/api/models'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { FieldError } from '@/components/ui/field'
 import { cn } from '@/lib/utils'
 
 interface NamePreviewProps {
@@ -51,13 +52,7 @@ export function NamePreview({ draft, empty, ext = '', className }: NamePreviewPr
         <output aria-live="polite" className={cn('font-mono text-base break-words', !name && 'text-muted-foreground font-sans text-sm')}>
           {name || empty}
         </output>
-        {problems.length > 0 && (
-          <ul className="text-destructive mt-1 list-disc pl-5 text-sm">
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        )}
+        <FieldError className="mt-1" errors={problems.map((message) => ({ message }))} />
       </section>
       {sameAs.length > 0 && (
         <Alert>
