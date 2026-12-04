@@ -1,11 +1,20 @@
 name: Release
 
+# A merge to main that changes pyproject.toml releases its version if there is no release for it
+# yet: the release creates the vX.Y.Z tag. The workflow makes the tag itself because a tag pushed
+# with the workflow's token starts no other workflow. Pushing a tag by hand still releases it.
 on:
   push:
+    branches: [main]
+    paths: [pyproject.toml]
     tags: ["v*.*.*"]
 
 permissions:
   contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -14,7 +23,25 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
+
+      - name: Decide whether to release
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(uv version --short)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "tag $GITHUB_REF_NAME, pyproject.toml says $tag"; exit 1
+          fi
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag is already released"; echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v5
+        if: steps.decide.outputs.release == 'true'
         with:
           node-version: lts/*
           cache: npm
@@ -22,25 +49,26 @@ jobs:
 
       # The app is built into the package (src/clipvault/data/app/), so the wheel needs no Node.
       - name: Build the web app
+        if: steps.decide.outputs.release == 'true'
         working-directory: frontend
         run: |
           npm ci
           npm run build
 
-      - name: Check the tag matches pyproject.toml's version
-        run: |
-          version=$(uv version --short)
-          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, pyproject.toml says $version"; exit 1; }
-
-      - run: uv build
+      - if: steps.decide.outputs.release == 'true'
+        run: uv build
 
       - name: Check the wheel holds the app
+        if: steps.decide.outputs.release == 'true'
         run: |
           wheel=$(ls dist/*.whl)
-          unzip -l "$wheel" | grep -q 'clipvault/data/app/index.html' || { echo "no app in $wheel"; exit 1; }
-          unzip -l "$wheel" | grep -q 'clipvault/data/app/assets/' || { echo "no assets in $wheel"; exit 1; }
+          files=$(unzip -l "$wheel")
+          grep -q 'clipvault/data/app/index.html' <<< "$files" || { echo "no app in $wheel"; exit 1; }
+          grep -q 'clipvault/data/app/assets/' <<< "$files" || { echo "no assets in $wheel"; exit 1; }
 
       - name: Create the release
+        if: steps.decide.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.whl dist/*.tar.gz --title "$GITHUB_REF_NAME" --generate-notes
+          TAG: ${{ steps.decide.outputs.tag }}
+        run: gh release create "$TAG" dist/*.whl dist/*.tar.gz --target "$GITHUB_SHA" --title "$TAG" --generate-notes
