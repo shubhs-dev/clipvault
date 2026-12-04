@@ -63,10 +63,14 @@ the project's TypeScript 6.
 - `src/components/app-shell.tsx`: shadcn's inset sidebar (`app-sidebar.tsx`, `variant="inset"`,
   `collapsible="icon"`; ⌘B / Ctrl+B collapses it to icons and its cookie keeps the choice) with the
   page in the rounded inset beside it, and the bottom nav on phones, where the sidebar is a sheet
-  opened from the page header. The sidebar: the library's name and live dot, Add, then Downloads,
+  opened from the page header. The sidebar: the library's name and live dot, Add, Search…, then Downloads,
   Encoding (not in download-only mode), Library and Review; the first three open to list their
   tabs (`lib/tabs.ts`) as links into `?tab=` (the Library's `?view=`), with counts. The footer
   menu (`nav-user.tsx`) holds the theme (follows the device until picked) and Log out.
+  `command-menu.tsx`: shadcn's `Command` in a dialog, opened by ⌘K / Ctrl+K, the sidebar's
+  Search… or the page header's search button on phones: every page and tab, the actions
+  (pause/resume encoding, move waiting downloads, theme, Log out) and the library's own search
+  (`/api/library?q=`), whose hits open the video's dialog.
   `nav-activity.tsx`: under Downloads and Encoding in the sidebar, a bar and a line while
   something downloads or encodes (a percent badge on the bottom nav's icons), and the tab title;
   each reads `lib/activity.ts` through `useLiveSelect`, so it re-renders only when what it shows

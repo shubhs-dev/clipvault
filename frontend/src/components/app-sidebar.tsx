@@ -3,6 +3,8 @@ import { ChevronRight, CirclePlus, Clapperboard, Cpu, Download, Film, Inbox, typ
 import { useState, type ReactElement, type ReactNode } from 'react'
 import type { State } from '@/api/models'
 import { useConnected, useLiveSelect, useReviewCount } from '@/api/queries'
+import { CommandMenuSidebarButton } from '@/components/command-menu'
+import { Hint } from '@/components/hint'
 import { NavUser } from '@/components/nav-user'
 import { DownloadsSummary, EncodingSummary } from '@/components/nav-activity'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -36,7 +38,6 @@ import {
 } from '@/lib/tabs'
 import { cn } from '@/lib/utils'
 import { groupDownloads } from '@/routes/downloads/state'
-import { Hint } from '@/components/hint'
 
 /** The app's sidebar (shadcn's inset sidebar, collapsing to icons): which library this is, Add,
  * the pages with their tabs as sub-items, and the account menu. On phones it's a sheet opened
@@ -137,6 +138,9 @@ export function NavMain() {
                 <CirclePlus />
                 <span>Add</span>
               </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <CommandMenuSidebarButton />
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarGroupContent>
