@@ -13,7 +13,7 @@ import { useNameForm } from '@/components/naming/use-name-form'
 import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -50,7 +50,9 @@ export function MergeDialog({ request, onClose, onQueued }: MergeDialogProps) {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex max-h-[90dvh] flex-col overflow-y-auto sm:max-w-2xl">
+      {/* Wide, in two columns from md; the body scrolls between a fixed header and footer, so
+          Merge stays in view. */}
+      <DialogContent className="flex max-h-[90dvh] flex-col gap-4 sm:max-w-2xl md:max-w-5xl">
         <DialogHeader>
           <DialogTitle>Merge videos</DialogTitle>
           <DialogDescription>
@@ -62,7 +64,7 @@ export function MergeDialog({ request, onClose, onQueued }: MergeDialogProps) {
         ) : first.error ? (
           <p className="text-destructive text-sm">{first.error.message}</p>
         ) : (
-          <Skeleton className="h-48 w-full" />
+          <Skeleton className="h-48 w-full shrink-0" />
         )}
       </DialogContent>
     </Dialog>
@@ -122,74 +124,80 @@ function MergeForm({
     })
 
   return (
-    <div className="flex flex-col gap-5">
-      <ol aria-label="Parts to join" className="flex flex-col gap-2">
-        {items.map((item, index) => (
-          <li key={item.video.path} className={cn('flex items-center gap-2 rounded-lg border p-2', !item.include && 'opacity-50')}>
-            <Checkbox
-              checked={item.include}
-              onCheckedChange={(checked) => toggle(index, checked)}
-              aria-label={`Include ${item.video.filename}`}
-            />
-            <Thumbnail video={item.video} still className="w-16 shrink-0" />
-            <span className="flex min-w-0 flex-1 flex-col text-sm">
-              <span className="line-clamp-2 font-medium break-words">{item.video.filename}</span>
-              <span className="text-muted-foreground truncate text-xs">
-                {[
-                  isPart(item.video) ? partLabel(item.video) : '',
-                  item.video.resolution,
-                  item.video.duration ? humanDuration(item.video.duration) : '',
-                  item.video.folder === '.' ? 'library root' : item.video.folder,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Move ${item.video.filename} up`}
-              disabled={index === 0}
-              onClick={() => move(index, index - 1)}
-            >
-              <ArrowUp />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`Move ${item.video.filename} down`}
-              disabled={index === items.length - 1}
-              onClick={() => move(index, index + 1)}
-            >
-              <ArrowDown />
-            </Button>
-          </li>
-        ))}
-      </ol>
+    <>
+      <div className="-mx-6 grid min-h-0 flex-1 gap-6 overflow-y-auto px-6 pb-1 md:grid-cols-2">
+        <section aria-label="Parts" className="flex min-w-0 flex-col gap-4">
+          <ol aria-label="Parts to join" className="flex flex-col gap-2">
+            {items.map((item, index) => (
+              <li key={item.video.path} className={cn('flex items-center gap-2 rounded-lg border p-2', !item.include && 'opacity-50')}>
+                <Checkbox
+                  checked={item.include}
+                  onCheckedChange={(checked) => toggle(index, checked)}
+                  aria-label={`Include ${item.video.filename}`}
+                />
+                <Thumbnail video={item.video} still className="w-16 shrink-0" />
+                <span className="flex min-w-0 flex-1 flex-col text-sm">
+                  <span className="line-clamp-2 font-medium break-words">{item.video.filename}</span>
+                  <span className="text-muted-foreground truncate text-xs">
+                    {[
+                      isPart(item.video) ? partLabel(item.video) : '',
+                      item.video.resolution,
+                      item.video.duration ? humanDuration(item.video.duration) : '',
+                      item.video.folder === '.' ? 'library root' : item.video.folder,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Move ${item.video.filename} up`}
+                  disabled={index === 0}
+                  onClick={() => move(index, index - 1)}
+                >
+                  <ArrowUp />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Move ${item.video.filename} down`}
+                  disabled={index === items.length - 1}
+                  onClick={() => move(index, index + 1)}
+                >
+                  <ArrowDown />
+                </Button>
+              </li>
+            ))}
+          </ol>
 
-      <AddPart have={new Set(items.map((i) => i.video.path))} onAdd={(video) => setItems((list) => [...list, { video, include: true }])} />
+          <AddPart have={new Set(items.map((i) => i.video.path))} onAdd={(video) => setItems((list) => [...list, { video, include: true }])} />
 
-      {plan.data && plan.data.notes.length > 0 && (
-        <ul aria-label="What the merge will do" className="flex flex-col gap-1.5 text-sm">
-          {plan.data.notes.map((note, i) => (
-            <Note key={i} note={note} />
-          ))}
-        </ul>
-      )}
+          {plan.data && plan.data.notes.length > 0 && (
+            <ul aria-label="What the merge will do" className="flex flex-col gap-1.5 text-sm">
+              {plan.data.notes.map((note, i) => (
+                <Note key={i} note={note} />
+              ))}
+            </ul>
+          )}
 
-      <NameFields idPrefix="merge" values={values} onEdit={edit} draft={draft} basis={basis} />
-      <NamePreview draft={draft} empty="Name the joined video" ext={plan.data?.ext} />
+          {gaps.length > 0 && (
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={gapOk} onCheckedChange={setGapOk} />
+              Merge anyway: Part {gaps.join(', ')} is missing
+            </label>
+          )}
+        </section>
 
-      {gaps.length > 0 && (
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={gapOk} onCheckedChange={setGapOk} />
-          Merge anyway: Part {gaps.join(', ')} is missing
-        </label>
-      )}
+        <section aria-label="Name" className="flex min-w-0 flex-col gap-4">
+          <NamePreview draft={draft} empty="Name the joined video" ext={plan.data?.ext} />
+          <NameFields idPrefix="merge" values={values} onEdit={edit} draft={draft} basis={basis} />
+        </section>
+      </div>
 
-      <div className="flex flex-wrap justify-end gap-2">
+      <DialogFooter className="-mx-6 -mb-6 shrink-0 rounded-b-[inherit] border-t bg-muted/50 px-6 py-4">
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
@@ -204,8 +212,8 @@ function MergeForm({
             {ids.length} videos → <code className="bg-muted rounded px-1.5 py-0.5 break-all">{`${draft?.stem ?? ''}${plan.data?.ext ?? ''}`}</code>
           </p>
         </ConfirmDialog>
-      </div>
-    </div>
+      </DialogFooter>
+    </>
   )
 }
 

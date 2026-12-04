@@ -1,6 +1,10 @@
-import { TriangleAlert } from 'lucide-react'
+import { Check, Copy, TriangleAlert } from 'lucide-react'
+import { useState } from 'react'
+import { toast } from 'sonner'
 import type { Draft } from '@/api/models'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 interface NamePreviewProps {
   draft: Draft | undefined
@@ -8,29 +12,52 @@ interface NamePreviewProps {
   empty: string
   /** The file's extension, when known; ".ext" otherwise. */
   ext?: string
+  className?: string
 }
 
-/** "Saved as" the server's name, its problems, and the library videos it would duplicate. */
-export function NamePreview({ draft, empty, ext = '.ext' }: NamePreviewProps) {
+/** "Will be saved as": the full file name the server built, large and copyable, its problems
+ * under it, and the library videos it would duplicate. */
+export function NamePreview({ draft, empty, ext = '.ext', className }: NamePreviewProps) {
+  const [copied, setCopied] = useState(false)
   const problems = draft?.stem ? draft.problems : []
   const sameAs = draft?.same_as ?? []
+  const name = draft?.stem ? `${draft.stem}${ext}` : ''
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(name)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      toast.error("Couldn't copy the name")
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-2" aria-live="polite">
-      <div className="text-sm">
-        <span className="text-muted-foreground mr-2">Saved as</span>
-        {draft?.stem ? (
-          <code className="bg-muted rounded px-1.5 py-0.5 break-all">{`${draft.stem}${ext}`}</code>
-        ) : (
-          <span className="text-muted-foreground">{empty}</span>
+    <div className={cn('flex flex-col gap-2', className)}>
+      <section
+        aria-label="Will be saved as"
+        className={cn('bg-muted/50 flex flex-col gap-1 rounded-lg border p-3', problems.length > 0 && 'border-destructive/50')}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground text-xs font-medium">Will be saved as</span>
+          {name && (
+            <Button type="button" variant="ghost" size="icon-xs" aria-label="Copy the name" onClick={() => void copy()}>
+              {copied ? <Check /> : <Copy />}
+            </Button>
+          )}
+        </div>
+        <output aria-live="polite" className={cn('font-mono text-base break-all', !name && 'text-muted-foreground font-sans text-sm')}>
+          {name || empty}
+        </output>
+        {problems.length > 0 && (
+          <ul className="text-destructive mt-1 list-disc pl-5 text-sm">
+            {problems.map((p) => (
+              <li key={p}>{p}</li>
+            ))}
+          </ul>
         )}
-      </div>
-      {problems.length > 0 && (
-        <ul className="text-destructive list-disc pl-5 text-sm">
-          {problems.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
-      )}
+      </section>
       {sameAs.length > 0 && (
         <Alert>
           <TriangleAlert />
