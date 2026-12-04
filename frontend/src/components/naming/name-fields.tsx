@@ -1,3 +1,4 @@
+import { History } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { Draft, NamedPart } from '@/api/models'
 import { Badge } from '@/components/ui/badge'
@@ -5,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { useRecentNames } from './recent'
 import { SuggestInput } from './suggest-input'
 
 export interface NameValues {
@@ -90,6 +92,45 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
 
   const people = draft?.people ?? []
 
+  // The names this browser saved lately, unless the title's pills, a fill-in or the field
+  // already has them.
+  const recent = useRecentNames()
+  const taken = (field: NameField, kind: 'people' | 'collection', name: string) => {
+    const key = name.toLowerCase()
+    const inField =
+      field === 'people'
+        ? values.people.split(',').some((p) => p.trim().toLowerCase() === key)
+        : values.collection.trim().toLowerCase() === key
+    return (
+      inField ||
+      FILL_INS[field].some((f) => f.toLowerCase() === key) ||
+      found.some((f) => f.kind === kind && f.name.toLowerCase() === key)
+    )
+  }
+  const recentPeople = recent.people
+    .filter((name) => !taken('people', 'people', name))
+    .map((name) => (
+      <Pill
+        key={`recent-${name}`}
+        kind="recent"
+        onClick={() => {
+          const now = values.people.trim()
+          onEdit({ people: now && now !== 'Unknown' ? `${now}, ${name}` : name })
+        }}
+      >
+        <History data-icon="inline-start" aria-hidden />
+        {name}
+      </Pill>
+    ))
+  const recentCollections = recent.collections
+    .filter((name) => !taken('collection', 'collection', name))
+    .map((name) => (
+      <Pill key={`recent-${name}`} kind="recent" onClick={() => onEdit({ collection: name })}>
+        <History data-icon="inline-start" aria-hidden />
+        {name}
+      </Pill>
+    ))
+
   return (
     <div className={cn('flex flex-col', compact ? 'gap-3' : 'gap-4')}>
       <Field>
@@ -119,6 +160,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
         )}
         <Pills label="People in the title">
           {personPills}
+          {recentPeople}
           {fillIns('people')}
         </Pills>
       </Field>
@@ -142,6 +184,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
         )}
         <Pills label="Collections in the title">
           {collectionPills}
+          {recentCollections}
           {fillIns('collection')}
         </Pills>
       </Field>
@@ -207,7 +250,8 @@ function Pill({
   children: ReactNode
   onClick: () => void
   pressed?: boolean
-  kind?: 'fill' | 'found'
+  /** fill: a fill-in, pressed when chosen; found: a name in the title; recent: one saved lately. */
+  kind?: 'fill' | 'found' | 'recent'
   /** For a found name: the role whose colour it wears. */
   role?: 'people' | 'collection'
 }) {
@@ -215,7 +259,7 @@ function Pill({
     <Button
       type="button"
       size="sm"
-      variant={kind === 'found' ? 'outline' : pressed ? 'default' : 'outline'}
+      variant={kind === 'fill' && pressed ? 'default' : 'outline'}
       className={cn('rounded-full', kind === 'found' && role && FOUND[role])}
       aria-pressed={kind === 'fill' ? Boolean(pressed) : undefined}
       onClick={onClick}

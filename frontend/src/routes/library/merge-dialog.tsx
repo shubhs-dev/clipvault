@@ -8,6 +8,7 @@ import type { MergeNote, Video } from '@/api/models'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { NameFields } from '@/components/naming/name-fields'
 import { NamePreview } from '@/components/naming/name-preview'
+import { rememberNames } from '@/components/naming/recent'
 import { useNameForm } from '@/components/naming/use-name-form'
 import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
@@ -113,6 +114,7 @@ function MergeForm({
 
   const queue = () =>
     endpoints.queueMerge({ ids, ...values }).then(() => {
+      rememberNames(draft)
       toast.success('Merge queued: it runs between encodes')
       void queryClient.invalidateQueries({ queryKey: keys.libraryAll })
       onQueued?.()
