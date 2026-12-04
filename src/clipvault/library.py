@@ -30,7 +30,7 @@ from clipvault.status import PipelineStatus
 
 STRIP_FRAMES = index.STRIP_FRAMES
 PAGE_SIZE = 60
-VIEWS = ("all", "duplicates", "unnamed", "review")
+VIEWS = ("all", "duplicates", "unnamed")
 
 # The Library tab's sort orders, each with the direction it starts in (True = descending).
 # "added" is the file's mtime: when it was downloaded or last encoded into the library —
@@ -123,9 +123,7 @@ class Library:
                                         unnamed=view == "unnamed", exact=True)
                 group_of, why_of, members_of = {}, {}, {}
             facets = self._facets()
-        if view == "review":
-            videos = [v for v in videos if v.status == "review"]
-        elif view in ("all", "unnamed"):
+        if view in ("all", "unnamed"):
             videos = [v for v in videos if v.status != "review"]
         if q.strip():
             needle = naming.loose_key(q)
@@ -311,12 +309,41 @@ class Library:
 
     def trash(self, path: str) -> None:
         """Move the file to the Trash (never deleted outright) and forget its row."""
-        row, file = self._known(path)
-        self._not_busy(row)
-        move_to_trash(str(file))
+        self._trash(path, "from the web page")
+
+    def _trash(self, path: str, note: str, *, review_ok: bool = True) -> str:
+        """Trash one known file and forget its row, holding the library's lock from the check
+        to the row's removal, so no rename or second trash of the same file runs in between.
+        Returns the root-relative path it trashed."""
         with self.lock:
+            row, file = self._known(path)
+            self._not_busy(row)
+            if not review_ok and row.status == "review":
+                raise LibraryError(f"{row.path} is waiting in Review: decide it there")
+            move_to_trash(str(file))   # raises when it can't: never a plain delete
             self.db.remove(row.path)
-            self.db.log_event(row.path, "trashed", "from the web page")
+            self.db.log_event(row.path, "trashed", note)
+            return row.path
+
+    def trash_many(self, video_ids: list[int]) -> list[dict[str, Any]]:
+        """Trash each video (by id) as `trash` does, one at a time, and say what became of
+        each: one that can't go (unknown, gone, being encoded, in Review, the Trash refused
+        it) is reported and the rest still go. Review items are left to Review's decide."""
+        results: list[dict[str, Any]] = []
+        for video_id in dict.fromkeys(video_ids):   # each once, in the order asked
+            path = ""
+            try:
+                path = self.resolve(video_id=video_id)
+                path = self._trash(path, "from the web page (several at once)", review_ok=False)
+            except LibraryError as exc:
+                results.append({"id": video_id, "path": path, "ok": False, "error": str(exc)})
+                continue
+            except Exception as exc:  # noqa: BLE001 — the Trash failed; it stays, the rest go on
+                results.append({"id": video_id, "path": path, "ok": False,
+                                "error": f"couldn't move it to the Trash: {exc}"})
+                continue
+            results.append({"id": video_id, "path": path, "ok": True, "error": ""})
+        return results
 
     def same_as(self, stem: str, exclude_path: str | None = None) -> list[str]:
         """Paths of videos the library would take for the same video as *stem* — duplicate

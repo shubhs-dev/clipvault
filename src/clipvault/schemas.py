@@ -27,6 +27,21 @@ class OkOut(Model):
     ok: bool
 
 
+class TrashResult(Model):
+    """What became of one video asked to go to the Trash."""
+
+    id: int
+    path: str
+    ok: bool
+    error: str
+
+
+class TrashManyOut(Model):
+    """One result per id asked (each id once, in the order asked)."""
+
+    results: list[TrashResult]
+
+
 # ── state (GET /api/state, and every /api/events message) ────────────
 
 

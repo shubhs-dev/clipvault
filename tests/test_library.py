@@ -100,7 +100,9 @@ def test_browsing_and_filtering(client):
     assert _names(client("GET", "/api/library?q=summit")[1]) == [
         "Carol - Summit - Peaks [720p Restored].mp4"]
     assert _names(client("GET", "/api/library?view=unnamed")[1]) == ["Odd name.mp4"]
-    assert _names(client("GET", "/api/library?view=review")[1]) == ["Alice - Parked - Lakes.mp4"]
+    # Review items have their own page; the Library has no view of them.
+    status, err = client("GET", "/api/library?view=review")
+    assert status == 409 and "view is one of" in err["error"]
     # Sorting applies to the filtered result; each order has its own starting direction.
     data = client("GET", "/api/library?sort=size")[1]
     assert data["sort"] == "size" and data["desc"] is True
@@ -207,6 +209,86 @@ def test_trash_moves_to_the_trash_and_forgets_the_row(client, library):
     with LibraryDB.open(library) as db:
         assert db.get("Odd name.mp4") is None
         assert any(e["action"] == "trashed" for e in db.events())
+
+
+def _ids(client):
+    """Each video's id by path, the Review item's included."""
+    paths = [*(v["path"] for v in client("GET", "/api/library")[1]["videos"]),
+             "_review/Alice - Parked - Lakes.mp4"]
+    return {p: client("GET", "/api/library/video?path=" + quote(p))[1]["id"] for p in paths}
+
+
+def test_trash_many_moves_each_to_the_trash_and_forgets_its_row(client, library, monkeypatch):
+    import clipvault.library as library_module
+
+    trashed = []
+    real = library_module.move_to_trash
+
+    def spy(path):
+        trashed.append(path)
+        real(path)
+
+    monkeypatch.setattr(library_module, "move_to_trash", spy)
+    ids = _ids(client)
+    odd, summit = ids["Odd name.mp4"], ids["Peaks/Carol - Summit - Peaks [720p Restored].mp4"]
+    status, data = client("POST", "/api/library/trash-many", {"ids": [odd, summit, odd]})
+    assert status == 200
+    assert data["results"] == [   # each id once, in the order asked
+        {"id": odd, "path": "Odd name.mp4", "ok": True, "error": ""},
+        {"id": summit, "path": "Peaks/Carol - Summit - Peaks [720p Restored].mp4", "ok": True,
+         "error": ""}]
+    # Through the Trash, never deleted outright.
+    assert trashed == [str(library / "Odd name.mp4"),
+                       str(library / "Peaks/Carol - Summit - Peaks [720p Restored].mp4")]
+    assert not (library / "Odd name.mp4").exists()
+    with LibraryDB.open(library) as db:
+        assert db.get("Odd name.mp4") is None
+        assert sum(e["action"] == "trashed" for e in db.events()) == 2
+
+
+def test_trash_many_reports_what_cant_go_and_trashes_the_rest(client, library):
+    ids = _ids(client)
+    parked, odd, lake = ids[PARKED], ids["Odd name.mp4"], ids[LAKE]
+    (library / LAKE).unlink()                         # gone from the disk behind its back
+    client.status.begin_batch(["Odd name.mp4"])
+    client.status.begin_file("Odd name.mp4")          # the pipeline is encoding it
+    summit = ids["Peaks/Carol - Summit - Peaks [720p Restored].mp4"]
+    status, data = client("POST", "/api/library/trash-many",
+                          {"ids": [parked, odd, lake, 123456, summit]})
+    assert status == 200
+    by_id = {r["id"]: r for r in data["results"]}
+    assert not by_id[parked]["ok"] and "Review" in by_id[parked]["error"]
+    assert not by_id[odd]["ok"] and "working on" in by_id[odd]["error"]
+    assert not by_id[lake]["ok"] and "isn't there" in by_id[lake]["error"]
+    assert not by_id[123456]["ok"] and "doesn't know" in by_id[123456]["error"]
+    assert by_id[summit]["ok"]
+    assert (library / PARKED).exists() and (library / "Odd name.mp4").exists()
+    with LibraryDB.open(library) as db:
+        assert db.get(PARKED) is not None and db.get("Odd name.mp4") is not None
+
+
+def test_trash_many_keeps_a_file_the_trash_refuses(client, library, monkeypatch):
+    import clipvault.library as library_module
+
+    def refuse(path):
+        raise RuntimeError("no trash mechanism available")
+
+    monkeypatch.setattr(library_module, "move_to_trash", refuse)
+    odd = _ids(client)["Odd name.mp4"]
+    status, data = client("POST", "/api/library/trash-many", {"ids": [odd]})
+    assert status == 200
+    [result] = data["results"]
+    assert not result["ok"] and "couldn't move it to the Trash" in result["error"]
+    assert (library / "Odd name.mp4").read_bytes() == b"x" * 100     # untouched
+    with LibraryDB.open(library) as db:
+        assert db.get("Odd name.mp4") is not None
+
+
+@pytest.mark.parametrize("ids", [[], list(range(1, 502))])
+def test_trash_many_takes_one_to_500_ids(client, library, ids):
+    status, err = client("POST", "/api/library/trash-many", {"ids": ids})
+    assert status == 400, err
+    assert len(_files(library)) == 5
 
 
 @needs("ffmpeg", "ffprobe")
@@ -515,6 +597,7 @@ HUGE_ID = 99999999999999999999999
     ("GET", f"/api/library/download?id={HUGE_ID}", None),
     ("POST", "/api/library/rename", {"id": HUGE_ID, "people": "A", "title": "B", "collection": "C"}),
     ("POST", "/api/library/trash", {"id": HUGE_ID}),
+    ("POST", "/api/library/trash-many", {"ids": [HUGE_ID]}),
     ("POST", "/api/library/open", {"id": HUGE_ID}),
     ("POST", "/api/library/reveal", {"id": HUGE_ID}),
     ("POST", "/api/library/decide", {"id": HUGE_ID, "keep": "new"}),
