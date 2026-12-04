@@ -6,6 +6,7 @@ import { keys } from '@/api/keys'
 import type { Video } from '@/api/models'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
+import { Item, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
 
 interface SelectionBarProps {
   /** The ticked videos, by id, in the order picked. */
@@ -61,13 +62,15 @@ export function SelectionBar({ picked, onMerge, onClear }: SelectionBarProps) {
           destructive
           onConfirm={trash}
         >
-          <ul className="max-h-48 overflow-y-auto text-sm" aria-label="Videos to trash">
+          <ItemGroup className="max-h-48 gap-1 overflow-y-auto" aria-label="Videos to trash">
             {videos.map((v) => (
-              <li key={v.id} className="py-0.5 break-words">
-                {v.filename}
-              </li>
+              <Item key={v.id} role="listitem" size="xs" variant="muted">
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="line-clamp-none font-normal break-words">{v.filename}</ItemTitle>
+                </ItemContent>
+              </Item>
             ))}
-          </ul>
+          </ItemGroup>
         </ConfirmDialog>
         <Button type="button" size="sm" disabled={picked.size < 2} onClick={onMerge}>
           <GitMerge data-icon="inline-start" />
