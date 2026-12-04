@@ -62,13 +62,14 @@ HandBrake presets live in its package data.
 The server Mac installs releases and never builds. `pyproject.toml`'s `version` is the one
 source of the version (`clipvault -V` reads the installed metadata).
 
-1. PR that bumps `version` in `pyproject.toml` (and `uv.lock`: `uv lock`), merged to `main`.
-2. Tag `main` as `vX.Y.Z` and push the tag (`git tag vX.Y.Z`, then
-   push `origin vX.Y.Z` over the SSH alias).
-3. `.github/workflows/release.yml` builds the app (`npm ci && npm run build` into the package),
-   checks the tag equals the version, runs `uv build`, checks the wheel holds
-   `clipvault/data/app/index.html`, and creates the GitHub release with the wheel and sdist.
-4. On the server Mac: `clipvault -u`, then restart clipvault in its terminal. Rolling back is
+1. PR that bumps `version` (`uv version X.Y.Z`, which also updates `uv.lock`), merged to `main`.
+2. The merge starts `.github/workflows/release.yml`: when `vX.Y.Z` has no release yet, it builds
+   the app (`npm ci && npm run build` into the package), runs `uv build`, checks the wheel holds
+   `clipvault/data/app/index.html`, and creates the GitHub release and the `vX.Y.Z` tag on the
+   merge commit, with the wheel and sdist. Don't tag by hand. ⚠️ The workflow creates the tag
+   because a tag pushed with a workflow's token starts no other workflow. A hand-pushed
+   `vX.Y.Z` tag still releases, and fails if it doesn't equal the version.
+3. On the server Mac: `clipvault -u`, then restart clipvault in its terminal. Rolling back is
    `clipvault -u X.Y.Z`.
 
 `clipvault -u [VERSION]` (`update.py`) asks the releases API (no token; the repo is public),
@@ -80,7 +81,7 @@ takes the release's `.whl` and runs `uv tool install --managed-python --force <w
 
 `.github/workflows/ci.yml`: one macOS job (where it runs): `uv sync --locked`, ruff, pyright,
 pytest, with ffmpeg and HandBrakeCLI from Homebrew, then the frontend's typecheck, lint, Vitest
-and build. `release.yml` runs on version tags only. No Windows or Linux runners, no Dependabot.
+and build. `release.yml` runs on merges to `main` that change `pyproject.toml`, and on version tags. No Windows or Linux runners, no Dependabot.
 Never skip or disable a test to get green.
 
 - ruff is a linter only. ⚠️ No `ruff format`: it would explode the paired argument layout
