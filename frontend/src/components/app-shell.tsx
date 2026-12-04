@@ -4,6 +4,7 @@ import { useEvents } from '@/api/events'
 import type { State } from '@/api/models'
 import { useLiveSelect, useReviewCount } from '@/api/queries'
 import { AppSidebar } from '@/components/app-sidebar'
+import { CommandMenuProvider } from '@/components/command-menu'
 import { ActivityBadge, TabTitle } from '@/components/nav-activity'
 import { Badge } from '@/components/ui/badge'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
@@ -56,22 +57,25 @@ function sidebarOpenAtStart(): boolean {
 }
 
 /** Every page but the login: the sidebar, and the page in the inset beside it. Each page puts
- * its own `PageHeader` at the top of the inset. ⌘B / Ctrl+B collapses the sidebar to icons. */
+ * its own `PageHeader` at the top of the inset. ⌘B / Ctrl+B collapses the sidebar to icons;
+ * ⌘K / Ctrl+K opens the command menu. */
 export function AppShell() {
   useEvents()
 
   return (
     <TooltipProvider>
-      <SidebarProvider defaultOpen={sidebarOpenAtStart()}>
-        <TabTitle />
-        <AppSidebar />
-        {/* On desktop the inset is its own scroller, so the page header sticks inside the
-            rounded card instead of the card's top scrolling away. */}
-        <SidebarInset className="min-w-0 md:h-[calc(100svh-1rem)] md:overflow-y-auto">
-          <Outlet />
-        </SidebarInset>
-        <BottomNav />
-      </SidebarProvider>
+      <CommandMenuProvider>
+        <SidebarProvider defaultOpen={sidebarOpenAtStart()}>
+          <TabTitle />
+          <AppSidebar />
+          {/* On desktop the inset is its own scroller, so the page header sticks inside the
+              rounded card instead of the card's top scrolling away. */}
+          <SidebarInset className="min-w-0 md:h-[calc(100svh-1rem)] md:overflow-y-auto">
+            <Outlet />
+          </SidebarInset>
+          <BottomNav />
+        </SidebarProvider>
+      </CommandMenuProvider>
     </TooltipProvider>
   )
 }
