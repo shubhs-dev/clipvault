@@ -74,6 +74,7 @@ export function VideoCard({
                         <Facet
                           label={person}
                           title={`Show ${person}'s videos`}
+                          filter={{ person }}
                           onClick={() => onFacet({ person })}
                         />
                       </span>
@@ -87,6 +88,7 @@ export function VideoCard({
                   <Facet
                     label={v.collection}
                     title={`Show the ${v.collection} collection`}
+                    filter={{ collection: v.collection }}
                     onClick={() => onFacet({ collection: v.collection })}
                   />
                 ) : (
@@ -101,6 +103,7 @@ export function VideoCard({
                     key={i}
                     label={bit}
                     title={`Show ${bit} videos`}
+                    filter={{ resolution: v.resolution }}
                     onClick={() => onFacet({ resolution: v.resolution })}
                   />
                 ) : (

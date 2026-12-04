@@ -73,13 +73,19 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
             const people = v.people.map((person, i) => (
               <span key={person}>
                 {i > 0 && ', '}
-                <FacetButton label={person} title={`Show ${person}'s videos`} onClick={() => onFacet({ person })} />
+                <FacetButton
+                  label={person}
+                  title={`Show ${person}'s videos`}
+                  filter={{ person }}
+                  onClick={() => onFacet({ person })}
+                />
               </span>
             ))
             const collection = v.collection && (
               <FacetButton
                 label={v.collection}
                 title={`Show the ${v.collection} collection`}
+                filter={{ collection: v.collection }}
                 onClick={() => onFacet({ collection: v.collection })}
               />
             )
@@ -123,6 +129,7 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
                       <FacetButton
                         label={v.resolution}
                         title={`Show ${v.resolution} videos`}
+                        filter={{ resolution: v.resolution }}
                         onClick={() => onFacet({ resolution: v.resolution })}
                       />
                     ) : (

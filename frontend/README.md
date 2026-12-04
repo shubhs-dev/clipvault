@@ -119,7 +119,8 @@ the project's TypeScript 6.
   into view; selection), `selection-bar.tsx` (Merge selected…, Move selected to Trash… through
   `POST /api/library/trash-many` with a confirm listing every file, Clear), `video-card.tsx` (a
   click on the card opens the video, its button is the thumbnail and name; each person, the
-  collection and the resolution are buttons that set their filter and stop the click; the
+  collection and the resolution are buttons (`facet-button.tsx`) that set their filter and
+  stop the click, and on hover preview it in a `HoverCard`: how many videos, the first three; the
   selection checkbox is a sibling), `video-menu.tsx` (right-click or long press on a card or
   list row: details, select, open / Show in Finder or download, filter by its people or
   collection, Move to Trash… with the usual confirm), `duplicates.tsx` (sets with why, "Not the same video"), `parts-view.tsx` (sets,
