@@ -17,6 +17,7 @@ import { TabsContent } from '@/components/ui/tabs'
 import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, type DownloadTab } from '@/lib/tabs'
 import { SpeedLimit } from './speed-limit'
 import { groupDownloads } from './state'
+import { Hint } from '@/components/hint'
 
 const STATUS_TEXT: Record<DownloadStatus, string> = {
   naming: 'needs a name',
@@ -169,9 +170,9 @@ export const DownloadItem = memo(function DownloadItem({
     <Item variant="outline" size="sm" role="listitem" data-testid={`download-${id}`}>
       <ItemContent className="min-w-0 max-sm:basis-full">
         <ItemTitle className="line-clamp-none break-words">{name}</ItemTitle>
-        <ItemDescription className="truncate text-xs" title={sub}>
-          {sub}
-        </ItemDescription>
+        <Hint label={sub} delay={500}>
+          <ItemDescription className="truncate text-xs">{sub}</ItemDescription>
+        </Hint>
       </ItemContent>
       <ItemActions className="max-sm:w-full max-sm:justify-end">
         <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>{STATUS_TEXT[row.status]}</Badge>

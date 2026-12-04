@@ -7,6 +7,7 @@ import { humanDuration, humanSize, shortDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { FacetButton } from './facet-button'
 import { RESOLUTIONS, type FilterPatch, type Sort } from './search'
+import { Hint } from '@/components/hint'
 
 interface VideoTableProps {
   videos: Video[]
@@ -99,9 +100,11 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
                   <Thumbnail video={v} className="w-24" />
                 </TableCell>
                 <TableCell className="max-w-80 min-w-48 whitespace-normal">
-                  <button type="button" className="text-left font-medium break-words outline-none focus-visible:underline" title={v.filename}>
-                    {v.complete ? v.title : v.filename}
-                  </button>
+                  <Hint label={v.filename} delay={500}>
+                    <button type="button" className="text-left font-medium break-words outline-none focus-visible:underline">
+                      {v.complete ? v.title : v.filename}
+                    </button>
+                  </Hint>
                   {(v.people.length > 0 || v.collection) && (
                     <div className="text-muted-foreground text-xs md:hidden">
                       {people}

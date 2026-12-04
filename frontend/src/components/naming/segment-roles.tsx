@@ -3,6 +3,7 @@ import { ROLES } from './roles'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
+import { Hint } from '@/components/hint'
 
 const ORDER: Record<Role, number> = {
   people: 0,
@@ -53,15 +54,16 @@ export function SegmentRoles({ segments, onRole }: SegmentRolesProps) {
           className={cn('flex-nowrap py-0.5 pr-0.5', ROW[segment.role])}
         >
           <ItemContent className="min-w-0">
-            <ItemTitle
-              className={cn(
-                'line-clamp-none font-normal break-words',
-                segment.role === 'skip' && 'text-muted-foreground line-through',
-              )}
-              title={segment.site ? "After the last | — usually the site's name" : undefined}
-            >
-              {segment.text}
-            </ItemTitle>
+            <Hint label={segment.site && "After the last | — usually the site's name"}>
+              <ItemTitle
+                className={cn(
+                  'line-clamp-none font-normal break-words',
+                  segment.role === 'skip' && 'text-muted-foreground line-through',
+                )}
+              >
+                {segment.text}
+              </ItemTitle>
+            </Hint>
           </ItemContent>
           <ItemActions>
             <ToggleGroup
