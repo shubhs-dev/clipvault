@@ -140,7 +140,7 @@ site-packages once installed.
 
 ## Frontend (`frontend/`)
 
-React 19 + Vite + TypeScript + Tailwind v4 + shadcn/ui (`base-nova` style, Base UI), TanStack
+React 19 + Vite + TypeScript + Tailwind v4 + shadcn/ui (`base-rhea` style, zinc + indigo theme, Base UI), TanStack
 Query and Router. `npm run build` writes the app into `src/clipvault/data/app/`, which the server
 serves at `/`. `npm run dev` proxies `/api` to a local clipvault on 8642; `npm run typecheck`,
 `lint`, `test`, `build` and `check-api` must pass before merging, plus `tests/test_e2e.py` after
