@@ -28,7 +28,7 @@ afterEach(() => {
   if (handoff) clearHandoff(handoff.seq)
 })
 
-function renderPage() {
+function renderPage(tab: string) {
   const queryClient = createQueryClient()
   act(() => applyState(queryClient, STATE))
   const root = createRootRoute({ component: Outlet })
@@ -37,7 +37,7 @@ function renderPage() {
       createRoute({ getParentRoute: () => root, path: '/downloads', component: DownloadsPage }),
       createRoute({ getParentRoute: () => root, path: '/add', component: () => <p>add page</p> }),
     ]),
-    history: createMemoryHistory({ initialEntries: ['/downloads'] }),
+    history: createMemoryHistory({ initialEntries: [`/downloads?tab=${tab}`] }),
   })
   render(
     <QueryClientProvider client={queryClient}>
@@ -50,12 +50,16 @@ function renderPage() {
 
 describe('the Downloads page', () => {
   it.each([
-    ['Name', 1, 'naming'],
-    ['Edit and re-add', 2, 'reAdd'],
-  ] as const)('%s opens the row in the add form', async (button, id, kind) => {
+    ['Name', 1, 'naming', 'naming'],
+    ['Edit and re-add', 2, 'reAdd', 'done'],
+  ] as const)('%s opens the row in the add form', async (button, id, kind, tab) => {
     const user = userEvent.setup()
-    renderPage()
-    await user.click(within(await screen.findByTestId(`download-${id}`)).getByRole('button', { name: button }))
+    renderPage(tab)
+    const item = await screen.findByTestId(`download-${id}`)
+    if (kind === 'reAdd') {
+      await user.click(within(item).getByRole('button', { name: 'More actions' }))
+      await user.click(await screen.findByRole('menuitem', { name: button }))
+    } else await user.click(within(item).getByRole('button', { name: button }))
     expect(await screen.findByText('add page')).toBeInTheDocument()
     expect(getHandoff()).toMatchObject({ kind, row: { id } })
   })

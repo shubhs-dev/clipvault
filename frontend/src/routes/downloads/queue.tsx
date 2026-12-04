@@ -1,14 +1,19 @@
 import { useMutation } from '@tanstack/react-query'
+import { CheckCheck, Download, EllipsisVertical, FolderInput, PenLine, TriangleAlert } from 'lucide-react'
 import { memo } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
 import type { DownloadRow, DownloadStatus } from '@/api/models'
 import { useDownload, useLiveSelect } from '@/api/queries'
+import { EmptyState } from '@/components/empty-state'
+import { PageTabs } from '@/components/page-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { TabsContent } from '@/components/ui/tabs'
+import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, type DownloadTab } from '@/lib/tabs'
 import { SpeedLimit } from './speed-limit'
 import { groupDownloads } from './state'
 
@@ -29,8 +34,17 @@ interface QueueProps {
   onReAdd: (row: DownloadRow) => void
 }
 
-/** The Downloads page: every download, grouped by what it's waiting for. */
-export function Queue({ onName, onReAdd }: QueueProps) {
+const EMPTY: Record<DownloadTab, { icon: typeof Download; title: string; description: string }> = {
+  naming: { icon: PenLine, title: 'Nothing needs a name', description: 'Links added without a name show up here.' },
+  active: { icon: Download, title: 'Nothing downloading', description: 'Add a link on the Add page.' },
+  waiting: { icon: FolderInput, title: 'Nothing waiting', description: 'Downloads that are not in the library yet show up here.' },
+  failed: { icon: TriangleAlert, title: 'Nothing failed', description: 'Downloads that went wrong show up here.' },
+  done: { icon: CheckCheck, title: 'Nothing finished yet', description: 'Imported and cancelled downloads show up here.' },
+}
+
+/** The Downloads page: every download, in tabs by what it's waiting for. `tab` is the one in
+ * the URL; absent opens the first tab that has items, preferring Needs a name. */
+export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
   const groups = useLiveSelect(groupDownloads)
   const importWaiting = useMutation({
     mutationFn: endpoints.downloads.importWaiting,
@@ -39,69 +53,66 @@ export function Queue({ onName, onReAdd }: QueueProps) {
       else toast.success(`Moved ${moved} into the library`)
     },
   })
-  const actions = { onName, onReAdd }
+  const clear = useMutation({ mutationFn: endpoints.downloads.clear })
+
+  if (groups === undefined) {
+    return (
+      <div className="flex flex-col gap-4">
+        <SpeedLimit />
+        <Skeleton className="h-32 w-full" />
+      </div>
+    )
+  }
+
+  const tabs = DOWNLOAD_TABS.map((value) => ({
+    value,
+    label: DOWNLOAD_TAB_LABEL[value],
+    count: groups[value].length,
+    hidden: groups[value].length === 0 && (value === 'naming' || value === 'waiting'),
+  }))
+  const shown = tabs.filter((t) => !t.hidden)
+  const first = shown.find((t) => t.count > 0)?.value ?? 'active'
+  const open = shown.find((t) => t.value === tab)?.value ?? first
+
+  const toolbar =
+    open === 'waiting' ? (
+      <Button size="sm" disabled={importWaiting.isPending} onClick={() => importWaiting.mutate()}>
+        <FolderInput data-icon="inline-start" />
+        Move {groups.waiting.length} into library
+      </Button>
+    ) : open === 'done' && groups.done.length > 0 ? (
+      <Button size="sm" variant="outline" disabled={clear.isPending} onClick={() => clear.mutate()}>
+        <CheckCheck data-icon="inline-start" />
+        Clear finished
+      </Button>
+    ) : undefined
 
   return (
     <div className="flex flex-col gap-4">
       <SpeedLimit />
-      {groups === undefined ? (
-        <Skeleton className="h-32 w-full" />
-      ) : (
-        <>
-          <Group title="Needs a name" ids={groups.naming} {...actions} />
-          <Group title="In progress" ids={groups.active} {...actions} empty="Nothing downloading. Add a link on the Add page." />
-          <Group
-            title="Waiting to go into the library"
-            ids={groups.waiting}
-            {...actions}
-            hint={
-              groups.downloadOnly
-                ? `Saved in ${groups.target}. Move them once the library has room.`
-                : "These couldn't be moved into the library root, usually because a file of that name is already there."
-            }
-            action={
-              <Button size="sm" disabled={importWaiting.isPending} onClick={() => importWaiting.mutate()}>
-                Move {groups.waiting.length} into library
-              </Button>
-            }
-          />
-          <Group title="Failed" ids={groups.failed} {...actions} />
-          <Group title="Finished" ids={groups.done} {...actions} />
-        </>
-      )}
+      <PageTabs tabs={tabs} value={open} actions={toolbar}>
+        {DOWNLOAD_TABS.map((value) => (
+          <TabsContent key={value} value={value} className="mt-4 flex flex-col gap-3">
+            {value === 'waiting' && groups.waiting.length > 0 && (
+              <p className="text-muted-foreground text-xs">
+                {groups.downloadOnly
+                  ? `Saved in ${groups.target}. Move them once the library has room.`
+                  : "These couldn't be moved into the library root, usually because a file of that name is already there."}
+              </p>
+            )}
+            {groups[value].length === 0 ? (
+              <EmptyState {...EMPTY[value]} />
+            ) : (
+              <ul className="divide-y rounded-xl border px-4">
+                {groups[value].map((id) => (
+                  <DownloadItem key={id} id={id} onName={onName} onReAdd={onReAdd} />
+                ))}
+              </ul>
+            )}
+          </TabsContent>
+        ))}
+      </PageTabs>
     </div>
-  )
-}
-
-interface GroupProps extends QueueProps {
-  title: string
-  ids: number[]
-  empty?: string
-  hint?: string
-  action?: React.ReactNode
-}
-
-function Group({ title, ids, onName, onReAdd, empty, hint, action }: GroupProps) {
-  if (ids.length === 0 && !empty) return null
-  return (
-    <Card size="sm" role="region" aria-label={title}>
-      <CardHeader>
-        <CardTitle className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{title}</CardTitle>
-        {ids.length > 0 && action && <CardAction>{action}</CardAction>}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        {hint && ids.length > 0 && <p className="text-muted-foreground text-xs">{hint}</p>}
-        {ids.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{empty}</p>
-        ) : (
-          <ul className="divide-y">
-            {ids.map((id) => (
-              <DownloadItem key={id} id={id} onName={onName} onReAdd={onReAdd} />
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
   )
 }
 
@@ -137,54 +148,52 @@ export const DownloadItem = memo(function DownloadItem({
       ? [`${row.percent.toFixed(1)}%`, row.speed, row.eta && `ETA ${row.eta}`].filter(Boolean).join(' · ')
       : ''
 
+  const main =
+    row.status === 'naming' ? (
+      <Button size="sm" onClick={() => onName(row)}>
+        Name
+      </Button>
+    ) : active ? (
+      <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.cancel(id))}>
+        Cancel
+      </Button>
+    ) : row.status === 'failed' || row.status === 'cancelled' ? (
+      <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.retry(id))}>
+        Retry
+      </Button>
+    ) : null
+  const canReAdd = row.status === 'failed' || row.status === 'cancelled'
+
   return (
-    <li
-      className="grid gap-x-4 gap-y-1.5 py-3 first:pt-0 last:pb-0 md:grid-cols-[minmax(0,1fr)_auto] md:items-center"
-      data-testid={`download-${id}`}
-    >
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-sm font-medium break-words">{name}</div>
-            <div className="text-muted-foreground truncate text-xs" title={sub}>
-              {sub}
-            </div>
+    <li className="flex flex-col gap-1.5 py-3" data-testid={`download-${id}`}>
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium break-words">{name}</div>
+          <div className="text-muted-foreground truncate text-xs" title={sub}>
+            {sub}
           </div>
-          <Badge variant={row.status === 'failed' ? 'destructive' : row.status === 'naming' ? 'default' : 'secondary'}>
-            {STATUS_TEXT[row.status]}
-          </Badge>
         </div>
-        {active && <Progress value={row.percent} aria-label={`${name}: downloaded`} />}
-        {stats && <div className="text-muted-foreground text-xs tabular-nums">{stats}</div>}
-        {row.error && <div className="text-destructive text-xs break-words">{row.error}</div>}
+        <div className="flex shrink-0 items-center gap-2">
+          <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>{STATUS_TEXT[row.status]}</Badge>
+          {main}
+          {!active && (
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" />}>
+                <EllipsisVertical />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {canReAdd && <DropdownMenuItem onClick={() => onReAdd(row)}>Edit and re-add</DropdownMenuItem>}
+                <DropdownMenuItem variant="destructive" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.remove(id))}>
+                  Remove
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
       </div>
-      <div className="flex flex-wrap justify-end gap-1.5">
-        {row.status === 'naming' && (
-          <Button size="sm" onClick={() => onName(row)}>
-            Name
-          </Button>
-        )}
-        {active && (
-          <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.cancel(id))}>
-            Cancel
-          </Button>
-        )}
-        {(row.status === 'failed' || row.status === 'cancelled') && (
-          <>
-            <Button size="sm" variant="outline" onClick={() => onReAdd(row)}>
-              Edit and re-add
-            </Button>
-            <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.retry(id))}>
-              Retry
-            </Button>
-          </>
-        )}
-        {!active && (
-          <Button size="sm" variant="ghost" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.remove(id))}>
-            Remove
-          </Button>
-        )}
-      </div>
+      {active && <Progress value={row.percent} aria-label={`${name}: downloaded`} />}
+      {stats && <div className="text-muted-foreground text-xs tabular-nums">{stats}</div>}
+      {row.error && <div className="text-destructive text-xs break-words">{row.error}</div>}
     </li>
   )
 })
