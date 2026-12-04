@@ -144,7 +144,8 @@ def test_login_gate(page, clipvault):
     page.reload()                                  # a client-side route served by the server
     expect(page).to_have_url(f"{url}/add")
     expect(page.get_by_role("link", name="Library").first).to_be_visible()
-    page.get_by_role("button", name="Log out").first.click()
+    page.get_by_role("button", name=re.compile("^Account")).click()   # the sidebar's footer menu
+    page.get_by_role("menuitem", name="Log out").click()
     expect(page).to_have_url(f"{url}/login")
 
 
@@ -185,6 +186,9 @@ def test_the_downloads_and_encoding_pages(page, clipvault):
     page.get_by_role("link", name="Downloads").first.click()
     expect(page).to_have_url(f"{url}/downloads")
     expect(page.get_by_role("button", name="Clear finished")).to_be_visible()
+    # The sidebar lists the page's tabs under it, as links into ?tab=.
+    page.get_by_role("link", name=re.compile("^Done")).click()
+    expect(page).to_have_url(f"{url}/downloads?tab=done")
     page.get_by_role("link", name="Encoding").first.click()
     expect(page).to_have_url(f"{url}/encoding")
     expect(page.get_by_text("Recent results", exact=True)).to_be_visible()

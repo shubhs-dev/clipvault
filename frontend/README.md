@@ -60,12 +60,22 @@ the project's TypeScript 6.
 - `src/lib/query-client.ts`: a failed mutation shows the server's message as a toast unless
   it sets `meta: { quiet: true }` (forms that show their own error).
 - `src/lib/session.ts` `endSession()`: Log out and a 401 both clear the cache and go to the login.
-- `src/components/app-shell.tsx`: bottom nav on phones, side nav from `md` (Add, Downloads,
-  Encoding, Library, Review; no Encoding in download-only mode); theme toggle (follows the
-  device) and Log out. `nav-activity.tsx`: under Downloads and Encoding in the side nav, a bar
-  and a line while something downloads or encodes (a percent badge on the bottom nav's icons),
-  and the tab title; each reads `lib/activity.ts` through `useLiveSelect`, so it re-renders only
-  when what it shows changes. `src/components/ui/` is shadcn CLI output, untouched.
+- `src/components/app-shell.tsx`: shadcn's inset sidebar (`app-sidebar.tsx`, `variant="inset"`,
+  `collapsible="icon"`; ⌘B / Ctrl+B collapses it to icons and its cookie keeps the choice) with the
+  page in the rounded inset beside it, and the bottom nav on phones, where the sidebar is a sheet
+  opened from the page header. The sidebar: the library's name and live dot, Add, then Downloads,
+  Encoding (not in download-only mode), Library and Review; the first three open to list their
+  tabs (`lib/tabs.ts`) as links into `?tab=` (the Library's `?view=`), with counts. The footer
+  menu (`nav-user.tsx`) holds the theme (follows the device until picked) and Log out.
+  `nav-activity.tsx`: under Downloads and Encoding in the sidebar, a bar and a line while
+  something downloads or encodes (a percent badge on the bottom nav's icons), and the tab title;
+  each reads `lib/activity.ts` through `useLiveSelect`, so it re-renders only when what it shows
+  changes. `src/components/ui/` and `src/hooks/use-mobile.ts` are shadcn CLI output, untouched.
+- Shared page parts: `page-header.tsx` (`PageHeader`: the slim sticky bar with the sidebar
+  toggle, the page title and the page's actions on the right; `PageBody` under it),
+  `page-tabs.tsx` (`PageTabs`: a page's tabs with counts, the open one in the URL) and
+  `empty-state.tsx` (`EmptyState`, over shadcn `Empty`, for every "nothing here"). Tests render
+  pages inside `test/shell.tsx`, the sidebar and tooltip context the shell gives them.
 - `src/routes/add/`: the Add screen: the add form and Paste many links (both in
   `routes/downloads/`). The form is remounted by key to start empty, with a sent link, or with
   a row handed over from the Downloads screen (`handoff.ts`, a one-slot store like
