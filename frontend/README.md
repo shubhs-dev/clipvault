@@ -75,7 +75,7 @@ the project's TypeScript 6.
   `/api/name/fields` are queries keyed by what was asked, so a superseded answer is never shown
   as current), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
   its own cache entry, so its buttons stay the same elements across updates), `state.ts`
-  (grouping).
+  (grouping, and `paceLine`), `speed-limit.tsx` (the cap on total download speed: a select of No limit / 1 / 2 / 5 / 10 MB/s / Custom, and the "3 at once · auto · 18.2 MB/s total" line; a choice only calls `POST /api/downloads/limit`, the page shows the `pace` the state stream reports).
 - `src/routes/encoding/`: the Encoding screen: the pipeline's state, current file and controls
   (`pipeline-panel.tsx`), merges, and the recent results with Clear.
 - `src/routes/library/`: the Library screen. Its whole state is the URL (`search.ts`: `view`,

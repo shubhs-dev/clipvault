@@ -35,6 +35,8 @@ export const endpoints = {
     remove: (id: number) =>
       unwrap(client.DELETE('/api/downloads/{download_id}', { params: { path: { download_id: id } } })),
     clear: () => unwrap(client.POST('/api/downloads/clear', empty)),
+    /** Cap the total download speed in MB/s; null clears it. */
+    setLimit: (limit_mbps: number | null) => unwrap(client.POST('/api/downloads/limit', { body: { limit_mbps } })),
     importWaiting: () => unwrap(client.POST('/api/downloads/import', empty)),
   },
 

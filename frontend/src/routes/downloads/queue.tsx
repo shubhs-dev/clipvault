@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { SpeedLimit } from './speed-limit'
 import { groupDownloads } from './state'
 
 const STATUS_TEXT: Record<DownloadStatus, string> = {
@@ -49,6 +50,7 @@ export function Queue({ onName, onReAdd }: QueueProps) {
           Clear finished
         </Button>
       </div>
+      <SpeedLimit />
       {groups === undefined ? (
         <Skeleton className="h-32 w-full" />
       ) : (
