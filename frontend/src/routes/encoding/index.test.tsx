@@ -69,12 +69,23 @@ describe('the Encoding page', () => {
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
   })
 
+  it('lists every waiting file under Up next', async () => {
+    const waiting = ['a.mp4', 'b.mp4', 'c.mp4', 'd.mp4', 'e.mp4']
+    await renderPage(state(pipeline({ waiting })))
+    expect(screen.getByText('Up next (5)')).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: 'Up next' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(5)
+    for (const f of waiting) expect(within(list).getByText(f)).toBeInTheDocument()
+    expect(screen.queryByText(/and \d+ more/)).not.toBeInTheDocument()
+  })
+
   it('opens on Now, with the state in the header and Pause in the toolbar', async () => {
     await renderPage(state(pipeline({ waiting: ['a.mp4'] })))
     expect(screen.getByRole('tab', { name: 'Now' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('heading', { name: /Encoding.*idle/ })).toBeInTheDocument()
     expect(screen.getByText('Nothing encoding')).toBeInTheDocument()
-    expect(screen.getByText('Next: a.mp4')).toBeInTheDocument()
+    expect(screen.getByText('Up next (1)')).toBeInTheDocument()
+    expect(screen.getByText('a.mp4')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
   })
 
