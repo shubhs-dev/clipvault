@@ -38,6 +38,7 @@ import {
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { SidebarMenuButton } from '@/components/ui/sidebar'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { libraryLinkSearch } from '@/lib/library-memory'
 import { endSession } from '@/lib/session'
 import { MOD_KEY } from '@/lib/shortcut'
 import {
@@ -118,7 +119,7 @@ function CommandMenu({ close }: { close: () => void }) {
     close()
     fn()
   }
-  const go = (to: string, search?: Record<string, string | number | undefined>) =>
+  const go = (to: string, search?: object) =>
     run(() => void navigate({ to, search: search ?? {} }))
 
   return (
@@ -160,7 +161,7 @@ function CommandMenu({ close }: { close: () => void }) {
               key={v}
               icon={Film}
               label={`Library: ${LIBRARY_TAB_LABEL[v]}`}
-              onSelect={go('/library', { view: v === 'all' ? undefined : v })}
+              onSelect={go('/library', libraryLinkSearch(v))}
             />
           ))}
           <Page icon={Inbox} label="Review" onSelect={go('/review')} />

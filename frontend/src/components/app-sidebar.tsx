@@ -36,6 +36,7 @@ import {
   type DownloadTab,
   type EncodingTab,
 } from '@/lib/tabs'
+import { useLibraryLinkSearch } from '@/lib/library-memory'
 import { cn } from '@/lib/utils'
 import { groupDownloads } from '@/routes/downloads/state'
 
@@ -123,6 +124,7 @@ export function NavMain() {
   const onDownloads = pathname === '/downloads'
   const onEncoding = pathname === '/encoding'
   const onLibrary = pathname === '/library'
+  const librarySearch = useLibraryLinkSearch()
 
   return (
     <>
@@ -182,12 +184,12 @@ export function NavMain() {
               label="Library"
               icon={Film}
               active={onLibrary}
-              link={<Link to="/library" />}
+              link={<Link to="/library" search={librarySearch} />}
               sub={LIBRARY_TABS.map((v) => ({
                 key: v,
                 label: LIBRARY_TAB_LABEL[v],
                 active: onLibrary && view === v,
-                link: <Link to="/library" search={{ view: v === 'all' ? undefined : v }} />,
+                link: <Link to="/library" search={{ ...librarySearch, view: v === 'all' ? undefined : v }} />,
               }))}
             />
             <NavItem

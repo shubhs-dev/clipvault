@@ -1,16 +1,16 @@
 import { getRouteApi } from '@tanstack/react-router'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { SearchX } from 'lucide-react'
 import type { PartGroup, Video } from '@/api/models'
-import { useLibrary, usePipeline } from '@/api/queries'
+import { useLibrary } from '@/api/queries'
 import { EmptyState } from '@/components/empty-state'
-import { MergeJobs } from '@/components/merge-jobs'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { PageTabs } from '@/components/page-tabs'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TabsContent } from '@/components/ui/tabs'
 import { humanSize } from '@/lib/format'
+import { rememberLibrarySearch } from '@/lib/library-memory'
 import { LIBRARY_TAB_LABEL, LIBRARY_TABS } from '@/lib/tabs'
 import { CardGrid, type GridSize } from './card-grid'
 import { DuplicateGroups } from './duplicates'
@@ -44,8 +44,9 @@ export function LibraryPage() {
   // Ticked by hand to merge, by id, in the order picked.
   const [picked, setPicked] = useState<Map<number, Video>>(new Map())
 
-  // Merges queued from here run on the pipeline: their progress is part of the live state.
-  const merges = usePipeline()?.merges ?? []
+  // Remembered for the nav links, so coming back finds the same tab, sort and filters.
+  useEffect(() => rememberLibrarySearch(search), [search])
+
   const library = useLibrary(toQuery(search))
   const pages = library.data?.pages ?? []
   const last = pages.at(-1)
@@ -133,7 +134,6 @@ export function LibraryPage() {
     <>
       <PageHeader title="Library" />
       <PageBody className="mx-auto w-full max-w-7xl">
-        <MergeJobs merges={merges} />
         <PageTabs
           tabs={LIBRARY_TABS.map((value) => ({ value, label: LIBRARY_TAB_LABEL[value] }))}
           value={view}

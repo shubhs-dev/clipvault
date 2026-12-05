@@ -1,10 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from '@tanstack/react-router'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LibraryVideo } from '@/api/models'
+import { LIBRARY_MEMORY_KEY, useLibraryLinkSearch } from '@/lib/library-memory'
 import { createQueryClient } from '@/lib/query-client'
 import { libraryVideo, page } from '@/test/fixtures'
 import { json, posted, record, resetPosted, stubApi } from '@/test/render'
@@ -53,6 +54,7 @@ let trashAnswer: () => Response
 beforeEach(() => {
   resetPosted()
   localStorage.clear()
+  sessionStorage.clear()
   resetLayoutCache()
   answer = videos
   trashAnswer = () =>
@@ -170,5 +172,70 @@ describe('the Library page', () => {
     router = await renderPage()
     expect(await screen.findByRole('table', { name: 'Videos' })).toBeInTheDocument()
     expect(router.state.location.search).not.toHaveProperty('layout')
+  })
+})
+
+function NavLinks() {
+  const search = useLibraryLinkSearch()
+  const unnamed = useLibraryLinkSearch('unnamed')
+  return (
+    <nav>
+      <Link to="/library" search={search}>Library nav</Link>
+      <Link to="/library" search={unnamed}>Library unnamed</Link>
+      <Link to="/review">Elsewhere nav</Link>
+    </nav>
+  )
+}
+
+describe('remembering the Library while away', () => {
+  async function renderApp(url: string) {
+    const queryClient = createQueryClient()
+    queryClient.setDefaultOptions({ queries: { retry: false } })
+    const root = createRootRoute({ component: () => (<><NavLinks /><Outlet /></>) })
+    const app = createRoute({ getParentRoute: () => root, id: '_app', component: Outlet })
+    const library = createRoute({
+      getParentRoute: () => app,
+      path: '/library',
+      validateSearch: parseSearch,
+      component: () => (<Shell><LibraryPage /></Shell>),
+    })
+    const elsewhere = createRoute({ getParentRoute: () => app, path: '/review', component: () => <p>Elsewhere</p> })
+    const router = createRouter({
+      routeTree: root.addChildren([app.addChildren([library, elsewhere])]),
+      history: createMemoryHistory({ initialEntries: [url] }),
+    })
+    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
+    await screen.findByRole('tablist')
+    return router
+  }
+
+  it('brings back the view, sort and filters, but not the open video', async () => {
+    const router = await renderApp('/library?view=unnamed&person=Bob&sort=size&order=desc')
+    await router.navigate({ to: '/library', search: (prev) => ({ ...prev, video: 2 }) })
+    await vi.waitFor(() => expect(router.state.location.search).toMatchObject({ video: 2 }))
+    await router.navigate({ to: '/review' })
+    expect(await screen.findByText('Elsewhere')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'Library nav' }))
+    await screen.findByRole('tablist')
+    expect(router.state.location.search).toEqual({ view: 'unnamed', person: 'Bob', sort: 'size', order: 'desc' })
+  })
+
+  it('keeps the filters when a tab link switches the view', async () => {
+    const router = await renderApp('/library?person=Bob&sort=size')
+    await userEvent.click(screen.getByRole('link', { name: 'Library unnamed' }))
+    await vi.waitFor(() => expect(router.state.location.search).toEqual({ view: 'unnamed', person: 'Bob', sort: 'size' }))
+  })
+
+  it('remembers cleared filters as cleared', async () => {
+    answer = []
+    const router = await renderApp('/library?person=Bob&sort=size')
+    await userEvent.click(await screen.findByRole('button', { name: 'Clear filters' }))
+    await vi.waitFor(() => expect(router.state.location.search).not.toHaveProperty('person'))
+    await userEvent.click(screen.getByRole('link', { name: 'Elsewhere nav' }))
+    await screen.findByText('Elsewhere')
+    await userEvent.click(screen.getByRole('link', { name: 'Library nav' }))
+    await screen.findByRole('tablist')
+    expect(router.state.location.search).toEqual({ sort: 'size' })
+    expect(JSON.parse(sessionStorage.getItem(LIBRARY_MEMORY_KEY)!)).not.toHaveProperty('person')
   })
 })
