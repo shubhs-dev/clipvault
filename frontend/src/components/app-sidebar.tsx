@@ -1,5 +1,5 @@
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronRight, CirclePlus, Clapperboard, Cpu, Download, Film, Inbox, type LucideIcon } from 'lucide-react'
+import { ChevronRight, CirclePlus, Cpu, Download, Film, Inbox, type LucideIcon } from 'lucide-react'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import type { State } from '@/api/models'
 import { useConnected, useLiveSelect, useReviewCount } from '@/api/queries'
@@ -37,6 +37,7 @@ import {
   type DownloadTab,
   type EncodingTab,
 } from '@/lib/tabs'
+import { Logo } from '@/components/logo'
 import { useLibraryLinkSearch } from '@/lib/library-memory'
 import { cn } from '@/lib/utils'
 import { groupDownloads } from '@/routes/downloads/state'
@@ -79,7 +80,7 @@ function LibraryStatus() {
     >
       <div className="flex h-12 items-center gap-2 px-1.5 group-data-[collapsible=icon]:px-0">
         <div className="bg-sidebar-primary text-sidebar-primary-foreground relative flex size-8 shrink-0 items-center justify-center rounded-lg">
-          <Clapperboard className="size-4" />
+          <Logo className="size-full" />
           <span
             role="status"
             aria-label={connected === false ? 'Reconnecting' : 'Live'}
