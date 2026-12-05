@@ -546,6 +546,15 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def clear(_: Empty) -> dict[str, Any]:
         return {"removed": mgr.clear_finished()}
 
+    @api.post("/api/clear", response_model=schemas.ClearedOut)
+    def clear_all(_: Empty) -> dict[str, Any]:
+        """The sidebar's Clear: finished downloads, the encode results that didn't fail and the
+        finished merges that didn't fail. Failures always stay. Download-only mode has no
+        pipeline, so it clears downloads only."""
+        downloads = mgr.clear_finished()
+        results, merges = srv.pipeline.clear_finished() if srv.pipeline is not None else (0, 0)
+        return {"downloads": downloads, "results": results, "merges": merges}
+
     @api.post("/api/downloads/limit", response_model=schemas.LimitOut)
     def set_limit(body: LimitIn) -> dict[str, Any]:
         """Set or clear the cap on the total download speed. It's kept in config.json, and

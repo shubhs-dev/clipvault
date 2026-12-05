@@ -468,6 +468,41 @@ def test_clearing_recent_results_without_a_pipeline_is_refused(serve):
     assert status == 409 and "download-only" in body["error"]
 
 
+def _seed_finished_downloads(manager):
+    from clipvault.db import Download
+    for i, status in enumerate(("imported", "cancelled", "failed")):
+        dl = manager.db.save_download(Download(f"https://x/{i}", f"A - B - C{i}", status=status))
+        with manager.lock:
+            manager.items[dl.id] = dl
+
+
+def test_clear_all_drops_finished_work_and_keeps_failures(serve):
+    status = PipelineStatus()
+    for name, result in (("a.mp4", "sorted"), ("b.mp4", "failed"), ("c.mp4", "skipped")):
+        status.end_file({"file": name, "status": result})
+    for stem, state in (("m1", "done"), ("m2", "failed"), ("m3", "queued"), ("m4", "stopped"),
+                        ("m5", "unverified")):
+        job = status.queue_merge([f"{stem}.mp4"], stem, ".mp4")
+        status.update_merge(job, state=state)
+    client, manager = serve(pipeline=status)
+    _seed_finished_downloads(manager)
+
+    assert client.post("/api/clear")[1] == {"downloads": 2, "results": 2, "merges": 2}
+    state = client.state()
+    assert [d["status"] for d in state["downloads"]] == ["failed"]
+    assert [r["file"] for r in state["pipeline"]["recent"]] == ["b.mp4"]
+    assert sorted(m["state"] for m in state["pipeline"]["merges"]) == [
+        "failed", "queued", "unverified"]
+    assert client.post("/api/clear")[1] == {"downloads": 0, "results": 0, "merges": 0}
+
+
+def test_clear_all_in_download_only_mode_clears_downloads_only(serve):
+    client, manager = serve()
+    _seed_finished_downloads(manager)
+    assert client.post("/api/clear")[1] == {"downloads": 2, "results": 0, "merges": 0}
+    assert [d["status"] for d in client.state()["downloads"]] == ["failed"]
+
+
 # ── download-only mode ─────────────────────────────────────────────────
 
 

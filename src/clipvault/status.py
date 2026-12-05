@@ -37,6 +37,8 @@ from typing import Any
 RECENT = 30
 MERGE_STATES = ("queued", "running", "done", "failed", "unverified", "stopped", "discarded")
 
+CLEARABLE_MERGES = ("done", "stopped", "discarded")
+
 
 @dataclass
 class MergeJob:
@@ -222,6 +224,22 @@ class PipelineStatus:
         with self._lock:
             self.recent.clear()
         self._changed()
+
+    def clear_finished(self) -> tuple[int, int]:
+        """The sidebar's Clear: forget the results that didn't fail and the merges that are
+        finished without failing; (results, merges) removed. Failed results and merges, and
+        merges still queued or running, stay. An `unverified` merge stays too: its output needs
+        a look."""
+        with self._lock:
+            keep = [r for r in self.recent if r.get("status") == "failed"]
+            results = len(self.recent) - len(keep)
+            self.recent = deque(keep, maxlen=RECENT)
+            before = len(self.merges)
+            self.merges = [m for m in self.merges if m.state not in CLEARABLE_MERGES]
+            merges = before - len(self.merges)
+        if results or merges:
+            self._changed()
+        return results, merges
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:

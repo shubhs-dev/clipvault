@@ -10,6 +10,8 @@ export const endpoints = {
   login: (password: string) => unwrap(client.POST('/api/login', { body: { password } })),
   logout: () => unwrap(client.POST('/api/logout', empty)),
   state: () => unwrap(client.GET('/api/state')),
+  /** The sidebar's Clear: finished downloads, non-failed results and merges; failures stay. */
+  clearFinished: () => unwrap(client.POST('/api/clear', empty)),
 
   name: (title: string, roles: Role[] | null) =>
     unwrap(client.POST('/api/name', { body: { title, roles } })),

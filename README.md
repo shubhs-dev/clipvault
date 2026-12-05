@@ -210,7 +210,9 @@ The library root defaults to env `CLIPVAULT_LIBRARY`, else the current folder.
 `http://127.0.0.1:8642/` and opens it in your browser. Its pages are **Add**, **Downloads**,
 **Encoding**, **Library** and **Review**; the sidebar shows the downloads' and the encode's
 progress under their names while they run (a percent on the icons on a phone), and so does
-the tab's title. On **Add**, paste a URL and the page's title; the
+the tab's title. The broom button beside **Add** in the sidebar clears all finished work at once
+(finished downloads, encoding results and merges, after a confirm with the counts); failed items
+stay. On **Add**, paste a URL and the page's title; the
 title is split into segments on ` - ` (or a spaced `–`/`—`) and `|`, and each segment gets a
 role — **P**eople, **T**itle, **C**ollection or skip — which you can change with a click:
 

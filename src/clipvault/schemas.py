@@ -262,6 +262,12 @@ class Removed(Model):
     removed: int
 
 
+class ClearedOut(Model):
+    downloads: int              # finished downloads removed (imported, cancelled)
+    results: int                # encode results removed (failed ones stay)
+    merges: int                 # finished merges removed (failed ones stay)
+
+
 class Imported(Model):
     moved: int
     problems: list[str]

@@ -131,3 +131,15 @@ just moves the page.
 - The file holds a note (pid, page URL) for the refusal message.
 - Every run takes it, before the database is opened, except `read_only` runs: a dry run,
   reports and queries. `-A` takes it only to file what it adopted (`pipeline.md`).
+
+## Clear (sidebar)
+
+A secondary icon button beside Add in the sidebar (`components/clear-finished.tsx`; stacked under Add when the sidebar is collapsed to icons). It confirms with counts computed from live state (`Clear 4 downloads, 7 encoding results and 1 merge?`), then posts `POST /api/clear` → `{downloads, results, merges}`; disabled when all three are 0.
+
+|Cleared|Kept|
+|---|---|
+|downloads `imported`/`cancelled` (`DownloadManager.clear_finished`)|failed downloads, everything active|
+|encode results (`PipelineStatus.recent`) whose status isn't `failed`|failed results|
+|merges `done`/`stopped`/`discarded` (`PipelineStatus.clear_finished`)|`failed`, `unverified` (its output needs a look), `queued`, `running`|
+
+Download-only mode has no pipeline: only downloads are cleared. The page's counts mirror the server's rules (`CLEARABLE_MERGES` in both): change them together. The per-tab Clear buttons are separate (`/api/downloads/clear`, `/api/pipeline/clear-recent`).

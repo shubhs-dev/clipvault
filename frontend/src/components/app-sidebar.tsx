@@ -3,6 +3,7 @@ import { ChevronRight, CirclePlus, Clapperboard, Cpu, Download, Film, Inbox, typ
 import { useState, type ReactElement, type ReactNode } from 'react'
 import type { State } from '@/api/models'
 import { useConnected, useLiveSelect, useReviewCount } from '@/api/queries'
+import { ClearFinishedButton } from '@/components/clear-finished'
 import { CommandMenuSidebarButton } from '@/components/command-menu'
 import { Hint } from '@/components/hint'
 import { NavUser } from '@/components/nav-user'
@@ -131,15 +132,16 @@ export function NavMain() {
       <SidebarGroup>
         <SidebarGroupContent>
           <SidebarMenu>
-            <SidebarMenuItem>
+            <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
               <SidebarMenuButton
                 tooltip="Add"
                 render={<Link to="/add" />}
-                className="bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground data-active:bg-primary data-active:text-primary-foreground min-w-8"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground data-active:bg-primary data-active:text-primary-foreground min-w-8 flex-1"
               >
                 <CirclePlus />
                 <span>Add</span>
               </SidebarMenuButton>
+              <ClearFinishedButton />
             </SidebarMenuItem>
             <SidebarMenuItem>
               <CommandMenuSidebarButton />
