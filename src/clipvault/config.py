@@ -4,8 +4,8 @@ hold anything about who may open the page.
 
 The folder is `CLIPVAULT_CONFIG_DIR` when set, else `~/Library/Application Support/clipvault`
 on macOS (`$XDG_CONFIG_HOME/clipvault` elsewhere). It
-holds `config.json` (the web page's password hash, extra host names and the download speed
-limit) and `sessions.json`
+holds `config.json` (the web page's password hash, extra host names, the download speed
+limit and whether failed downloads are retried automatically) and `sessions.json`
 (`auth.py`), both written only by clipvault and readable only by its owner.
 """
 
@@ -26,6 +26,7 @@ CONFIG_DIR_ENV = "CLIPVAULT_CONFIG_DIR"
 HOSTS_ENV = "CLIPVAULT_HOSTS"
 CONFIG_FILE = "config.json"
 LIMIT_KEY = "download_limit_mbps"
+AUTO_RETRY_KEY = "download_auto_retry"
 MIN_PASSWORD = 8
 
 # scrypt's cost: 32 MiB and about a tenth of a second per check on an M-series Mac. Kept in
@@ -134,6 +135,23 @@ def set_download_limit(mbps: float | None, folder: Path | None = None) -> Path:
     """Store the cap (None clears it), keeping the other settings."""
     data = load(folder)
     data[LIMIT_KEY] = mbps
+    return save(data, folder)
+
+
+# ── retrying failed downloads automatically ──────────────────────────
+
+
+def auto_retry(folder: Path | None = None) -> bool:
+    """Whether a failed download goes back in the queue by itself, as the page last set it.
+    Anything but `true` in config.json means off: a stray value shouldn't stop clipvault
+    starting over a convenience."""
+    return load(folder).get(AUTO_RETRY_KEY) is True
+
+
+def set_auto_retry(on: bool, folder: Path | None = None) -> Path:
+    """Store the auto-retry switch, keeping the other settings."""
+    data = load(folder)
+    data[AUTO_RETRY_KEY] = on
     return save(data, folder)
 
 

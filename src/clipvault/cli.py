@@ -1,7 +1,7 @@
 """
 clipvault — A video library: download new videos, optimise them to 1080p, tag and sort them.
 
-Runs continuously next to the library. While it runs, a web page at http://127.0.0.1:8642/
+Runs continuously next to the library. While it runs, a web page at http://localhost:8642/
 (opened in your browser on start) downloads videos into the library: paste a URL and the
 page's title, mark which parts of the title are the people, the title and the collection,
 and the download is named "People - Title - Collection" and dropped into the root, where the

@@ -207,10 +207,12 @@ size and folder. It's a report only: nothing is moved or deleted.
 The library root defaults to env `CLIPVAULT_LIBRARY`, else the current folder.
 
 **Downloads (the web page)** — while clipvault watches, it serves a page at
-`http://127.0.0.1:8642/` and opens it in your browser. Its pages are **Add**, **Downloads**,
+`http://localhost:8642/` and opens it in your browser. Its pages are **Add**, **Downloads**,
 **Encoding**, **Library** and **Review**; the sidebar shows the downloads' and the encode's
 progress under their names while they run (a percent on the icons on a phone), and so does
-the tab's title. On **Add**, paste a URL and the page's title; the
+the tab's title. The broom button beside **Add** in the sidebar clears all finished work at once
+(finished downloads, encoding results and merges, after a confirm with the counts); failed items
+stay. On **Add**, paste a URL and the page's title; the
 title is split into segments on ` - ` (or a spaced `–`/`—`) and `|`, and each segment gets a
 role — **P**eople, **T**itle, **C**ollection or skip — which you can change with a click:
 
@@ -247,7 +249,10 @@ which the pipeline never looks in. A finished download is moved into the root, w
 pipeline picks it up like any other new file; a name that's already taken there waits on the
 page instead of overwriting anything. The page shows each download's progress, speed and time
 left, and Retry / Cancel / Remove on the **Downloads** page; **Edit and re-add** opens a
-cancelled or failed one in the Add form to change it and add it again. **Paste many links**
+cancelled or failed one in the Add form to change it and add it again. **Retry all** in the
+Failed tab retries every failed download; with **Auto retry** on (In progress tab, kept across
+restarts and devices) a failed download waits 30 seconds and goes back to the end of the queue,
+up to 5 times before it stays failed. **Paste many links**
 fetches each one's title and lists them under *Needs a name*; **Name** opens each in the Add
 form. The queue is kept in the library
 database, so quitting mid-download resumes next time. Paste a link you've downloaded before
@@ -282,7 +287,7 @@ in a browser that's logged in.
    `CLIPVAULT_HOSTS` or `-E` per run.
 
 Then restart clipvault and open `https://<mac>.<tailnet>.ts.net` on any device in the
-tailnet, the Mac included (Open and Show in Finder only work at `http://127.0.0.1:8642`;
+tailnet, the Mac included (Open and Show in Finder only work at `http://localhost:8642`;
 elsewhere it's Download).
 Nothing is exposed to the LAN or the internet: there's no plain-HTTP address to reach, and
 when devices share a Wi-Fi, Tailscale connects them directly. A Mac that idle-sleeps takes the

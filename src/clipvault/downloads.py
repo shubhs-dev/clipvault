@@ -22,6 +22,11 @@ How many downloads run at once is the Pacer's call (`pacing.py`): once a second 
 hands it the running downloads' summed speed and sets the engine's slots to its count. A cap
 on the total speed (`set_limit`) fixes that count and gives each download an equal share,
 restarting the running ones so they resume from their partial files under it.
+
+With `auto_retry` on, a download that fails (not one the user cancels) waits RETRY_DELAY
+seconds, still `queued` but outside the engine, then joins the back of the queue; after
+MAX_RETRIES of those it's `failed` for real. Its `retries` is kept in the database, so a
+restart doesn't start the count again; retrying by hand does.
 """
 
 from __future__ import annotations
@@ -45,6 +50,9 @@ from clipvault.db import INCOMING_DIR, Download, LibraryDB
 ACTIVE = ("queued", "downloading")
 # Finished one way or another: what "clear finished" removes.
 FINISHED = ("imported", "cancelled")
+# Automatic retries (auto_retry): how many, and how long a failed download waits before each.
+MAX_RETRIES = 5
+RETRY_DELAY = 30.0
 
 
 _YOUTUBE_ID = re.compile(r"(?:v=|youtu\.be/|/shorts/|/live/|/embed/)([\w-]{11})")
@@ -131,6 +139,8 @@ class DownloadManager:
     after_change: Callable[[], None] | None = None
     clock: Callable[[], float] = time.monotonic
     pace_interval: float = 1.0          # seconds between the Pacer's samples; 0 = no ticker
+    auto_retry: bool = False            # a failed download goes back in the queue by itself
+    retry_delay: float = RETRY_DELAY    # seconds it waits first
 
     def __post_init__(self) -> None:
         self.changed = threading.Condition(self.lock)
@@ -138,6 +148,8 @@ class DownloadManager:
         self.live: dict[int, _Live] = {}
         self.jobs: dict[int, fetcher.Job] = {}
         self.fetching: set[int] = set()
+        # Failed downloads waiting out retry_delay before they rejoin the queue.
+        self.retry_timers: dict[int, threading.Timer] = {}
         self.limit_mbps = check_limit(self.limit_mbps)
         self.pacer = pacing.Pacer(self.workers, _limit_bytes(self.limit_mbps))
         self.engine = fetcher.Engine(self.pacer.count, on_start=self._on_start,
@@ -189,6 +201,9 @@ class DownloadManager:
         `queued` next time. Returns how many had to be killed."""
         with self.lock:
             self._closing = True
+            for timer in self.retry_timers.values():
+                timer.cancel()   # the row stays `queued`, so start() queues it next time
+            self.retry_timers.clear()
         return self.engine.stop(grace)
 
     @property
@@ -354,14 +369,77 @@ class DownloadManager:
             dl = self.items[download_id]
             if dl.status not in ("failed", "cancelled"):
                 raise ValueError("only a failed or cancelled download can be retried")
-            dl.status, dl.error = "queued", ""
-            self.db.save_download(dl)
-            self._submit(dl)
+            self._requeue(dl)
             self._bump()
+
+    def retry_failed(self) -> int:
+        """Retry every failed download, in the order they were added. Returns how many."""
+        with self.lock:
+            failed = [d for d in self.items.values() if d.status == "failed"]
+            for dl in failed:
+                self._requeue(dl)
+            if failed:
+                self._bump()
+            return len(failed)
+
+    def _requeue(self, dl: Download) -> None:
+        """Back in the queue by hand: the automatic retries start counting again."""
+        dl.status, dl.error, dl.retries = "queued", "", 0
+        self.db.save_download(dl)
+        self._submit(dl)
+
+    def set_auto_retry(self, on: bool) -> int:
+        """Turn automatic retries on or off. Off drops the downloads waiting for theirs
+        straight into `failed`. Returns how many it dropped."""
+        with self.lock:
+            self.auto_retry = on
+            dropped = 0
+            if not on:
+                for download_id in list(self.retry_timers):
+                    self.retry_timers.pop(download_id).cancel()
+                    dl = self.items[download_id]
+                    dl.status = "failed"
+                    self.db.save_download(dl)
+                    dropped += 1
+            self._bump()
+            return dropped
+
+    def _schedule_retry(self, dl: Download) -> bool:
+        """A download just failed: with auto_retry on and retries left, keep it `queued`
+        and put it back at the end of the queue after retry_delay. Called under the lock."""
+        assert dl.id is not None
+        if not self.auto_retry or dl.retries >= MAX_RETRIES or self._closing:
+            return False
+        dl.status = "queued"
+        dl.retries += 1
+        download_id = dl.id
+
+        def due() -> None:
+            with self.lock:
+                if self.retry_timers.get(download_id) is not timer or self._closing:
+                    return   # dropped, cancelled or removed since
+                del self.retry_timers[download_id]
+                item = self.items.get(download_id)
+                if item is not None and item.status == "queued":
+                    self._submit(item)
+                    self._bump()
+
+        timer = threading.Timer(self.retry_delay, due)
+        timer.daemon = True
+        self.retry_timers[download_id] = timer
+        timer.start()
+        return True
 
     def cancel(self, download_id: int) -> None:
         with self.lock:
             dl = self.items[download_id]
+            timer = self.retry_timers.pop(download_id, None)
+            if timer is not None:   # waiting for an automatic retry
+                timer.cancel()
+                dl.status = "cancelled"
+                self.db.save_download(dl)
+                self._bump()
+                return
             job = self.jobs.get(download_id)
             if job is None:
                 raise ValueError("that download isn't running")
@@ -376,7 +454,7 @@ class DownloadManager:
         with self.lock:
             if download_id not in self.items:
                 raise KeyError(download_id)
-            if download_id in self.jobs:
+            if download_id in self.jobs or download_id in self.retry_timers:
                 raise ValueError("cancel it first")
             self._forget(self.items[download_id])
             del self.items[download_id]
@@ -553,6 +631,8 @@ class DownloadManager:
                     dl.error = f"{self.target} isn't there — is its disk connected?"
             else:
                 self._deliver(dl, job.folder)
+            if dl.status == "failed":
+                self._schedule_retry(dl)
             self.db.save_download(dl)
             self._bump()
 
@@ -586,6 +666,7 @@ class DownloadManager:
                     "status": dl.status, "error": dl.error, "file": dl.file,
                     "library_path": dl.library_path, "added_at": dl.added_at,
                     "fetching": i in self.fetching,
+                    "retries": dl.retries, "retry_waiting": i in self.retry_timers,
                     "percent": 100.0 if dl.status in ("downloaded", "imported") else live.percent,
                     "speed": live.speed if dl.status == "downloading" else "",
                     "eta": live.eta if dl.status == "downloading" else "",
@@ -599,6 +680,8 @@ class DownloadManager:
                 "downloads": rows,
                 "overall": _overall(rows),
                 "pace": self._pace(),
+                "auto_retry": {"on": self.auto_retry, "max_retries": MAX_RETRIES,
+                               "delay": self.retry_delay},
             }
 
 

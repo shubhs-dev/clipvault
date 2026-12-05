@@ -468,6 +468,41 @@ def test_clearing_recent_results_without_a_pipeline_is_refused(serve):
     assert status == 409 and "download-only" in body["error"]
 
 
+def _seed_finished_downloads(manager):
+    from clipvault.db import Download
+    for i, status in enumerate(("imported", "cancelled", "failed")):
+        dl = manager.db.save_download(Download(f"https://x/{i}", f"A - B - C{i}", status=status))
+        with manager.lock:
+            manager.items[dl.id] = dl
+
+
+def test_clear_all_drops_finished_work_and_keeps_failures(serve):
+    status = PipelineStatus()
+    for name, result in (("a.mp4", "sorted"), ("b.mp4", "failed"), ("c.mp4", "skipped")):
+        status.end_file({"file": name, "status": result})
+    for stem, state in (("m1", "done"), ("m2", "failed"), ("m3", "queued"), ("m4", "stopped"),
+                        ("m5", "unverified")):
+        job = status.queue_merge([f"{stem}.mp4"], stem, ".mp4")
+        status.update_merge(job, state=state)
+    client, manager = serve(pipeline=status)
+    _seed_finished_downloads(manager)
+
+    assert client.post("/api/clear")[1] == {"downloads": 2, "results": 2, "merges": 2}
+    state = client.state()
+    assert [d["status"] for d in state["downloads"]] == ["failed"]
+    assert [r["file"] for r in state["pipeline"]["recent"]] == ["b.mp4"]
+    assert sorted(m["state"] for m in state["pipeline"]["merges"]) == [
+        "failed", "queued", "unverified"]
+    assert client.post("/api/clear")[1] == {"downloads": 0, "results": 0, "merges": 0}
+
+
+def test_clear_all_in_download_only_mode_clears_downloads_only(serve):
+    client, manager = serve()
+    _seed_finished_downloads(manager)
+    assert client.post("/api/clear")[1] == {"downloads": 2, "results": 0, "merges": 0}
+    assert [d["status"] for d in client.state()["downloads"]] == ["failed"]
+
+
 # ── download-only mode ─────────────────────────────────────────────────
 
 
@@ -583,3 +618,34 @@ def test_an_earlier_download_is_reported_even_after_clearing(serve, library):
     (library / "Clips" / "A - Song - Clips [1080p].mp4").unlink()
     [seen] = client.get("/api/downloads/seen?url=" + quote("https://youtu.be/dQw4w9WgXcQ"))[1]["seen"]
     assert not seen["present"]
+
+
+def test_retry_failed_over_the_api(serve, fake_ytdlp):
+    client, _ = serve()
+    client.post("/api/downloads", {"url": "https://x/fail1", "name": "A - B - C"})
+    client.post("/api/downloads", {"url": "https://x/fail2", "name": "D - B - C"})
+    until(lambda: [r["status"] for r in client.downloads()] == ["failed", "failed"])
+    assert client.post("/api/downloads/retry-failed") == (200, {"retried": 2})
+    until(lambda: [r["status"] for r in client.downloads()] == ["failed", "failed"])
+    assert client.post("/api/downloads/retry-failed")[1] == {"retried": 2}
+
+
+def test_the_auto_retry_switch_is_kept_over_the_api(serve, private_config, fake_ytdlp):
+    client, manager = serve()
+    assert client.state()["auto_retry"] == {"on": False, "max_retries": 5, "delay": 30.0}
+    assert client.post("/api/downloads/auto-retry", {"on": True}) == (
+        200, {"on": True, "failed": 0})
+    assert config.auto_retry(private_config) is True
+    assert client.state()["auto_retry"]["on"] is True
+    client.post("/api/downloads", {"url": "https://x/fail", "name": "A - B - C"})
+    until(lambda: client.downloads()[0]["retry_waiting"])
+    row = client.downloads()[0]
+    assert row["status"] == "queued" and row["retries"] == 1
+    assert client.post("/api/downloads/auto-retry", {"on": False}) == (
+        200, {"on": False, "failed": 1})
+    assert client.downloads()[0]["status"] == "failed"
+    assert config.auto_retry(private_config) is False
+
+    config.set_auto_retry(True, private_config)
+    _, again = serve()                                 # a restart reads it back
+    assert again.auto_retry is True

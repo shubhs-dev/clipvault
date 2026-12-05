@@ -360,3 +360,14 @@ def test_a_moved_row_keeps_its_id(tmp_path):
         assert db.path_of(before) == "C/A - B - C.mp4"
         assert db.get("C/A - B - C.mp4").name.people == ("A",)
         assert db.video_id("A - B - C.mp4") is None
+
+
+def test_upgrading_a_v7_database_adds_download_retries(tmp_path):
+    with LibraryDB.open(tmp_path) as db:
+        db.save_download(Download("https://x/a", "A - B - C"))
+        db.conn.execute("ALTER TABLE downloads DROP COLUMN retries")
+        db.conn.execute("PRAGMA user_version = 7")
+        db.conn.commit()
+    with LibraryDB.open(tmp_path) as db:
+        assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert db.downloads()[0].retries == 0

@@ -47,8 +47,9 @@ CACHE_DIR = ".clipvault-cache"
 # videos the user said aren't parts of one (part_dismissals). 5: downloads.cleared, so a
 # download cleared from the page stays on record ("you downloaded this link before").
 # 6: skipped_segments. 7: videos.fingerprint (core's content fingerprint, '' until the
-# indexer or the pipeline makes one) and duplicate_dismissals.
-SCHEMA_VERSION = 7
+# indexer or the pipeline makes one) and duplicate_dismissals. 8: downloads.retries, the
+# automatic retries a download has had (DownloadManager.auto_retry), kept across restarts.
+SCHEMA_VERSION = 8
 
 # Statuses a row can have. "compressed" is a known, already-compressed file that hasn't been
 # sorted yet; "missing" is a row whose file has disappeared.
@@ -176,6 +177,7 @@ class Download:
     added_at: str = ""
     updated_at: str = ""
     cleared: int = 0          # taken off the page's list, kept as history
+    retries: int = 0          # automatic retries since it was added or last retried by hand
     id: int | None = None
 
 
@@ -338,6 +340,13 @@ class LibraryDB:
             with self.conn:
                 self.conn.executescript(_DUPLICATE_DISMISSALS_SCHEMA)
                 self.conn.execute("PRAGMA user_version = 7")
+        if version < 8:
+            columns = {r[1] for r in self.conn.execute("PRAGMA table_info(downloads)")}
+            with self.conn:
+                if "retries" not in columns:
+                    self.conn.execute("ALTER TABLE downloads ADD COLUMN retries INTEGER "
+                                      "NOT NULL DEFAULT 0")
+                self.conn.execute("PRAGMA user_version = 8")
         if version > SCHEMA_VERSION:
             raise RuntimeError(
                 f"{self.path.name} was written by a newer clipvault (schema {version}); "

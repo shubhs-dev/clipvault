@@ -8,6 +8,7 @@ import { CommandMenuProvider } from '@/components/command-menu'
 import { ActivityBadge, TabTitle } from '@/components/nav-activity'
 import { Badge } from '@/components/ui/badge'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
+import { useLibraryLinkSearch } from '@/lib/library-memory'
 import { TooltipProvider } from '@/components/ui/tooltip'
 
 const BOTTOM_NAV = [
@@ -25,6 +26,7 @@ const isDownloadOnly = (s: State) => s.mode === 'download-only'
 export function BottomNav() {
   const reviewCount = useReviewCount() ?? 0
   const downloadOnly = useLiveSelect(isDownloadOnly)
+  const librarySearch = useLibraryLinkSearch()
   return (
     <nav
       aria-label="Pages"
@@ -34,6 +36,7 @@ export function BottomNav() {
         <Link
           key={to}
           to={to}
+          search={to === '/library' ? librarySearch : undefined}
           className="text-muted-foreground data-[status=active]:text-foreground relative flex min-w-0 flex-1 flex-col items-center gap-0.5 py-2 text-xs"
         >
           <Icon className="size-5" />

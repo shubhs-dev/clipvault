@@ -78,7 +78,8 @@ and pass `RequestChecks`; the Vite dev proxy has to fake both (`frontend/vite.co
 `CLIPVAULT_CONFIG_DIR`, else `~/Library/Application Support/clipvault` on macOS. Not on the
 library disk: logging in must work while the disk is unplugged, and the library's files
 shouldn't hold credentials. `config.json` holds `"password"`, `"hosts"` and
-`"download_limit_mbps"` (the Downloads page's speed cap, `downloads.md`). `config.json` is written
+`"download_limit_mbps"` (the Downloads page's speed cap) and `"download_auto_retry"` (its Auto
+retry switch; anything but `true` is off), both in `downloads.md`. `config.json` is written
 atomically and `0600`, the folder `0700`. ⚠️ Tests never touch the real folder: an autouse
 fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir. Tests that
 start the page through `clipvault` take the `web_password` fixture; tests driving a
@@ -130,3 +131,15 @@ just moves the page.
 - The file holds a note (pid, page URL) for the refusal message.
 - Every run takes it, before the database is opened, except `read_only` runs: a dry run,
   reports and queries. `-A` takes it only to file what it adopted (`pipeline.md`).
+
+## Clear (sidebar)
+
+A secondary icon button beside Add in the sidebar (`components/clear-finished.tsx`; stacked under Add when the sidebar is collapsed to icons). It confirms with counts computed from live state (`Clear 4 downloads, 7 encoding results and 1 merge?`), then posts `POST /api/clear` → `{downloads, results, merges}`; disabled when all three are 0.
+
+|Cleared|Kept|
+|---|---|
+|downloads `imported`/`cancelled` (`DownloadManager.clear_finished`)|failed downloads, everything active|
+|encode results (`PipelineStatus.recent`) whose status isn't `failed`|failed results|
+|merges `done`/`stopped`/`discarded` (`PipelineStatus.clear_finished`)|`failed`, `unverified` (its output needs a look), `queued`, `running`|
+
+Download-only mode has no pipeline: only downloads are cleared. The page's counts mirror the server's rules (`CLEARABLE_MERGES` in both): change them together. The per-tab Clear buttons are separate (`/api/downloads/clear`, `/api/pipeline/clear-recent`).

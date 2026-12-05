@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/empty-state'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Item, ItemContent, ItemDescription, ItemFooter, ItemTitle } from '@/components/ui/item'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { clockTime, humanSize, humanTimeLeft } from '@/lib/format'
@@ -23,10 +23,6 @@ const RESULT_TEXT: Record<string, string> = {
   'dry-run': 'dry run',
 }
 function nextLine(p: Pipeline): string {
-  if (p.waiting.length) {
-    const more = p.waiting.length > 3 ? ` and ${p.waiting.length - 3} more` : ''
-    return `Next: ${p.waiting.slice(0, 3).join(', ')}${more}`
-  }
   if (p.state === 'idle' && p.next_poll) return `Watching the library root; next look at ${clockTime(p.next_poll)}.`
   if (p.state === 'outside_hours') return `Encodes only start inside ${p.detail}.`
   if (p.state === 'high_load') return `Waiting for the load average to drop below ${p.detail}.`
@@ -131,7 +127,27 @@ export function PipelineNow({ pipeline: p }: { pipeline: Pipeline }) {
           </EmptyState>
         )
       )}
+      {p.waiting.length > 0 && <UpNext waiting={p.waiting} />}
     </div>
+  )
+}
+
+/** The whole queue of files waiting to be encoded, in the order they'll run. */
+function UpNext({ waiting }: { waiting: string[] }) {
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-muted-foreground text-xs font-medium">Up next ({waiting.length})</h3>
+      <ItemGroup className="gap-2" aria-label="Up next">
+        {waiting.map((file, i) => (
+          <Item key={`${i}-${file}`} variant="outline" size="sm" role="listitem">
+            <ItemContent className="min-w-0">
+              <ItemTitle className="line-clamp-none break-words">{file}</ItemTitle>
+            </ItemContent>
+            <ItemActions className="text-muted-foreground text-xs tabular-nums">#{i + 1}</ItemActions>
+          </Item>
+        ))}
+      </ItemGroup>
+    </section>
   )
 }
 

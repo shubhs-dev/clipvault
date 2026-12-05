@@ -527,4 +527,4 @@ def test_a_busy_port_moves_the_page_to_the_next_one(tmp_path, sandbox_env, fake_
             proc.terminate()
             proc.wait(timeout=30)
     assert f"Port {port} is in use" in out, out
-    assert "Web page at http://127.0.0.1:" in out and f":{port}/" not in out, out
+    assert "Web page at http://localhost:" in out and f":{port}/" not in out, out

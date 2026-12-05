@@ -6,7 +6,8 @@ at 4 MB/s). It grows `<name>.mp4.part` in steps of 0.1 s at min(speed, limit), t
 from `--limit-rate` (or aria2c's `--max-download-limit=`), and prints an aria2c summary line
 with the speed it's going at. A `.part` already there is resumed from its size, as yt-dlp
 and aria2c do. Each start appends `{"url", "limit", "offset"}` as a JSON line to the file
-named by FAKE_YTDLP_LOG, so a test can see what it was started with.
+named by FAKE_YTDLP_LOG, so a test can see what it was started with. `fail=N` makes the
+first N starts of that URL (counted in the log) print an error and exit 1.
 """
 
 from __future__ import annotations
@@ -46,9 +47,16 @@ def main() -> None:
     partial = out.with_name(out.name + ".part")
     done = partial.stat().st_size if partial.exists() else 0
     log = os.environ.get("FAKE_YTDLP_LOG")
+    starts = 0
     if log:
+        if os.path.exists(log):
+            with open(log, encoding="utf-8") as fh:
+                starts = sum(1 for line in fh if json.loads(line)["url"] == url)
         with open(log, "a", encoding="utf-8") as fh:
             fh.write(json.dumps({"url": url, "limit": limit, "offset": done}) + "\n")
+    if starts < int(query.get("fail", ["0"])[0]):
+        print("ERROR: simulated failure", flush=True)
+        sys.exit(1)
     with open(partial, "ab") as fh:
         while done < size:
             time.sleep(STEP)

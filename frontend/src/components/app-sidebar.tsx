@@ -1,8 +1,9 @@
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronRight, CirclePlus, Clapperboard, Cpu, Download, Film, Inbox, type LucideIcon } from 'lucide-react'
+import { ChevronRight, CirclePlus, Cpu, Download, Film, Inbox, type LucideIcon } from 'lucide-react'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import type { State } from '@/api/models'
 import { useConnected, useLiveSelect, useReviewCount } from '@/api/queries'
+import { ClearFinishedButton } from '@/components/clear-finished'
 import { CommandMenuSidebarButton } from '@/components/command-menu'
 import { Hint } from '@/components/hint'
 import { NavUser } from '@/components/nav-user'
@@ -36,6 +37,8 @@ import {
   type DownloadTab,
   type EncodingTab,
 } from '@/lib/tabs'
+import { Logo } from '@/components/logo'
+import { useLibraryLinkSearch } from '@/lib/library-memory'
 import { cn } from '@/lib/utils'
 import { groupDownloads } from '@/routes/downloads/state'
 
@@ -77,7 +80,7 @@ function LibraryStatus() {
     >
       <div className="flex h-12 items-center gap-2 px-1.5 group-data-[collapsible=icon]:px-0">
         <div className="bg-sidebar-primary text-sidebar-primary-foreground relative flex size-8 shrink-0 items-center justify-center rounded-lg">
-          <Clapperboard className="size-4" />
+          <Logo className="size-full" />
           <span
             role="status"
             aria-label={connected === false ? 'Reconnecting' : 'Live'}
@@ -123,21 +126,23 @@ export function NavMain() {
   const onDownloads = pathname === '/downloads'
   const onEncoding = pathname === '/encoding'
   const onLibrary = pathname === '/library'
+  const librarySearch = useLibraryLinkSearch()
 
   return (
     <>
       <SidebarGroup>
         <SidebarGroupContent>
           <SidebarMenu>
-            <SidebarMenuItem>
+            <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
               <SidebarMenuButton
                 tooltip="Add"
                 render={<Link to="/add" />}
-                className="bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground data-active:bg-primary data-active:text-primary-foreground min-w-8"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground data-active:bg-primary data-active:text-primary-foreground min-w-8 flex-1"
               >
                 <CirclePlus />
                 <span>Add</span>
               </SidebarMenuButton>
+              <ClearFinishedButton />
             </SidebarMenuItem>
             <SidebarMenuItem>
               <CommandMenuSidebarButton />
@@ -182,12 +187,12 @@ export function NavMain() {
               label="Library"
               icon={Film}
               active={onLibrary}
-              link={<Link to="/library" />}
+              link={<Link to="/library" search={librarySearch} />}
               sub={LIBRARY_TABS.map((v) => ({
                 key: v,
                 label: LIBRARY_TAB_LABEL[v],
                 active: onLibrary && view === v,
-                link: <Link to="/library" search={{ view: v === 'all' ? undefined : v }} />,
+                link: <Link to="/library" search={{ ...librarySearch, view: v === 'all' ? undefined : v }} />,
               }))}
             />
             <NavItem

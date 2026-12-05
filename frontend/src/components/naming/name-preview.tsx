@@ -14,12 +14,14 @@ interface NamePreviewProps {
   /** What follows the name (tags, the file's extension), when known; nothing otherwise: a
    * download's extension isn't known until it's downloaded. */
   ext?: string
+  /** "large": the name as the page's headline, for the last look before saving. */
+  size?: 'default' | 'large'
   className?: string
 }
 
 /** "Will be saved as": the full file name the server built, large and copyable, its problems
  * under it, and the library videos it would duplicate. */
-export function NamePreview({ draft, empty, ext = '', className }: NamePreviewProps) {
+export function NamePreview({ draft, empty, ext = '', size = 'default', className }: NamePreviewProps) {
   const [copied, setCopied] = useState(false)
   const problems = draft?.stem ? draft.problems : []
   const sameAs = draft?.same_as ?? []
@@ -39,7 +41,11 @@ export function NamePreview({ draft, empty, ext = '', className }: NamePreviewPr
     <div className={cn('flex flex-col gap-2', className)}>
       <section
         aria-label="Will be saved as"
-        className={cn('bg-muted/50 flex flex-col gap-1 rounded-lg border p-3', problems.length > 0 && 'border-destructive/50')}
+        className={cn(
+          'bg-muted/50 flex flex-col gap-1 rounded-lg border p-3',
+          size === 'large' && 'gap-2 p-4 sm:p-5',
+          problems.length > 0 && 'border-destructive/50',
+        )}
       >
         <div className="flex items-center justify-between gap-2">
           <span className="text-muted-foreground text-xs font-medium">Will be saved as</span>
@@ -49,7 +55,11 @@ export function NamePreview({ draft, empty, ext = '', className }: NamePreviewPr
             </Button>
           )}
         </div>
-        <output aria-live="polite" className={cn('font-mono text-base break-words', !name && 'text-muted-foreground font-sans text-sm')}>
+        <output aria-live="polite" className={cn(
+            'font-mono break-words',
+            size === 'large' ? 'text-xl font-semibold sm:text-3xl' : 'text-base',
+            !name && 'text-muted-foreground font-sans text-sm font-normal sm:text-sm',
+          )}>
           {name || empty}
         </output>
         <FieldError className="mt-1" errors={problems.map((message) => ({ message }))} />

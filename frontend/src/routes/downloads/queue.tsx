@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { CheckCheck, Download, EllipsisVertical, FolderInput, PenLine, TriangleAlert } from 'lucide-react'
+import { CheckCheck, Download, EllipsisVertical, FolderInput, PenLine, RotateCcw, TriangleAlert } from 'lucide-react'
 import { memo } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
@@ -13,13 +13,15 @@ import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
+import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
+import { Switch } from '@/components/ui/switch'
 import { TabsContent } from '@/components/ui/tabs'
 import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, type DownloadTab } from '@/lib/tabs'
 import { SpeedLimit } from './speed-limit'
-import { groupDownloads } from './state'
+import { autoRetryOf, groupDownloads, maxRetriesOf, retryText } from './state'
 
 const STATUS_TEXT: Record<DownloadStatus, string> = {
   naming: 'needs a name',
@@ -58,6 +60,7 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
     },
   })
   const clear = useMutation({ mutationFn: endpoints.downloads.clear })
+  const retryAll = useMutation({ mutationFn: endpoints.downloads.retryFailed })
 
   if (groups === undefined) {
     return (
@@ -83,6 +86,13 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
       <Button size="sm" disabled={importWaiting.isPending} onClick={() => importWaiting.mutate()}>
         <FolderInput data-icon="inline-start" />
         Move {groups.waiting.length} into library
+      </Button>
+    ) : open === 'active' ? (
+      <AutoRetrySwitch />
+    ) : open === 'failed' && groups.failed.length > 0 ? (
+      <Button size="sm" variant="outline" disabled={retryAll.isPending} onClick={() => retryAll.mutate()}>
+        <RotateCcw data-icon="inline-start" />
+        Retry all
       </Button>
     ) : open === 'done' && groups.done.length > 0 ? (
       <Button size="sm" variant="outline" disabled={clear.isPending} onClick={() => clear.mutate()}>
@@ -120,6 +130,24 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
   )
 }
 
+/** Whether a failed download goes back in the queue by itself. Kept on the server, so it's
+ * the same on every device; the switch shows what the state stream reports. */
+function AutoRetrySwitch() {
+  const live = useLiveSelect(autoRetryOf)
+  const set = useMutation({
+    mutationFn: endpoints.downloads.setAutoRetry,
+    onSuccess: ({ failed }) => {
+      if (failed) toast(`${failed} waiting to retry moved to Failed`)
+    },
+  })
+  return (
+    <div className="flex items-center gap-2">
+      <Switch id="auto-retry" checked={live?.on ?? false} disabled={set.isPending} onCheckedChange={(on) => set.mutate(on)} />
+      <Label htmlFor="auto-retry">Auto retry</Label>
+    </div>
+  )
+}
+
 /**
  * One download, subscribed to its own cache entry: a progress tick re-renders this row only,
  * and in place. Its buttons are the same elements from one update to the next (a button
@@ -133,6 +161,7 @@ export const DownloadItem = memo(function DownloadItem({
   id: number
 } & QueueProps) {
   const row = useDownload(id)
+  const maxRetries = useLiveSelect(maxRetriesOf)
   const act = useMutation({ mutationFn: (call: () => Promise<unknown>) => call() })
   if (!row) return null
 
@@ -147,6 +176,7 @@ export const DownloadItem = memo(function DownloadItem({
         ? row.file
         : row.url
   const active = row.status === 'downloading' || row.status === 'queued'
+  const retry = active ? retryText(row, maxRetries) : ''
   const stats =
     row.status === 'downloading'
       ? [`${row.percent.toFixed(1)}%`, row.speed, row.eta && `ETA ${row.eta}`].filter(Boolean).join(' · ')
@@ -185,7 +215,10 @@ export const DownloadItem = memo(function DownloadItem({
           </Hint>
         </ItemContent>
         <ItemActions className="max-sm:w-full max-sm:justify-end">
-          <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>{STATUS_TEXT[row.status]}</Badge>
+          {retry && <Badge variant="outline">{retry}</Badge>}
+          <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>
+            {row.retry_waiting ? 'waiting to retry' : STATUS_TEXT[row.status]}
+          </Badge>
           {main}
           {!active && (
             <DropdownMenu>
