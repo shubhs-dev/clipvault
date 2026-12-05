@@ -853,7 +853,7 @@ class ClipvaultServer:
 
     @property
     def url(self) -> str:
-        return f"http://127.0.0.1:{self.port}/"
+        return f"http://localhost:{self.port}/"
 
     # ── who may ask ──
 

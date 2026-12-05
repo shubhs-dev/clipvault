@@ -207,7 +207,7 @@ size and folder. It's a report only: nothing is moved or deleted.
 The library root defaults to env `CLIPVAULT_LIBRARY`, else the current folder.
 
 **Downloads (the web page)** — while clipvault watches, it serves a page at
-`http://127.0.0.1:8642/` and opens it in your browser. Its pages are **Add**, **Downloads**,
+`http://localhost:8642/` and opens it in your browser. Its pages are **Add**, **Downloads**,
 **Encoding**, **Library** and **Review**; the sidebar shows the downloads' and the encode's
 progress under their names while they run (a percent on the icons on a phone), and so does
 the tab's title. The broom button beside **Add** in the sidebar clears all finished work at once
@@ -287,7 +287,7 @@ in a browser that's logged in.
    `CLIPVAULT_HOSTS` or `-E` per run.
 
 Then restart clipvault and open `https://<mac>.<tailnet>.ts.net` on any device in the
-tailnet, the Mac included (Open and Show in Finder only work at `http://127.0.0.1:8642`;
+tailnet, the Mac included (Open and Show in Finder only work at `http://localhost:8642`;
 elsewhere it's Download).
 Nothing is exposed to the LAN or the internet: there's no plain-HTTP address to reach, and
 when devices share a Wi-Fi, Tailscale connects them directly. A Mac that idle-sleeps takes the
