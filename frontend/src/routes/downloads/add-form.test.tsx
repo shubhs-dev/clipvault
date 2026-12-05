@@ -91,8 +91,10 @@ describe('AddForm', () => {
   it('waits for a title before showing the name fields, unless asked for them', async () => {
     serve()
     renderWithClient(<AddForm naming={null} onDone={() => {}} />)
-    const empty = screen.getByRole('region', { name: 'Will be saved as' })
+    const empty = screen.getByRole('region', { name: 'Naming' })
     expect(empty).toHaveTextContent(/Paste the page's title/)
+    // The bottom strip falls back to the video's own title.
+    expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent("Named after the video's own title")
     expect(screen.queryByLabelText('People')).not.toBeInTheDocument()
     await userEvent.click(within(empty).getByRole('button', { name: 'Name it yourself' }))
     expect(screen.getByLabelText('People')).toBeInTheDocument()
@@ -165,6 +167,19 @@ describe('AddForm', () => {
     success.mockRestore()
   })
 
+  it('queues with Ctrl+Enter from outside the form, once, and not while a dialog is open', async () => {
+    const asked = serve()
+    renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    const user = await typeTitle()
+    await user.click(screen.getByLabelText('Link'))
+    ;(document.activeElement as HTMLElement).blur()
+    expect(document.body).toHaveFocus()
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await vi.waitFor(() => expect(asked.added).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(asked.added).toHaveLength(1)
+  })
+
   it('applies a known-name pill only while the title is the one it was worked out on', async () => {
     serve()
     renderWithClient(<AddForm naming={null} onDone={() => {}} />)
@@ -211,6 +226,11 @@ describe('AddForm', () => {
       await user.click(screen.getByRole('button', { name: 'Add to queue' }))
       const dialog = await screen.findByRole('alertdialog')
       expect(within(dialog).getByText(/You already downloaded this link/)).toBeInTheDocument()
+      expect(asked.added).toEqual([])
+
+      // The shortcut does nothing while the dialog is open.
+      await user.keyboard('{Control>}{Enter}{/Control}')
+      await new Promise((r) => setTimeout(r, 50))
       expect(asked.added).toEqual([])
 
       await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))

@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { History } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -29,6 +29,7 @@ import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Separator } from '@/components/ui/separator'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { shortDate } from '@/lib/format'
 import { isSubmitShortcut, MOD_KEY } from '@/lib/shortcut'
@@ -200,6 +201,19 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
       else save.mutate()
     })
 
+  // Ctrl/⌘+Enter works anywhere on the page, not only inside the form. The listener is
+  // re-attached with each render's submit; it stays quiet while a dialog is open.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!isSubmitShortcut(e) || e.defaultPrevented || e.repeat) return
+      if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return
+      e.preventDefault()
+      void submit(false)()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  })
+
   // Nothing to name yet: no title to work from, and no name typed.
   const nothingYet = !hasTitle && mode === 'segments'
 
@@ -222,13 +236,8 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
         <form
           id="add-form"
           onSubmit={submit(false)}
-          onKeyDown={(e) => {
-            if (!isSubmitShortcut(e)) return
-            e.preventDefault()
-            void submit(false)()
-          }}
           autoComplete="off"
-          className="grid gap-6 lg:grid-cols-2 lg:gap-x-8"
+          className="grid gap-6 lg:grid-cols-[1fr_auto_1fr] lg:gap-x-8"
           aria-label="Add a download"
         >
           <div className="flex flex-col gap-3">
@@ -286,13 +295,15 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
             )}
           </div>
 
+          <Separator orientation="vertical" className="hidden lg:block" />
+
           <div className="flex flex-col gap-3">
             {nothingYet ? (
               <section
-                aria-label="Will be saved as"
+                aria-label="Naming"
                 className="text-muted-foreground flex flex-col justify-center gap-1 rounded-lg border border-dashed p-5 text-sm lg:min-h-full"
               >
-                <h3 className="text-foreground font-medium">Will be saved as</h3>
+                <h3 className="text-foreground font-medium">Naming</h3>
                 <p>
                   Paste the page's title and clipvault works out the name: who's in it, the title and the collection.
                   Without one, the video keeps its own title.
@@ -302,13 +313,12 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
                 </Button>
               </section>
             ) : (
-              <>
-                <NamePreview draft={draft} empty="Named after the video's own title" />
-                <NameFields idPrefix="add" values={shown} onEdit={editFields} draft={draft} basis={basis} compact />
-              </>
+              <NameFields idPrefix="add" values={shown} onEdit={editFields} draft={draft} basis={basis} compact />
             )}
           </div>
         </form>
+        {/* The result, full width and large, just above the action bar. */}
+        <NamePreview draft={draft} empty="Named after the video's own title" size="large" className="mt-6" />
         <AlertDialog open={confirming} onOpenChange={setConfirming}>
           <AlertDialogContent>
             <AlertDialogHeader>
