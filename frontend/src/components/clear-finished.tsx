@@ -38,11 +38,11 @@ export function ClearFinishedButton() {
   const counts = useLiveSelect(clearable)
   const [open, setOpen] = useState(false)
   const total = counts ? counts.downloads + counts.results + counts.merges : 0
-  const label = total === 0 ? 'Nothing to clear' : 'Clear finished'
+  const label = total === 0 ? 'Nothing to clear' : 'Clear all finished'
   return (
     <>
       {/* A disabled button gets no pointer events, so its tooltip sits on a wrapper. */}
-      <Hint label={total === 0 ? 'Nothing to clear' : 'Clear finished'} side="right">
+      <Hint label={total === 0 ? 'Nothing to clear' : 'Clear all finished'} side="right">
         <span className="inline-flex shrink-0" tabIndex={total === 0 ? 0 : undefined}>
           <Button variant="secondary" size="icon" aria-label={label} disabled={total === 0} onClick={() => setOpen(true)}>
             <BrushCleaning />
@@ -53,7 +53,7 @@ export function ClearFinishedButton() {
         <ConfirmDialog
           open={open && total > 0}
           onOpenChange={setOpen}
-          title="Clear finished?"
+          title="Clear all finished?"
           description={`${clearSummary(counts)} Failed items are kept.`}
           confirmLabel="Clear"
           onConfirm={async () => {

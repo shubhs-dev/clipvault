@@ -61,8 +61,8 @@ describe('the sidebar Clear button', () => {
     ] as State['downloads']
     await apply(queryClient, state({ downloads, pipeline }))
 
-    await user.click(screen.getByRole('button', { name: 'Clear finished' }))
-    const dialog = await screen.findByRole('alertdialog', { name: 'Clear finished?' })
+    await user.click(screen.getByRole('button', { name: 'Clear all finished' }))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Clear all finished?' })
     expect(dialog).toHaveTextContent('Clear 2 downloads, 2 encoding results and 1 merge? Failed items are kept.')
     expect(posted.clear).toBeUndefined()
 
@@ -74,7 +74,7 @@ describe('the sidebar Clear button', () => {
     const user = userEvent.setup()
     const { queryClient } = renderWithClient(<ClearFinishedButton />)
     await apply(queryClient, state({ mode: 'download-only', pipeline: null, downloads: [{ id: 1, status: 'imported' }] as State['downloads'] }))
-    await user.click(screen.getByRole('button', { name: 'Clear finished' }))
+    await user.click(screen.getByRole('button', { name: 'Clear all finished' }))
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('Clear 1 download? Failed items are kept.')
   })
 })
