@@ -1,5 +1,5 @@
 // The Downloads page's reading of the live state, kept apart from its components.
-import type { State } from '@/api/models'
+import type { DownloadRow, State } from '@/api/models'
 
 export interface Groups {
   downloadOnly: boolean
@@ -24,8 +24,10 @@ export function groupDownloads(state: State): Groups {
     done: [],
   }
   const running = state.downloads.filter((d) => d.status === 'downloading')
-  const queued = state.downloads.filter((d) => d.status === 'queued')
-  groups.active = [...running, ...queued].map((d) => d.id)
+  // A failed download waiting out its automatic retry's delay rejoins the back of the queue.
+  const queued = state.downloads.filter((d) => d.status === 'queued' && !d.retry_waiting)
+  const retrying = state.downloads.filter((d) => d.status === 'queued' && d.retry_waiting)
+  groups.active = [...running, ...queued, ...retrying].map((d) => d.id)
   for (const d of state.downloads) {
     if (d.status === 'naming') groups.naming.push(d.id)
     else if (d.status === 'downloaded') groups.waiting.push(d.id)
@@ -46,3 +48,14 @@ export function paceLine(p: State['pace']): string {
   return `${at} · auto · ${(p.speed / 1_000_000).toFixed(1)} MB/s total`
 }
 
+
+const AUTO_RETRY_OFF: NonNullable<State['auto_retry']> = { on: false, max_retries: 5, delay: 30 }
+
+/** The auto-retry switch and its limits; off when the state doesn't say. */
+export const autoRetryOf = (state: State) => state.auto_retry ?? AUTO_RETRY_OFF
+export const maxRetriesOf = (state: State) => autoRetryOf(state).max_retries
+
+/** "retry 2 of 5" on a download that is on an automatic retry; '' otherwise. */
+export function retryText(row: DownloadRow, max = AUTO_RETRY_OFF.max_retries): string {
+  return row.retries ? `retry ${row.retries} of ${max}` : ''
+}

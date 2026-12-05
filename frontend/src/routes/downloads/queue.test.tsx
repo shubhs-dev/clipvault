@@ -3,6 +3,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { endpoints } from '@/api/endpoints'
 import { applyState } from '@/api/events'
 import type { DownloadRow, State } from '@/api/models'
 import { createQueryClient } from '@/lib/query-client'
@@ -44,11 +45,12 @@ const row = (id: number, status: DownloadRow['status'], percent = 0): DownloadRo
   library_path: '', added_at: '', fetching: false, percent, speed: '1MiB/s', eta: '00:10',
 })
 
-const state = (downloads: DownloadRow[]): State => ({
+const state = (downloads: DownloadRow[], autoRetry = false): State => ({
   version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads,
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 },
   pipeline: null, review_count: 0, index: null,
   pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
+  auto_retry: { on: autoRetry, max_retries: 5, delay: 30 },
 })
 
 /** One event-stream message, and the cache notifications it schedules. */
@@ -148,5 +150,50 @@ describe('Queue under live updates', () => {
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Retry', 'Edit and re-add', 'Remove'])
     await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Edit and re-add' }))
     expect(onReAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }))
+  })
+
+  it('offers Retry all in the Failed tab, one call for every row', async () => {
+    const retryFailed = vi.spyOn(endpoints.downloads, 'retryFailed').mockResolvedValue({ retried: 2 })
+    const qc = createQueryClient()
+    act(() => applyState(qc, state([row(1, 'failed'), row(2, 'failed'), row(3, 'downloading')])))
+    await renderQueue(qc, { tab: 'failed' })
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Retry all' }))
+    expect(retryFailed).toHaveBeenCalledTimes(1)
+    await update(qc, state([row(3, 'downloading')]))
+    expect(screen.queryByRole('button', { name: 'Retry all' })).not.toBeInTheDocument()
+    retryFailed.mockRestore()
+  })
+
+  it('has the Auto retry switch in the In progress tab, showing what the server holds', async () => {
+    const setAutoRetry = vi.spyOn(endpoints.downloads, 'setAutoRetry').mockResolvedValue({ on: true, failed: 0 })
+    const qc = createQueryClient()
+    act(() => applyState(qc, state([row(1, 'downloading')])))
+    await renderQueue(qc)
+    const toggle = screen.getByRole('switch', { name: 'Auto retry' })
+    expect(toggle).not.toBeChecked()
+    await userEvent.setup().click(toggle)
+    expect(setAutoRetry.mock.calls[0]?.[0]).toBe(true)
+    await update(qc, state([row(1, 'downloading')], true))
+    expect(screen.getByRole('switch', { name: 'Auto retry' })).toBeChecked()
+    await userEvent.setup().click(screen.getByRole('tab', { name: /Failed/ }))
+    expect(screen.queryByRole('switch', { name: 'Auto retry' })).not.toBeInTheDocument()
+    setAutoRetry.mockRestore()
+  })
+
+  it('marks a download on an automatic retry, and lists one waiting for it last', async () => {
+    const qc = createQueryClient()
+    const waiting = { ...row(1, 'queued'), retries: 2, retry_waiting: true, error: 'ERROR: timed out' }
+    const again = { ...row(2, 'downloading', 30), retries: 1 }
+    act(() => applyState(qc, state([waiting, again, row(3, 'queued')], true)))
+    await renderQueue(qc)
+    const items = within(screen.getByRole('list', { name: 'In progress' })).getAllByRole('listitem')
+    expect(items.map((i) => i.dataset.testid)).toEqual(['download-2', 'download-3', 'download-1'])
+    const first = screen.getByTestId('download-1')
+    expect(within(first).getByText('retry 2 of 5')).toBeInTheDocument()
+    expect(within(first).getByText('waiting to retry')).toBeInTheDocument()
+    expect(within(first).getByText('ERROR: timed out')).toBeInTheDocument()
+    expect(within(first).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('download-2')).getByText('retry 1 of 5')).toBeInTheDocument()
+    expect(within(screen.getByTestId('download-3')).queryByText(/retry/)).not.toBeInTheDocument()
   })
 })

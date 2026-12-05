@@ -38,6 +38,10 @@ export const endpoints = {
     /** Cap the total download speed in MB/s; null clears it. */
     setLimit: (limit_mbps: number | null) => unwrap(client.POST('/api/downloads/limit', { body: { limit_mbps } })),
     importWaiting: () => unwrap(client.POST('/api/downloads/import', empty)),
+    /** Put every failed download back in the queue. */
+    retryFailed: () => unwrap(client.POST('/api/downloads/retry-failed', empty)),
+    /** Turn automatic retries of failed downloads on or off (kept server-side). */
+    setAutoRetry: (on: boolean) => unwrap(client.POST('/api/downloads/auto-retry', { body: { on } })),
   },
 
   pipeline: {

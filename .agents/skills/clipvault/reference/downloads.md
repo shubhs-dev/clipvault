@@ -62,6 +62,20 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   too.
 - An imported download follows its video: `video_settled` gets the final path from the
   pipeline (`pipeline.md`, `PipelineStatus`).
+- **Retrying.** `retry` (one row, failed or cancelled) and `retry_failed` (every failed row,
+  `POST /api/downloads/retry-failed`, the Failed tab's Retry all) put rows back at the end of the
+  queue with `retries` reset to 0.
+- **Auto retry** (`auto_retry`, the In progress tab's switch; `"download_auto_retry"` in
+  `config.json`, written by `POST /api/downloads/auto-retry` and read by `ClipvaultServer` at
+  start). A failure in `_on_done` (yt-dlp's exit code, or no video left) goes through
+  `_schedule_retry`: the row stays `queued` with its error, outside the engine, in
+  `retry_timers` for `retry_delay` (`RETRY_DELAY`, 30 s; tests pass a tiny one), then is
+  submitted at the back of the queue. `retries` (schema 8, kept so a restart doesn't reset the
+  count) counts these; after `MAX_RETRIES` (5) the row is `failed` for real. A cancel is never
+  retried, and cancelling a row waiting out its delay makes it `cancelled`. Turning the switch
+  off drops the waiting rows straight into `failed`. Rows carry `retries` and `retry_waiting`;
+  `State.auto_retry` has `on`, `max_retries` and `delay`. On shutdown the waiting rows stay
+  `queued`, so `start()` runs them at once.
 
 ## How many at once (`pacing.py`), and the speed cap
 

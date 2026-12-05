@@ -234,6 +234,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/downloads/retry-failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Failed
+         * @description Put every failed download back in the queue, their retry counts reset.
+         */
+        post: operations["retry_failed_api_downloads_retry_failed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/auto-retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Auto Retry
+         * @description Turn automatic retries of failed downloads on or off. It's kept in config.json;
+         *     off drops the downloads waiting for a retry straight into failed.
+         */
+        post: operations["set_auto_retry_api_downloads_auto_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads/import": {
         parameters: {
             query?: never;
@@ -744,6 +785,35 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * AutoRetry
+         * @description Whether a failed download goes back in the queue by itself: after `delay` seconds,
+         *     at its end, up to `max_retries` times before it stays failed.
+         */
+        AutoRetry: {
+            /** On */
+            on: boolean;
+            /** Max Retries */
+            max_retries: number;
+            /** Delay */
+            delay: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AutoRetryIn */
+        AutoRetryIn: {
+            /** On */
+            on: boolean;
+        };
+        /** AutoRetryOut */
+        AutoRetryOut: {
+            /** On */
+            on: boolean;
+            /** Failed */
+            failed: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** BulkIn */
         BulkIn: {
             /** Urls */
@@ -850,6 +920,16 @@ export interface components {
             added_at: string;
             /** Fetching */
             fetching: boolean;
+            /**
+             * Retries
+             * @default 0
+             */
+            retries?: number;
+            /**
+             * Retry Waiting
+             * @default false
+             */
+            retry_waiting?: boolean;
             /** Percent */
             percent: number;
             /** Speed */
@@ -1482,6 +1562,13 @@ export interface components {
              */
             collection?: string;
         };
+        /** Retried */
+        Retried: {
+            /** Retried */
+            retried: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** ReviewItem */
         ReviewItem: {
             /** Id */
@@ -1591,6 +1678,7 @@ export interface components {
             downloads: components["schemas"]["DownloadRow"][];
             overall: components["schemas"]["Overall"];
             pace: components["schemas"]["Pace"];
+            auto_retry?: components["schemas"]["AutoRetry"] | null;
             pipeline: components["schemas"]["Pipeline"] | null;
             /** Review Count */
             review_count: number;
@@ -2723,6 +2811,198 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LimitOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    retry_failed_api_downloads_retry_failed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Empty"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Retried"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    set_auto_retry_api_downloads_auto_retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AutoRetryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AutoRetryOut"];
                 };
             };
             /** @description Bad Request */

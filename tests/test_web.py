@@ -583,3 +583,34 @@ def test_an_earlier_download_is_reported_even_after_clearing(serve, library):
     (library / "Clips" / "A - Song - Clips [1080p].mp4").unlink()
     [seen] = client.get("/api/downloads/seen?url=" + quote("https://youtu.be/dQw4w9WgXcQ"))[1]["seen"]
     assert not seen["present"]
+
+
+def test_retry_failed_over_the_api(serve, fake_ytdlp):
+    client, _ = serve()
+    client.post("/api/downloads", {"url": "https://x/fail1", "name": "A - B - C"})
+    client.post("/api/downloads", {"url": "https://x/fail2", "name": "D - B - C"})
+    until(lambda: [r["status"] for r in client.downloads()] == ["failed", "failed"])
+    assert client.post("/api/downloads/retry-failed") == (200, {"retried": 2})
+    until(lambda: [r["status"] for r in client.downloads()] == ["failed", "failed"])
+    assert client.post("/api/downloads/retry-failed")[1] == {"retried": 2}
+
+
+def test_the_auto_retry_switch_is_kept_over_the_api(serve, private_config, fake_ytdlp):
+    client, manager = serve()
+    assert client.state()["auto_retry"] == {"on": False, "max_retries": 5, "delay": 30.0}
+    assert client.post("/api/downloads/auto-retry", {"on": True}) == (
+        200, {"on": True, "failed": 0})
+    assert config.auto_retry(private_config) is True
+    assert client.state()["auto_retry"]["on"] is True
+    client.post("/api/downloads", {"url": "https://x/fail", "name": "A - B - C"})
+    until(lambda: client.downloads()[0]["retry_waiting"])
+    row = client.downloads()[0]
+    assert row["status"] == "queued" and row["retries"] == 1
+    assert client.post("/api/downloads/auto-retry", {"on": False}) == (
+        200, {"on": False, "failed": 1})
+    assert client.downloads()[0]["status"] == "failed"
+    assert config.auto_retry(private_config) is False
+
+    config.set_auto_retry(True, private_config)
+    _, again = serve()                                 # a restart reads it back
+    assert again.auto_retry is True

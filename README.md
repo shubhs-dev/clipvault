@@ -247,7 +247,10 @@ which the pipeline never looks in. A finished download is moved into the root, w
 pipeline picks it up like any other new file; a name that's already taken there waits on the
 page instead of overwriting anything. The page shows each download's progress, speed and time
 left, and Retry / Cancel / Remove on the **Downloads** page; **Edit and re-add** opens a
-cancelled or failed one in the Add form to change it and add it again. **Paste many links**
+cancelled or failed one in the Add form to change it and add it again. **Retry all** in the
+Failed tab retries every failed download; with **Auto retry** on (In progress tab, kept across
+restarts and devices) a failed download waits 30 seconds and goes back to the end of the queue,
+up to 5 times before it stays failed. **Paste many links**
 fetches each one's title and lists them under *Needs a name*; **Name** opens each in the Add
 form. The queue is kept in the library
 database, so quitting mid-download resumes next time. Paste a link you've downloaded before

@@ -215,6 +215,10 @@ class LimitIn(Body):
     limit_mbps: float | None = None   # MB/s; null or 0 clears the cap
 
 
+class AutoRetryIn(Body):
+    on: bool
+
+
 class NameItemIn(Body):
     name: str = ""
     page_title: str | None = None
@@ -552,6 +556,18 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         restarted, requeued = mgr.set_limit(limit)
         return {"limit_mbps": limit, "restarted": restarted, "requeued": requeued}
 
+    @api.post("/api/downloads/retry-failed", response_model=schemas.Retried)
+    def retry_failed(_: Empty) -> dict[str, Any]:
+        """Put every failed download back in the queue, their retry counts reset."""
+        return {"retried": mgr.retry_failed()}
+
+    @api.post("/api/downloads/auto-retry", response_model=schemas.AutoRetryOut)
+    def set_auto_retry(body: AutoRetryIn) -> dict[str, Any]:
+        """Turn automatic retries of failed downloads on or off. It's kept in config.json;
+        off drops the downloads waiting for a retry straight into failed."""
+        config.set_auto_retry(body.on, srv.auth.folder)
+        return {"on": body.on, "failed": mgr.set_auto_retry(body.on)}
+
     @api.post("/api/downloads/import", response_model=schemas.Imported)
     def import_waiting(_: Empty) -> dict[str, Any]:
         moved, problems = mgr.import_waiting()
@@ -806,6 +822,11 @@ class ClipvaultServer:
                  auth: Auth | None = None) -> None:
         self.manager = manager
         self.auth = auth or Auth()
+        # Kept in config.json beside the password, so it's the page's setting on every device.
+        try:
+            manager.auto_retry = config.auto_retry(self.auth.folder)
+        except config.ConfigError as exc:
+            warn(f"{exc} — failed downloads won't be retried automatically")
         self.pipeline = pipeline   # None in download-only mode
         self.library = Library(manager.library, manager.db, manager.lock, pipeline)
         self.stopping = threading.Event()

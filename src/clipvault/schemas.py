@@ -57,6 +57,9 @@ class DownloadRow(Model):
     library_path: str
     added_at: str
     fetching: bool
+    # Always sent; defaulted so the page's test fixtures written before them stay valid.
+    retries: int = 0            # automatic retries so far (AutoRetry); 0 after a retry by hand
+    retry_waiting: bool = False  # failed, waiting out the delay before it rejoins the queue
     percent: float
     speed: str
     eta: str
@@ -82,6 +85,15 @@ class Pace(Model):
     mode: Literal["auto", "limited"]
     speed: float                # total speed of the running downloads, bytes/s, 30 s average
     limit_mbps: float | None    # the cap, MB/s (decimal, as the page shows speeds); None = none
+
+
+class AutoRetry(Model):
+    """Whether a failed download goes back in the queue by itself: after `delay` seconds,
+    at its end, up to `max_retries` times before it stays failed."""
+
+    on: bool
+    max_retries: int
+    delay: float
 
 
 class CurrentFile(Model):
@@ -154,6 +166,7 @@ class State(Model):
     downloads: list[DownloadRow]
     overall: Overall
     pace: Pace
+    auto_retry: AutoRetry | None = None   # always sent; defaulted as DownloadRow's retries
     pipeline: Pipeline | None
     review_count: int
     index: IndexProgress | None
@@ -234,6 +247,15 @@ class LimitOut(Model):
     limit_mbps: float | None
     restarted: int              # running downloads restarted under the new share
     requeued: int               # running downloads beyond the cap's count, back in the queue
+
+
+class Retried(Model):
+    retried: int                # failed downloads put back in the queue
+
+
+class AutoRetryOut(Model):
+    on: bool
+    failed: int                 # downloads that were waiting for a retry, now failed
 
 
 class Removed(Model):
