@@ -4,13 +4,15 @@ import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { libraryVideo, page } from '@/test/fixtures'
 import { json, renderWithClient, stubApi } from '@/test/render'
+import type { LibraryQuery } from './models'
 import { useLibrary } from './queries'
 
 afterEach(() => vi.unstubAllGlobals())
 
 function Names() {
   const [person, setPerson] = useState<string>()
-  const library = useLibrary({ person })
+  const [view, setView] = useState<LibraryQuery['view']>()
+  const library = useLibrary({ view, person })
   const videos = library.data?.pages.flatMap((p) => p.videos) ?? []
   return (
     <>
@@ -20,6 +22,8 @@ function Names() {
         ))}
       </ul>
       <button onClick={() => setPerson('Bob')}>Bob</button>
+      <button onClick={() => setView('duplicates')}>Duplicates</button>
+      {library.isPending && <p>Loading</p>}
       {library.hasNextPage && <button onClick={() => void library.fetchNextPage()}>more</button>}
     </>
   )
@@ -61,5 +65,42 @@ describe('useLibrary', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Bob' }))
     expect(await screen.findByText('Clip 9')).toBeInTheDocument()
     expect(asked).toEqual(['@0', 'Bob@0'])
+  })
+
+  it('keeps the old list on screen while a filter change loads', async () => {
+    let answerBob = () => {}
+    stubApi({
+      'GET /api/library': (request) => {
+        const reply = json(200, page([libraryVideo(new URL(request.url).searchParams.get('person') ? 9 : 1)], { total: 1 }))
+        if (!new URL(request.url).searchParams.get('person')) return reply
+        return new Promise((resolve) => (answerBob = () => resolve(reply)))
+      },
+    })
+    renderWithClient(<Names />)
+    expect(await screen.findByText('Clip 1')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Bob' }))
+    expect(screen.getByText('Clip 1')).toBeInTheDocument()
+    expect(screen.queryByText('Loading')).not.toBeInTheDocument()
+    answerBob()
+    expect(await screen.findByText('Clip 9')).toBeInTheDocument()
+  })
+
+  it("doesn't pass another view's list off as this one's while it loads", async () => {
+    let answerDuplicates = () => {}
+    stubApi({
+      'GET /api/library': (request) => {
+        const duplicates = new URL(request.url).searchParams.get('view') === 'duplicates'
+        const reply = json(200, page([libraryVideo(duplicates ? 7 : 1)], { total: 1 }))
+        if (!duplicates) return reply
+        return new Promise((resolve) => (answerDuplicates = () => resolve(reply)))
+      },
+    })
+    renderWithClient(<Names />)
+    expect(await screen.findByText('Clip 1')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Duplicates' }))
+    expect(await screen.findByText('Loading')).toBeInTheDocument()
+    expect(screen.queryByText('Clip 1')).not.toBeInTheDocument()
+    answerDuplicates()
+    expect(await screen.findByText('Clip 7')).toBeInTheDocument()
   })
 })
