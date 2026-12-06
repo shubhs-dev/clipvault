@@ -39,7 +39,7 @@ export function PageTabs<T extends string>({ tabs, value, param = 'tab', actions
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="max-w-full overflow-x-auto">
+        <div className="max-w-full overflow-x-auto overflow-y-hidden">
           <TabsList>
             {shown.map((t) => (
               <TabsTrigger key={t.value} value={t.value}>
