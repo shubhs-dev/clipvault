@@ -37,11 +37,12 @@ While a batch runs, an overall progress bar is pinned beneath the current file's
 done and left, a tally of outcomes (done / review / skipped / failed), elapsed time and ETA.
 
 On every poll it also looks for subtitle files sitting in the root. A subtitle is matched to
-the video with the same name, ignoring language/flag suffixes (".en", ".forced") and the
-video's [tags]: the same people (any order), title and collection, or else the same whole
-name. Only when neither finds a video does it fall back to the video's first " - " field
-appearing in the subtitle's name (clip codes like "A001C003"). Only an unambiguous 1:1 match
-is merged; anything ambiguous is left alone and retried next poll. A match is merged in with `addsub` and the file is tagged [... Sub] instead of getting
+a video by the first rule that finds one, ignoring language/flag suffixes (".en", ".forced")
+and the video's [tags]: the same name (same people, title and collection, in any order); the
+same base name; the video's title appearing in the subtitle's name, ignoring case and
+punctuation; or, last, the video's first " - " field appearing in the subtitle's name (clip
+codes like "A001C003"). Only an unambiguous 1:1 match is merged; anything ambiguous is left
+alone and retried next poll. A match is merged in with `addsub` and the file is tagged [... Sub] instead of getting
 an addsub-style " - Sub" filename suffix. This works both for a subtitle already sitting next
 to a brand-new video, and for one dropped in later for a video that's already been optimised
 and filed into a trip folder.
@@ -1407,7 +1408,14 @@ def merge_subtitles(root: Path, db: LibraryDB, args) -> list[dict]:
     matches, skipped = core.match_subtitles([v.stem for v in videos], [s.name for s in subs])
 
     for sub_name, reason in skipped.items():
-        warn(f"{sub_name}: ambiguous subtitle match ({reason}) — leaving both alone")
+        if reason == "no matching video":
+            warn(f"{escape(sub_name)}: no matching video — leaving it alone")
+        elif reason.startswith("matches"):
+            names = [escape(n) for n in core.subtitle_candidates([v.stem for v in videos], sub_name)]
+            shown = ", ".join(names[:3]) + (", …" if len(names) > 3 else "")
+            warn(f"{escape(sub_name)}: ambiguous subtitle match ({reason}: {shown}) — leaving both alone")
+        else:
+            warn(f"{escape(sub_name)}: ambiguous subtitle match ({escape(reason)}) — leaving both alone")
 
     if not matches:
         return []

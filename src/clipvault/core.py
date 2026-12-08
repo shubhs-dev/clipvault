@@ -288,6 +288,9 @@ def _subtitle_candidates(video_stems: list[str], sub: str) -> list[str]:
             if first_field(vs) and first_field(vs).lower() in sub_lower]
 
 
+subtitle_candidates = _subtitle_candidates  # public name for the CLI's skip warning
+
+
 def match_subtitles(video_stems: list[str], sub_names: list[str]) -> tuple[dict[str, str], dict[str, str]]:
     """Match subtitles to videos (see _subtitle_candidates), 1:1 only.
 

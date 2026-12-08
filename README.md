@@ -112,12 +112,17 @@ encode rather than only when a file finishes, so the ETA is meaningful even with
 files.
 
 **Subtitles** — on every poll, clipvault also looks for subtitle files sitting in the root
-and matches each one to the video with the same name — language/flag suffixes (`.en`, `.pt-BR`,
-`.forced`) and the video's `[tags]` ignored, people in any order, case and spacing ignored, as
-duplicate detection reads names. Only when no video has the same name does it fall back to the
-video's first `' - '` field appearing in the subtitle's name (clip codes like `A001C003`). Only an unambiguous 1:1 match is merged — a subtitle matching more
-than one video, or a video claimed by more than one subtitle, is left alone and retried next
-poll rather than guessed at. A match is merged in with `addsub` and tagged `[... Sub]` in the
+and matches each one to a video by the first rule that finds one, ignoring language/flag suffixes
+(`.en`, `.pt-BR`, `.forced`) and the video's `[tags]`:
+
+1. the same name — same people (any order), title and collection, as duplicate detection reads names;
+2. the same base name;
+3. the video's title appearing in the subtitle's name, ignoring case and punctuation (`alice.day.1.lakes.srt` matches `Alice - Day 1 - Lakes`);
+4. the video's first `' - '` field appearing in the subtitle's name (clip codes like `A001C003`).
+
+Only an unambiguous 1:1 match is merged — a subtitle matching more than one video, or a video
+claimed by more than one subtitle, is left alone and retried next poll rather than guessed at.
+The skip warning names the candidate videos, so you know what to rename. A match is merged in with `addsub` and tagged `[... Sub]` in the
 bracket group instead of getting `addsub -u`'s `" - Sub"` filename suffix. This works whether
 the subtitle is already there when the video is first processed, or dropped in later for a
 video that's already been optimised and filed into a trip folder — the video is found wherever
