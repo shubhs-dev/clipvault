@@ -39,11 +39,14 @@ externally upscaled file retags itself on the way back through.
 
 ## Subtitles (`core.match_subtitles`)
 
-Per subtitle, try the duplicate-detection match key, then the same base name, and only then
-"the video's first `" - "` field appears in the subtitle's name". In a People - Title -
-Collection library the first field is the people, shared by many videos, so that rule alone
-finds every subtitle ambiguous. `subtitle_base` strips language/flag suffixes (`.en`, `.pt-BR`,
-`.forced`) first. Strictly 1:1: never guess.
+Per subtitle (`core._subtitle_candidates`, public as `subtitle_candidates` for the CLI warning),
+the first rule that finds any video wins: (1) the duplicate-detection match key; (2) the same
+base name; (3) the video's title appears in the subtitle's name as whole words, ignoring case
+and punctuation, the longer of two nested titles winning; (4) the video's first `" - "` field
+appears in the subtitle's name. Rule 4 is last because in a People - Title - Collection library
+the first field is the people, shared by many videos. `subtitle_base` strips language/flag
+suffixes (`.en`, `.pt-BR`, `.forced`) first. Strictly 1:1: never guess; the skip warning names
+the candidates.
 
 ## "Already done" (`cli.already_done`)
 
