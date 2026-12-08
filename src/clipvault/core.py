@@ -239,15 +239,37 @@ def subtitle_base(sub_name: str) -> str:
     return stem
 
 
+def _words(text: str) -> str:
+    """*text* casefolded, with every run of punctuation, "_" and spaces made one space, and
+    padded with a space each end so that `in` only finds whole words ("day 1" isn't in
+    "day 10"). Empty when there are no words."""
+    words = re.sub(r"[\W_]+", " ", text.casefold()).strip()
+    return f" {words} " if words else ""
+
+
+def _title_candidates(video_stems: list[str], base: str) -> list[str]:
+    """The videos whose title appears in a subtitle's base name. A title found only as part
+    of a longer found title ("Day 1" in "Day 1 - Part 2") doesn't count."""
+    name = _words(base)
+    titles = {vs: _words(parse_name(vs).title) for vs in video_stems}
+    found = {title for title in titles.values() if title and title in name}
+    longest = {title for title in found
+               if not any(title != other and title in other for other in found)}
+    return [vs for vs, title in titles.items() if title in longest]
+
+
 def _subtitle_candidates(video_stems: list[str], sub: str) -> list[str]:
     """The videos a subtitle could belong to, by the first rule that finds any:
     1. the same video by name — people, title and collection as duplicate detection reads
        them (any order or case, tags ignored);
     2. the same base name, for names that don't follow People - Title - Collection;
-    3. the video's first " - " field appearing in the subtitle's name — the original rule,
-       for clip-code names ("A001C003 - …"). In a People - Title - Collection library the
-       first field is the people, shared by many videos, so it only decides when 1 and 2
-       find nothing."""
+    3. the video's title appearing in the subtitle's name, as whole words, whatever the
+       punctuation ("alice.day.1.lakes"); the longer of two nested titles wins. For a name
+       that doesn't follow the convention the title is the whole base name;
+    4. the video's first " - " field appearing in the subtitle's name — a last resort for
+       clip-code names ("A001C003 - …"). In a People - Title - Collection library the first
+       field is the people, shared by many videos, so it only decides when 1-3 find
+       nothing."""
     base = subtitle_base(sub)
     key = parse_name(base).key
     if key is not None:
@@ -258,6 +280,9 @@ def _subtitle_candidates(video_stems: list[str], sub: str) -> list[str]:
     by_base = [vs for vs in video_stems if normalize(parse_stem(vs).base) == wanted]
     if by_base:
         return by_base
+    by_title = _title_candidates(video_stems, base)
+    if by_title:
+        return by_title
     sub_lower = sub.lower()
     return [vs for vs in video_stems
             if first_field(vs) and first_field(vs).lower() in sub_lower]

@@ -94,6 +94,39 @@ def test_subtitles_match_their_video_by_name_not_by_people():
     assert skipped[subs[3]] == "matches 2 videos"   # falls back to the first field: shared
 
 
+TITLED = ["Alice - Day 1 - Lakes [1080p]", "Alice - Day 2 - Hills [1080p]",
+          "Alice, Bob - Beach Walk - Coast", "A001C003 - Interview"]
+
+
+@pytest.mark.parametrize("sub, video", [
+    ("Alice - Day 1.srt", TITLED[0]),
+    ("Alice - Day 1 - Lakes 1080p WEB.srt", TITLED[0]),
+    ("alice.day.1.lakes.srt", TITLED[0]),
+    ("Alice_Day_1_Lakes.srt", TITLED[0]),
+    ("Bob, Alice - Beach Walk.srt", TITLED[2]),
+    ("A001C003.srt", TITLED[3]),                    # no title found: the first field
+])
+def test_subtitles_match_by_title(sub, video):
+    assert core.match_subtitles(TITLED, [sub]) == ({sub: video}, {})
+
+
+def test_subtitle_title_matches_whole_words_only():
+    videos = ["Alice - Day 1 - Lakes", "Alice - Day 10 - Lakes"]
+    matches, _ = core.match_subtitles(videos, ["alice.day.10.srt"])
+    assert matches == {"alice.day.10.srt": videos[1]}
+
+
+def test_subtitle_longest_nested_title_wins():
+    videos = ["Alice - Day 1 - Lakes", "Alice - Day 1 - Part 2 - Lakes"]
+    matches, _ = core.match_subtitles(videos, ["alice_day_1_part_2.srt"])
+    assert matches == {"alice_day_1_part_2.srt": videos[1]}
+
+
+def test_subtitle_naming_two_titles_is_ambiguous():
+    sub = "Day 2 and Beach Walk.srt"
+    assert core.match_subtitles(TITLED, [sub]) == ({}, {sub: "matches 2 videos"})
+
+
 @pytest.mark.parametrize("name, base", [
     ("A - B - C.srt", "A - B - C"), ("A - B - C.en.srt", "A - B - C"),
     ("A - B - C.pt-BR.forced.vtt", "A - B - C"), ("Vol. 2.srt", "Vol. 2"),
