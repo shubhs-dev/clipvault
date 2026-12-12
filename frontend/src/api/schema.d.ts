@@ -1322,6 +1322,11 @@ export interface components {
             page_title?: string;
             /** Roles */
             roles?: string[] | null;
+            /**
+             * To Top
+             * @default false
+             */
+            to_top?: boolean;
         };
         /** DownloadRow */
         DownloadRow: {

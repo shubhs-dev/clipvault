@@ -351,7 +351,9 @@ class DownloadManager:
 
     # ── actions (each raises KeyError for an unknown id, ValueError for a bad request) ──
 
-    def add(self, url: str, name: str, page_title: str = "") -> Download:
+    def add(self, url: str, name: str, page_title: str = "", to_top: bool = False) -> Download:
+        """Queue a named download at the end of the waiting line, or with *to_top* at its
+        head (it starts next; one that gets a free slot straight away starts anyway)."""
         url = url.strip()
         if not url:
             raise ValueError("a URL is needed")
@@ -365,6 +367,8 @@ class DownloadManager:
             assert dl.id is not None
             self.items[dl.id] = dl
             self._submit(dl)
+            if to_top and dl in self._waiting_line():
+                self.move(dl.id, "top")
             self._bump()
             return dl
 

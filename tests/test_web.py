@@ -916,6 +916,12 @@ def test_a_waiting_download_moves_in_the_queue_and_keeps_its_place(serve, librar
     client.post(f"/api/downloads/{ids['A - Day 3 - C']}/move", {"to": "bottom"})
     assert line() == ["2", "4", "3"]
 
+    # Added to the top: at the head of the line, without a move.
+    client.post("/api/downloads", {"url": _slow(5), "name": "A - Day 5 - C", "to_top": True})
+    assert line() == ["5", "2", "4", "3"]
+    client.post(f"/api/downloads/{client.downloads()[-1]['id']}/move", {"to": "bottom"})
+    assert line() == ["2", "4", "3", "5"]
+
     running = client.post(f"/api/downloads/{ids['A - Day 0 - C']}/move", {"to": "top"})
     assert running[0] == 409 and "waiting" in running[1]["error"]
     assert client.post("/api/downloads/999/move", {"to": "top"})[0] == 404
@@ -929,4 +935,4 @@ def test_a_waiting_download_moves_in_the_queue_and_keeps_its_place(serve, librar
     client, _ = serve()
     until(lambda: len(fake_starts(rate_ytdlp)) == 5)   # the two interrupted ones resume first
     assert sorted(s["url"] for s in fake_starts(rate_ytdlp)[3:]) == [_slow(1), _slow(2)]
-    assert line() == ["4", "3"]
+    assert line() == ["4", "3", "5"]

@@ -261,6 +261,7 @@ class DownloadIn(Body):
     name: str = ""
     page_title: str = ""
     roles: list[str] | None = None
+    to_top: bool = False        # at the head of the waiting line: it starts next
 
 
 class BulkIn(Body):
@@ -738,7 +739,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
 
     @api.post("/api/downloads", status_code=HTTPStatus.CREATED, response_model=schemas.Created)
     def add_download(body: DownloadIn) -> dict[str, Any]:
-        dl = mgr.add(body.url, body.name, body.page_title)
+        dl = mgr.add(body.url, body.name, body.page_title, body.to_top)
         learn_skips(body.page_title, body.roles)
         return {"id": dl.id}
 

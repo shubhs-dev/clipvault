@@ -57,7 +57,7 @@ export const endpoints = {
   downloads: {
     seen: (url: string) =>
       unwrap(client.GET('/api/downloads/seen', { params: { query: { url } } })).then((r) => r.seen),
-    add: (body: { url: string; name: string; page_title: string; roles: Role[] | null }) =>
+    add: (body: { url: string; name: string; page_title: string; roles: Role[] | null; to_top?: boolean }) =>
       unwrap(client.POST('/api/downloads', { body })),
     bulk: (urls: string[]) => unwrap(client.POST('/api/downloads/bulk', { body: { urls } })),
     name: (id: number, body: { name: string; page_title: string; roles: Role[] | null }) =>

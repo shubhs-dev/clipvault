@@ -84,6 +84,9 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   anything else is a 409), renumbers that line from its lowest position and calls
   `Engine.reorder`, so the next free slot takes the new head. A running download has no place
   to move: an interrupted one resumes first after a restart, wherever its position.
+  `POST /api/downloads` with `to_top` (the Add form's "Add to top of queue") is `add` then
+  `move(id, "top")` under the same lock; one that gets a free slot at once just starts. A
+  bulk-pasted link takes its place when it's named, at the end.
 
 ## How many at once (`pacing.py`), and the speed cap
 

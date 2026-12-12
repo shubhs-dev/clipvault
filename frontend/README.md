@@ -96,7 +96,9 @@ the project's TypeScript 6.
   Collection on the right, a hint with Name it yourself until there's a title; Clear and Add to
   queue in a bar pinned to the bottom, above the phone's bottom nav; ⌘/Ctrl+Enter adds from any
   field (`lib/shortcut.ts`, also Many links' Fetch titles), Esc clears (not while a dialog or a
-  suggestion list is open); the queued toast has View in
+  suggestion list is open); "Add to queue" is a split button whose menu has "Add to top of
+  queue", which Shift+click and Shift+⌘/Ctrl+Enter also do (not when naming a bulk-pasted
+  link); the queued toast has View in
   Downloads, and the form starts again with the cursor in Link; the naming is `useNaming`, as
   in every naming form; once the fields are edited by hand the segments dim, with "Use the
   split again"), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads

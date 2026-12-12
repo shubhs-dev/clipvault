@@ -189,8 +189,40 @@ describe('AddForm', () => {
         name: 'Erin - TravelChannel42 - Tokyo Alleys - City Walks',
         page_title: 'TravelChannel42 - Erin - Tokyo Alleys - City Walks | DevTube',
         roles: GUESS,
+        to_top: false,
       },
     ])
+  })
+
+  it('adds to the top of the queue from the menu, Shift+click and Shift+Ctrl+Enter', async () => {
+    const asked = serve()
+    const success = vi.spyOn(toast, 'success')
+    const top = (n: number) => (asked.added[n] as { to_top: boolean }).to_top
+    const { unmount } = renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    let user = await typeTitle()
+    await user.click(screen.getByRole('button', { name: 'More ways to add' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Add to top of queue' }))
+    await vi.waitFor(() => expect(asked.added).toHaveLength(1))
+    expect(top(0)).toBe(true)
+    await vi.waitFor(() => expect(success).toHaveBeenCalledWith(expect.stringMatching(/at the top$/), undefined))
+    unmount()
+
+    const second = renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    user = await typeTitle()
+    await user.keyboard('{Shift>}')
+    await user.click(screen.getByRole('button', { name: 'Add to queue' }))
+    await user.keyboard('{/Shift}')
+    await vi.waitFor(() => expect(asked.added).toHaveLength(2))
+    expect(top(1)).toBe(true)
+    second.unmount()
+
+    renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    user = await typeTitle()
+    await user.click(screen.getByLabelText('Link'))
+    await user.keyboard('{Shift>}{Control>}{Enter}{/Control}{/Shift}')
+    await vi.waitFor(() => expect(asked.added).toHaveLength(3))
+    expect(top(2)).toBe(true)
+    success.mockRestore()
   })
 
   it('queues with Ctrl+Enter from any field, and offers the Downloads page in the toast', async () => {
