@@ -1,5 +1,6 @@
 import type { Role, Segment } from '@/api/models'
 import { Hint } from '@/components/hint'
+import { Button } from '@/components/ui/button'
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
@@ -31,6 +32,9 @@ const PRESSED: Record<Role, string> = {
 interface SegmentRolesProps {
   segments: Segment[]
   onRole: (index: number, role: Role) => void
+  /** The fields were edited by hand, so they no longer follow these roles: the segments dim,
+   * and this puts the split's name back (as picking a role does). */
+  onFollow?: () => void
 }
 
 /**
@@ -38,58 +42,68 @@ interface SegmentRolesProps {
  * skipped (the saved name's order), each role's in title order; `index` stays a segment's
  * position in the title, which is what roles are sent by.
  */
-export function SegmentRoles({ segments, onRole }: SegmentRolesProps) {
+export function SegmentRoles({ segments, onRole, onFollow }: SegmentRolesProps) {
   const ordered = segments
     .map((segment, index) => ({ segment, index }))
     .sort((a, b) => ORDER[a.segment.role] - ORDER[b.segment.role] || a.index - b.index)
 
   return (
-    <ItemGroup className="gap-1" aria-label="Segments">
-      {ordered.map(({ segment, index }) => (
-        <Item
-          key={index}
-          role="listitem"
-          size="xs"
-          data-role={segment.role}
-          className={cn('flex-nowrap py-0.5 pr-0.5', ROW[segment.role])}
-        >
-          <ItemContent className="min-w-0">
-            <Hint label={segment.site && "After the last | — usually the site's name"}>
-              <ItemTitle
-                className={cn(
-                  'line-clamp-none font-normal break-words',
-                  segment.role === 'skip' && 'text-muted-foreground line-through',
-                )}
-              >
-                {segment.text}
-              </ItemTitle>
-            </Hint>
-          </ItemContent>
-          <ItemActions>
-            <ToggleGroup
-              size="sm"
-              variant="outline"
-              spacing={0}
-              value={[segment.role]}
-              onValueChange={(value: string[]) => {
-                const role = ROLES.find((r) => r.role === value[0])?.role
-                if (role) onRole(index, role)
-              }}
-            >
-              {ROLES.map(({ role, key, label }) => (
-                <ToggleGroupItem
-                  key={role}
-                  value={role}
-                  aria-label={`${segment.text}: ${label}`}
-                  className={cn('w-8', PRESSED[role])}
+    <div className="flex flex-col gap-2">
+      {onFollow && (
+        <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>The name is edited by hand.</span>
+          <Button type="button" variant="outline" size="sm" onClick={onFollow}>
+            Use the split again
+          </Button>
+        </div>
+      )}
+      <ItemGroup className={cn('gap-1 transition-opacity', onFollow && 'opacity-60')} aria-label="Segments">
+        {ordered.map(({ segment, index }) => (
+          <Item
+            key={index}
+            role="listitem"
+            size="xs"
+            data-role={segment.role}
+            className={cn('flex-nowrap py-0.5 pr-0.5', ROW[segment.role])}
+          >
+            <ItemContent className="min-w-0">
+              <Hint label={segment.site && "After the last | — usually the site's name"}>
+                <ItemTitle
+                  className={cn(
+                    'line-clamp-none font-normal break-words',
+                    segment.role === 'skip' && 'text-muted-foreground line-through',
+                  )}
                 >
-                  {key}
-                </ToggleGroupItem>
-              ))}
-            </ToggleGroup>
-          </ItemActions>
-        </Item>
-      ))}
-    </ItemGroup>
+                  {segment.text}
+                </ItemTitle>
+              </Hint>
+            </ItemContent>
+            <ItemActions>
+              <ToggleGroup
+                size="sm"
+                variant="outline"
+                spacing={0}
+                value={[segment.role]}
+                onValueChange={(value: string[]) => {
+                  const role = ROLES.find((r) => r.role === value[0])?.role
+                  if (role) onRole(index, role)
+                }}
+              >
+                {ROLES.map(({ role, key, label }) => (
+                  <ToggleGroupItem
+                    key={role}
+                    value={role}
+                    aria-label={`${segment.text}: ${label}`}
+                    className={cn('w-8', PRESSED[role])}
+                  >
+                    {key}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </ItemActions>
+          </Item>
+        ))}
+      </ItemGroup>
+    </div>
   )
 }

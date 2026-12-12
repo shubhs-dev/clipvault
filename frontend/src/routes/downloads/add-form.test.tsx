@@ -273,6 +273,21 @@ describe('AddForm', () => {
     expect(title).toHaveValue('TravelChannel42 - Tokyo Alleys')
   })
 
+  it('dims the segments once the name is edited by hand, and can follow them again', async () => {
+    serve()
+    renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    const user = await typeTitle()
+    expect(screen.queryByText('The name is edited by hand.')).not.toBeInTheDocument()
+    const title = screen.getByLabelText('Title')
+    await user.click(title)
+    await user.keyboard('{End} (edit)')
+    expect(screen.getByText('The name is edited by hand.')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Segments' })).toHaveClass('opacity-60')
+    await user.click(screen.getByRole('button', { name: 'Use the split again' }))
+    expect(title).toHaveValue('TravelChannel42 - Tokyo Alleys')
+    expect(screen.queryByText('The name is edited by hand.')).not.toBeInTheDocument()
+  })
+
   it('colours each segment row by its role', async () => {
     serve()
     renderWithClient(<AddForm naming={null} onDone={() => {}} />)

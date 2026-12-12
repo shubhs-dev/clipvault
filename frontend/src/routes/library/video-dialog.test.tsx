@@ -157,3 +157,28 @@ describe("the video dialog", () => {
     expect(await within(dialog).findByRole("button", { name: "Open" })).toBeInTheDocument();
   });
 });
+
+describe("renaming, with the add form's naming", () => {
+  it("offers the × on a person the library doesn't know, taking them out of People and the Title", async () => {
+    api(true, {
+      "POST /api/name/fields": async (r) => {
+        const body = (await r.json()) as { people: string; title: string };
+        const people = body.people.split(", ").filter(Boolean);
+        return json(200, draft(`${body.people} - ${body.title} - Lakes`, {
+          people: people.map((text) => ({ text, match: text === "Alice" ? "exact" : "new", suggestion: "" })),
+          title: body.title,
+        }));
+      },
+      "POST /api/settings/naming/skip": record("skip", () => json(200, { ok: true, title: "Clip 7" })),
+    });
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />);
+    const people = await screen.findByLabelText("People");
+    await userEvent.type(people, ", TrailTV");
+    expect(people).toHaveValue("Alice, TrailTV");
+    await userEvent.tab();
+    await userEvent.click(await screen.findByRole("button", { name: "Ignore TrailTV" }));
+    expect(people).toHaveValue("Alice");
+    await vi.waitFor(() => expect(posted.skip).toEqual([{ text: "TrailTV", title: "Clip 7" }]));
+    expect(screen.queryByRole("button", { name: "Ignore Alice" })).not.toBeInTheDocument();
+  });
+});

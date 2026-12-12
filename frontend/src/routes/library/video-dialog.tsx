@@ -8,10 +8,9 @@ import type { VideoDetail } from "@/api/models";
 import { meQuery, useLibraryVideo } from "@/api/queries";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Hint } from "@/components/hint";
-import { NameFields } from "@/components/naming/name-fields";
-import { NamePreview } from "@/components/naming/name-preview";
+import { NamingSection } from "@/components/naming/naming-section";
 import { rememberNames } from "@/components/naming/recent";
-import { useNameForm } from "@/components/naming/use-name-form";
+import { useNaming } from "@/components/naming/use-naming";
 import {
   ResponsiveDialog,
   ResponsiveDialogBody,
@@ -156,10 +155,12 @@ function VideoDetails({
 
   const tags = v.tags.length ? ` [${v.tags.join(" ")}]` : "";
   const extension = /\.[^.]+$/.exec(v.filename)?.[0] ?? "";
-  const { form, values, edit, draft, basis, settled } = useNameForm(
-    { people: v.people.join(", "), title: v.title, collection: v.collection },
-    { path: v.path },
-  );
+  const naming = useNaming({
+    initial: { people: v.people.join(", "), title: v.title, collection: v.collection },
+    fill: "unknown",
+    path: v.path,
+  });
+  const { values, draft, settled } = naming;
   const unchanged = draft
     ? `${draft.stem}${tags}` === v.filename.replace(/\.[^.]+$/, "")
     : true;
@@ -215,22 +216,16 @@ function VideoDetails({
           aria-label="Rename"
           autoComplete="off"
           className="flex min-w-0 flex-col gap-4"
-          onSubmit={form.handleSubmit(
-            () => settled && draft?.complete && !unchanged && rename.mutate(),
-          )}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (settled && draft?.complete && !unchanged) rename.mutate();
+          }}
         >
           <h3 className="text-sm font-medium">Rename</h3>
-          <NameFields
+          <NamingSection
+            naming={naming}
             idPrefix="rename"
-            values={values}
-            onEdit={edit}
-            draft={draft}
-            basis={basis}
-          />
-          <NamePreview
-            draft={draft}
-            empty="Fill in at least one field"
-            ext={`${tags}${extension}`}
+            preview={{ empty: "Fill in at least one field", ext: `${tags}${extension}` }}
           />
           {rename.error && (
             <p className="text-destructive text-sm">{rename.error.message}</p>

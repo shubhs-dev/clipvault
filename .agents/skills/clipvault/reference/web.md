@@ -45,12 +45,27 @@ allowed. The middleware also adds `Cache-Control: no-store`, `nosniff` and
 video-helper asks what clipvault knows about the page it's on: `GET /api/check?url=&title=&people=&video_title=&collection=`
 answers `name` (the page's title split, the fields laid over it as a send would be, blanks
 filled as a download's: `with_named`, `fill_download`), `same_as` for that name, `seen` (earlier
-downloads of the link) and `active` (downloads of it still in the queue). It runs on `app`, not
+downloads of the link) and `active` (downloads of it not in the library yet: see below). It runs on `app`, not
 the session-guarded `api` router, behind the `extension` dependency: a random token
 (`config.new_extension_token`, `secrets.token_urlsafe(32)`) whose SHA-256 is all `config.json`
 keeps (`extension_token`; random, so no slow hash), compared with `hmac.compare_digest`. Settings
 makes one (shown once), replaces it or revokes it (`/api/settings/extension*`, session-guarded,
 so from the extension's origin they're refused like any other route).
+
+## Videos on their way in
+
+A video is in the library database (and so the Library tab, `same_as` and duplicate
+detection) only once the pipeline files it: a download runs in `_incoming/<id>/`, moves into
+the root (`imported`), waits there, is encoded as `<name>.processing` → `<tagged>.mp4.tmp`,
+then is filed (`video_settled` moves the download's `library_path` along). The server fills
+that gap from what it can see: `/api/library/in-progress` lists the queue's named downloads
+(`queued`, `downloading`, and `downloaded` ones waiting to be imported:
+`DownloadManager.on_the_way`) and the root's videos (`waiting`, or `encoding` while
+`.processing` or the pipeline's current file: `Library.unsorted`). Naming answers carry
+`on_the_way` (those with the name's match key), and `/api/check`'s `active` counts an imported
+download whose file is still in the root (`waiting`/`encoding`), with `on_the_way` for the same
+name from another link. ⚠️ Nothing here is stored: it's worked out from the queue and the root
+on each request, so it can't drift from the disk.
 
 ## The login (`auth.py`)
 

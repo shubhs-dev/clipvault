@@ -34,8 +34,9 @@ const FILL_INS: Record<NameField, string[]> = {
 interface NameFieldsProps {
   idPrefix: string
   values: NameValues
-  /** A typed edit, or a chip/pill choice (which can change two fields at once). */
-  onEdit: (patch: Partial<NameValues>) => void
+  /** A typed edit, or a chip/pill choice (which can change two fields at once): `how` says
+   * which, so a pick can be asked about at once and typing once it stops. */
+  onEdit: (patch: Partial<NameValues>, how?: 'typed' | 'picked') => void
   /** The server's answer for these fields (or the page title they came from). */
   draft: Draft | undefined
   /** The title the answer's `found` was worked out on: its pills apply only while the Title
@@ -219,7 +220,7 @@ export function NameFields({
           kind="people"
           placeholder={blankAs?.people ?? 'Alice, Bob'}
           value={values.people}
-          onChange={(people) => onEdit({ people })}
+          onChange={(people) => onEdit({ people }, 'typed')}
         />
         {people.length > 0 && (
           <Chips>
@@ -254,7 +255,7 @@ export function NameFields({
           id={`${idPrefix}-title`}
           value={values.title}
           placeholder={blankAs?.title}
-          onChange={(e) => onEdit({ title: e.target.value })}
+          onChange={(e) => onEdit({ title: e.target.value }, 'typed')}
         />
         <Pills label="Title suggestions">
           {takeOutPills}
@@ -271,7 +272,7 @@ export function NameFields({
           kind="collections"
           placeholder={blankAs?.collection}
           value={values.collection}
-          onChange={(collection) => onEdit({ collection })}
+          onChange={(collection) => onEdit({ collection }, 'typed')}
         />
         {draft?.collection && (
           <Chips>

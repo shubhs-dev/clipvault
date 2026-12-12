@@ -6,10 +6,10 @@ import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { MergeNote, Video } from '@/api/models'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { NameFields } from '@/components/naming/name-fields'
+import { NamingSection } from '@/components/naming/naming-section'
 import { NamePreview } from '@/components/naming/name-preview'
 import { rememberNames } from '@/components/naming/recent'
-import { useNameForm } from '@/components/naming/use-name-form'
+import { useNaming } from '@/components/naming/use-naming'
 import {
   ResponsiveDialog,
   ResponsiveDialogBody,
@@ -112,7 +112,8 @@ function MergeForm({
     enabled: ids.length >= 2,
     placeholderData: keepPreviousData,
   })
-  const { values, edit, draft, basis, settled } = useNameForm(initialName)
+  const naming = useNaming({ initial: initialName, fill: 'unknown' })
+  const { values, draft, settled } = naming
 
   const move = (from: number, to: number) =>
     setItems((list) => {
@@ -219,7 +220,7 @@ function MergeForm({
 
         <section aria-label="Name" className="flex min-w-0 flex-col gap-4">
           <NamePreview draft={draft} empty="Name the joined video" ext={plan.data?.ext} />
-          <NameFields idPrefix="merge" values={values} onEdit={edit} draft={draft} basis={basis} />
+          <NamingSection naming={naming} idPrefix="merge" preview={false} />
         </section>
       </ResponsiveDialogBody>
 

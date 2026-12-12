@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { History } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
@@ -7,12 +7,12 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
-import type { DownloadRow, Role, Seen } from '@/api/models'
-import { NameFields, type NameValues } from '@/components/naming/name-fields'
+import type { DownloadRow, Seen } from '@/api/models'
 import { NamePreview } from '@/components/naming/name-preview'
+import { NamingSection } from '@/components/naming/naming-section'
 import { rememberNames } from '@/components/naming/recent'
-import { withRole } from '@/components/naming/roles'
 import { SegmentRoles } from '@/components/naming/segment-roles'
+import { useNaming } from '@/components/naming/use-naming'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -38,13 +38,9 @@ import type { Sent } from '@/lib/sent'
 const schema = z.object({
   url: z.union([z.literal(''), z.url('Paste a whole link, starting https://')]),
   pageTitle: z.string(),
-  people: z.string(),
-  title: z.string(),
-  collection: z.string(),
 })
 type AddValues = z.infer<typeof schema>
 
-const EMPTY: NameValues = { people: '', title: '', collection: '' }
 // What the server makes of a blank field for a new download (`fill_download`, once anything
 // is named), as placeholders.
 const BLANK_AS = { people: 'Unknown', title: 'Unknown', collection: 'Clips' }
@@ -69,119 +65,32 @@ interface AddFormProps {
 
 /**
  * Paste a link and its page title; the server splits the title into segments, guesses each
- * one's role and answers with the name (`/api/name`). Clicking a role asks again with the
- * roles given. Typing in People / Title / Collection takes over from the segments: the
- * fields are then sent as they are (`/api/name/fields`). A sent link may carry people, title or
- * collection read off the page on their own: those win over the segments' answer for their
- * fields until the page title or a role changes. With a title, a blank People is saved as
- * "Unknown" and a blank Collection as "Clips" (the server fills them: `fill_download`). The
- * form holds no naming logic.
+ * one's role and answers with the name. Clicking a role asks again with the roles given;
+ * editing People / Title / Collection takes over from the segments, which then dim until
+ * "Use the split again". A sent link may carry people, title or collection read off the page
+ * on their own: they guide the split and win for their fields until the page title or a role
+ * changes. Once anything is named, a blank field is saved as Unknown (Collection: Clips). The
+ * naming itself is `useNaming`, as in every form that names a video; this form holds no
+ * naming logic.
  */
 export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onViewDownloads, autoFocus = false }: AddFormProps) {
-  const { control, handleSubmit, setValue, getValues } = useForm<AddValues>({
+  const { control, handleSubmit, getValues } = useForm<AddValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       url: naming?.url ?? reAdd?.url ?? sent?.url ?? '',
       pageTitle: naming?.page_title ?? (reAdd ? reAdd.page_title || reAdd.name || '' : (sent?.title ?? '')),
-      ...EMPTY,
     },
   })
-  // "segments": the fields show the segments' answer; "fields": the user typed in them.
-  const [mode, setMode] = useState<'segments' | 'fields'>('segments')
-  // null until the user picks a role: the server guesses.
-  const [roles, setRoles] = useState<Role[] | null>(null)
-  // Fields sent with the link, which the server lays over the segments' answer (less what was
-  // skipped before); dropped once the user picks a role or changes the page title (they then
-  // want what the segments give).
-  const [overrides, setOverrides] = useState<Partial<NameValues>>(() => (naming || reAdd ? {} : (sent?.named ?? {})))
-  const overridden = Object.keys(overrides).length > 0
   // Submitting a duplicate asks first.
   const [confirming, setConfirming] = useState(false)
 
-  const [url, pageTitle, people, title, collection] = useWatch({
-    control,
-    name: ['url', 'pageTitle', 'people', 'title', 'collection'],
+  const [url, pageTitle] = useWatch({ control, name: ['url', 'pageTitle'] })
+  const name = useNaming({
+    fill: 'download',
+    split: { pageTitle, named: naming || reAdd ? null : sent?.named },
+    onEdit,
   })
-  const typed: NameValues = { people, title, collection }
-
-  // Answers are keyed by what was asked, so one for a title since changed is never shown as
-  // the current one.
-  const askedTitle = useDebouncedValue(pageTitle, 150)
-  const hasTitle = askedTitle.trim() !== ''
-  const named = overridden ? overrides : null
-  // Something to name: a title to split, or fields sent with the link.
-  const asksName = hasTitle || overridden
-  const nameQuery = useQuery({
-    queryKey: ['name', askedTitle, roles, named],
-    // One answer per change: the fields to show and the name, blanks filled as for a download.
-    queryFn: () => endpoints.name(askedTitle, roles, named, true),
-    enabled: asksName,
-    placeholderData: keepPreviousData,
-  })
-  const nameAnswer = asksName ? nameQuery.data : undefined
-  const shown: NameValues = mode === 'segments' ? (nameAnswer?.fields ?? EMPTY) : typed
-  const fromSegments = mode === 'segments' && asksName
-
-  // Debounced as a string: a fresh object each render would never settle.
-  const askedFields = JSON.parse(useDebouncedValue(JSON.stringify(shown), 150)) as NameValues
-  const fieldsQuery = useQuery({
-    queryKey: ['name', 'fields', askedFields],
-    queryFn: async () => ({
-      asked: askedFields,
-      draft: await endpoints.nameFields({ ...askedFields, fill_download: true }),
-    }),
-    enabled: !fromSegments,
-    placeholderData: keepPreviousData,
-  })
-  // The answer to show, once it is the one for what's in the fields. Until then the last one
-  // shown stays: no blank preview, nor an older answer coming back, between a click and its
-  // answer.
-  const settled = fromSegments
-    ? nameAnswer && { draft: nameAnswer, basis: nameAnswer.fields.title }
-    : fieldsQuery.data && !fieldsQuery.isPlaceholderData
-      ? { draft: fieldsQuery.data.draft, basis: fieldsQuery.data.asked.title }
-      : undefined
-  const [last, setLast] = useState(settled)
-  if (settled && (settled.draft !== last?.draft || settled.basis !== last?.basis)) setLast(settled)
-  const { draft, basis } = settled ?? last ?? { draft: undefined, basis: undefined }
-
-  const editFields = (patch: Partial<NameValues>) => {
-    const next = { ...shown, ...patch }
-    setValue('people', next.people)
-    setValue('title', next.title)
-    setValue('collection', next.collection)
-    setMode('fields')
-    onEdit?.()
-  }
-  // A person's ×: out of the field now, and skipped from now on (the server's list, which
-  // Settings shows). The field keeps what's left.
-  const queryClient = useQueryClient()
-  const ignorePerson = (name: string) => {
-    const left = (draft?.people ?? []).map((p) => p.text).filter((p) => p !== name)
-    editFields({ people: left.join(', ') })
-    // The name comes out of the Title too, unless it was edited meanwhile.
-    const asked = shown.title
-    endpoints.rememberSkip(name, asked).then(
-      (answer) => {
-        if (answer.title !== null && getValues('title') === asked) setValue('title', answer.title)
-        return queryClient.invalidateQueries({ queryKey: ['name'] })
-      },
-      () => toast.error(`Couldn't remember to skip ${name}; it's out of this name only.`),
-    )
-  }
-  const pickRole = (index: number, role: Role) => {
-    if (!nameAnswer) return
-    setRoles(
-      withRole(
-        nameAnswer.segments.map((s) => s.role),
-        index,
-        role,
-      ),
-    )
-    setOverrides({})
-    setMode('segments')
-    onEdit?.()
-  }
+  const { draft } = name
 
   const seenUrl = useDebouncedValue(url.trim(), 250)
   const { data: seen = [] } = useQuery({
@@ -197,7 +106,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
         name: draft?.stem ?? '',
         page_title: values.pageTitle,
         // The roles go along so the server can remember what was skipped.
-        roles: nameAnswer ? nameAnswer.segments.map((s) => s.role) : null,
+        roles: name.roles,
       }
       return naming ? endpoints.downloads.name(naming.id, body) : endpoints.downloads.add({ url: values.url, ...body })
     },
@@ -220,7 +129,8 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   })
 
   const hasUrl = url.trim() !== '' || naming !== null
-  const complete = Boolean(draft?.complete)
+  // Only the answer for the name as it shows now may be saved.
+  const complete = Boolean(draft?.complete) && name.settled
   const ready = hasUrl && complete
   // "Download anyway" sends an incomplete name on purpose; Enter in a field only sends a
   // complete one, as the Add button does.
@@ -256,7 +166,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   })
 
   // Nothing to name yet: no title to work from, and no name typed.
-  const nothingYet = !hasTitle && mode === 'segments' && !overridden
+  const nothingYet = !name.hasSplit && name.following
 
   return (
     // overflow-visible: the action bar sticks to the bottom of the scroller, which a clipping
@@ -322,9 +232,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
                     onChange={(e) => {
                       field.onChange(e)
                       // A new title gets a fresh guess, and the segments drive the fields again.
-                      setRoles(null)
-                      setOverrides({})
-                      setMode('segments')
+                      name.newTitle()
                       onEdit?.()
                     }}
                   />
@@ -332,8 +240,12 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
               )}
             />
 
-            {nameAnswer && nameAnswer.segments.length > 0 && (
-              <SegmentRoles segments={nameAnswer.segments} onRole={pickRole} />
+            {name.segments.length > 0 && (
+              <SegmentRoles
+                segments={name.segments}
+                onRole={name.pickRole}
+                onFollow={name.following ? undefined : name.useSplit}
+              />
             )}
           </div>
 
@@ -350,21 +262,12 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
                   Paste the page's title and clipvault works out the name: who's in it, the title and the collection.
                   Without one, the video keeps its own title.
                 </p>
-                <Button type="button" variant="outline" size="sm" className="mt-2 self-start" onClick={() => setMode('fields')}>
+                <Button type="button" variant="outline" size="sm" className="mt-2 self-start" onClick={name.nameYourself}>
                   Name it yourself
                 </Button>
               </section>
             ) : (
-              <NameFields
-                idPrefix="add"
-                values={shown}
-                onEdit={editFields}
-                draft={draft}
-                basis={basis}
-                blankAs={BLANK_AS}
-                onIgnorePerson={ignorePerson}
-                compact
-              />
+              <NamingSection naming={name} idPrefix="add" blankAs={BLANK_AS} compact preview={false} />
             )}
           </div>
         </form>

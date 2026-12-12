@@ -97,10 +97,9 @@ the project's TypeScript 6.
   queue in a bar pinned to the bottom, above the phone's bottom nav; ⌘/Ctrl+Enter adds from any
   field (`lib/shortcut.ts`, also Many links' Fetch titles), Esc clears (not while a dialog or a
   suggestion list is open); the queued toast has View in
-  Downloads, and the form starts again with the cursor in Link; answers from `/api/name` and
-  `/api/name/fields` are queries keyed by what was asked, so a superseded answer is never shown
-  as current; until the answer for what's in the fields arrives, the last one shown stays, so
-  a click never blanks the preview or brings an older answer back), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
+  Downloads, and the form starts again with the cursor in Link; the naming is `useNaming`, as
+  in every naming form; once the fields are edited by hand the segments dim, with "Use the
+  split again"), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
   its own cache entry, so its buttons stay the same elements across updates; a right-click or
   long press offers the row's action and its ⋯ menu's), `state.ts`
   (grouping, and `paceLine`), `speed-limit.tsx` (the cap on total download speed: a select of No limit / 1 / 2 / 5 / 10 MB/s / Custom, and the "3 at once · auto · 18.2 MB/s total" line; a choice only calls `POST /api/downloads/limit`, the page shows the `pace` the state stream reports).
@@ -134,11 +133,14 @@ the project's TypeScript 6.
   form; like the merge dialog, the body scrolls above a pinned `DialogFooter` with the file's
   actions on the left and Rename, the form's submit, on the right). Merge progress is the live state's `pipeline.merges` (`components/merge-jobs.tsx`,
   also on Encoding). `useEvents()` refetches the Library when a merge finishes, the pipeline
-  files a video or the review count changes (`refreshLibraryOnChange`).
+  files a video or the review count changes (`refreshLibraryOnChange`). Above the unfiltered
+  All list, "On the way in" (`in-progress.tsx`, `/api/library/in-progress`) lists what isn't
+  filed yet: downloads in the queue and videos in the root waiting for or in the encode, with
+  live progress from the state stream; its query is keyed by the statuses that can change it.
 - Shared, for every screen:
   - `components/naming/`: `NameFields` (People / Title / Collection with library
-    autocomplete, the server's match chips (on the add form, an × on each person the library doesn't know: out of People and
-    the Title, and skipped from then on), known-name pills applied only while the title is
+    autocomplete, the server's match chips (an × on each person the library doesn't know: out
+    of People and the Title, and skipped from then on), known-name pills applied only while the title is
     the one they were worked out on (disabled in place until then), "−" pills that take
     a remembered skip, a name already in People or Collection, or a date out of the Title, the last five people and collections saved in this
     browser (`recent.ts`, localStorage; recorded from the server's verdict on each save:
@@ -148,10 +150,18 @@ the project's TypeScript 6.
     download's is only known once it's downloaded), its problems under it, `same_as`),
     `SegmentRoles`, `SuggestInput` (the first suggestion highlighted as you type; Tab or Enter
     takes the highlighted one, for the person being typed). A "did you mean" clicked is
-    remembered by the server (`/api/name/accept`). The rename and merge forms reuse `NameFields` +
-    `NamePreview` through `use-name-form.ts` (react-hook-form + zod, and the server's verdict
-    from `/api/name/fields` with `fill_unknown`, plus the video's `path` so it isn't its own
-    duplicate).
+    remembered by the server (`/api/name/accept`). Every form that names a video (add, rename,
+    Keep both, merge) runs on `useNaming` (`use-naming.ts`) and shows it with `NamingSection`
+    (`NameFields`, the ×, and `NamePreview` unless the form places it itself), so a change to
+    how naming behaves reaches them all. `useNaming` holds the naming state in one reducer:
+    the fields follow the page title's split (`/api/name`, which answers the fields with the
+    name) or what was typed (`/api/name/fields`, with `fill_download` or `fill_unknown`, and a
+    renamed video's `path` so it isn't its own duplicate). Answers are queries keyed by what
+    was asked; one shows once it is for the fields as they are (`settled`, which a form waits
+    for before saving), and until then the last one stays, so a click never blanks the preview
+    or brings an older answer back. A pick (pill, ×, role) is asked at once, typing once it
+    stops. `NamePreview` also warns of a video with the same match key on its way in
+    (`on_the_way`).
   - `components/confirm-dialog.tsx`: "preview, then confirm" for anything that changes files;
     stays open with the error if the action fails.
   - `components/thumbnail.tsx`: thumbnail + filmstrip (hover plays and scrubs with a mouse;

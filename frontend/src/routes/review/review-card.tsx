@@ -6,10 +6,9 @@ import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { ReviewItem, Video } from '@/api/models'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { NameFields } from '@/components/naming/name-fields'
-import { NamePreview } from '@/components/naming/name-preview'
+import { NamingSection } from '@/components/naming/naming-section'
 import { rememberNames } from '@/components/naming/recent'
-import { useNameForm } from '@/components/naming/use-name-form'
+import { useNaming } from '@/components/naming/use-naming'
 import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -131,10 +130,12 @@ function PreviewItem({ icon: Icon, label, video, destructive = false }: { icon: 
 /** Keep both: the parked file is renamed so it's a video of its own (its match key must
  * differ from the library copy's, which the server checks too), then goes back for filing. */
 function KeepBoth({ item, copy, decide }: { item: ReviewItem; copy: Video; decide: ReturnType<typeof useDecide> }) {
-  const { values, edit, draft, basis, settled } = useNameForm(
-    { people: item.people.join(', '), title: item.title, collection: item.collection },
-    { path: item.path },
-  )
+  const naming = useNaming({
+    initial: { people: item.people.join(', '), title: item.title, collection: item.collection },
+    fill: 'unknown',
+    path: item.path,
+  })
+  const { values, draft, settled } = naming
   const submit = useMutation({
     mutationFn: async () => {
       if (!settled || !draft?.complete) throw new Error('Fill in the name first')
@@ -160,8 +161,14 @@ function KeepBoth({ item, copy, decide }: { item: ReviewItem; copy: Video; decid
       onConfirm={() => submit.mutateAsync()}
     >
       <form className="-mx-1 flex max-h-[45dvh] flex-col gap-4 overflow-y-auto px-1 py-1" autoComplete="off" aria-label="Name this copy" onSubmit={(e) => e.preventDefault()}>
-        <NameFields idPrefix={`both-${item.id}`} values={values} onEdit={edit} draft={draft} basis={basis} />
-        <NamePreview draft={draft} empty="Fill in at least one field" ext={`${item.tags.length ? ` [${item.tags.join(' ')}]` : ''}${/\.[^.]+$/.exec(item.filename)?.[0] ?? ''}`} />
+        <NamingSection
+          naming={naming}
+          idPrefix={`both-${item.id}`}
+          preview={{
+            empty: 'Fill in at least one field',
+            ext: `${item.tags.length ? ` [${item.tags.join(' ')}]` : ''}${/\.[^.]+$/.exec(item.filename)?.[0] ?? ''}`,
+          }}
+        />
       </form>
     </ConfirmDialog>
   )
