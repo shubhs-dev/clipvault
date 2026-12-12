@@ -197,7 +197,15 @@ class FieldsIn(Body):
     title: str = ""
     collection: str = ""
     fill_unknown: bool = False
+    # The add form: a new download's blanks (no people → Unknown, no collection → Clips).
+    fill_download: bool = False
     path: str | None = None
+
+
+class AcceptIn(Body):
+    kind: str = ""
+    text: str = ""
+    spelling: str = ""
 
 
 class DownloadIn(Body):
@@ -511,6 +519,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         # The rename form previews what a rename will do, blanks filled with "Unknown".
         if body.fill_unknown:
             fields = naming.fill_unknown(*fields)
+        elif body.fill_download:
+            fields = naming.fill_download(*fields)
         draft = naming.from_fields(*fields, vocab)
         data = draft_json(draft)
         # Known people and collections sitting in the title: the rename form offers them.
@@ -518,6 +528,15 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                                draft.collection.text if draft.collection else "")
         data["same_as"] = lib.same_as(draft.stem, body.path)
         return data
+
+    @api.post("/api/name/accept", response_model=schemas.OkOut, responses=_errors(400))
+    def accept_spelling(body: AcceptIn) -> dict[str, Any]:
+        """A "did you mean" clicked: the same text is the library's spelling from now on."""
+        try:
+            mgr.accept_spelling(body.kind, body.text, body.spelling)
+        except ValueError as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
+        return {"ok": True}
 
     # ── downloads ──
 

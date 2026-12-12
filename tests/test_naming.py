@@ -97,6 +97,28 @@ def test_an_ambiguous_loose_key_suggests_nothing():
     assert vocab.person("dougdoug") == naming.Match("exact", "DougDoug")
 
 
+def test_an_accepted_suggestion_is_an_exact_match_while_the_library_has_it():
+    accepted: list[tuple[naming.NameKind, str, str]] = [
+        ("people", "Atri-oc", "Atrioc"), ("collection", "lemonade-stand", "Lemonade Stand")]
+    vocab = Vocabulary.from_spellings(["Atrioc"], ["Lemonade Stand"], accepted=accepted)
+    assert vocab.person("atri-oc") == naming.Match("exact", "Atrioc")
+    assert vocab.collection("Lemonade-Stand") == naming.Match("exact", "Lemonade Stand")
+    # Only the text accepted: another loose spelling still asks.
+    assert vocab.person("Atri oc!") == naming.Match("loose", "Atrioc")
+    # Accepted for people, not for collections.
+    assert vocab.collection("Atri-oc").kind == "new"
+    # Gone from the library (renamed): it lapses.
+    renamed = Vocabulary.from_spellings(["Atrioc2"], [], accepted=accepted)
+    assert renamed.person("Atri-oc").kind == "new"
+
+
+def test_a_new_downloads_blanks_are_unknown_and_clips_when_it_has_a_title():
+    assert naming.fill_download("", "Day 1", " ") == ("Unknown", "Day 1", "Clips")
+    assert naming.fill_download("Alice", "Day 1", "Lakes") == ("Alice", "Day 1", "Lakes")
+    assert naming.fill_download("", "", "") == ("", "", "")
+    assert naming.fill_download("Alice", " ", "") == ("Alice", " ", "")
+
+
 def test_duplicate_people_are_dropped():
     draft = naming.from_fields("Alice, alice and ALICE", "T", "C", VOCAB)
     assert [p.text for p in draft.people] == ["Alice"]

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Draft } from '@/api/models'
 import { draft } from '@/test/fixtures'
-import { renderWithClient, stubApi } from '@/test/render'
+import { json, posted, record, renderWithClient, resetPosted, stubApi } from '@/test/render'
 import { NameFields, type NameValues } from './name-fields'
 import { NamePreview } from './name-preview'
 import { RECENT_KEY, rememberNames, resetRecentCache } from './recent'
@@ -81,5 +81,65 @@ describe('the saved-as block', () => {
     renderWithClient(<NamePreview draft={undefined} empty="Named after the video's own title" />)
     expect(screen.getByText("Named after the video's own title")).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Copy the name' })).not.toBeInTheDocument()
+  })
+})
+
+describe('did you mean', () => {
+  it('takes the spelling and asks the server to remember it', async () => {
+    resetPosted()
+    stubApi({ 'POST /api/name/accept': record('accept', () => json(200, { ok: true })) })
+    const answer = draft('x', {
+      people: [
+        { text: 'Alice', match: 'exact', suggestion: '' },
+        { text: 'Atri-oc', match: 'loose', suggestion: 'Atrioc' },
+      ],
+      collection: { text: 'lemonade-stand', match: 'loose', suggestion: 'Lemonade Stand' },
+    })
+    renderWithClient(<Form initial={{ people: 'Alice, Atri-oc', title: 'T', collection: 'lemonade-stand' }} answer={answer} />)
+    await userEvent.click(screen.getByRole('button', { name: 'did you mean Atrioc?' }))
+    expect(screen.getByTestId('people')).toHaveTextContent('Alice, Atrioc')
+    await userEvent.click(screen.getByRole('button', { name: 'did you mean Lemonade Stand?' }))
+    expect(screen.getByTestId('collection')).toHaveTextContent('Lemonade Stand')
+    await vi.waitFor(() =>
+      expect(posted.accept).toEqual([
+        { kind: 'people', text: 'Atri-oc', spelling: 'Atrioc' },
+        { kind: 'collection', text: 'lemonade-stand', spelling: 'Lemonade Stand' },
+      ]),
+    )
+  })
+})
+
+describe('completing a name', () => {
+  beforeEach(() => {
+    stubApi({
+      'GET /api/suggest': (req) => {
+        const q = new URL(req.url).searchParams.get('q') ?? ''
+        const names = ['Atrioc', 'Alice', 'Lemonade Stand', 'Lakes']
+        return json(200, { suggestions: names.filter((n) => n.toLowerCase().startsWith(q.toLowerCase())) })
+      },
+    })
+  })
+
+  it('takes the first suggestion with Tab, for the name being typed, and Tab then moves on', async () => {
+    const user = userEvent.setup()
+    renderWithClient(<Form initial={{ people: '', title: 'T', collection: '' }} />)
+    await user.click(screen.getByLabelText('People'))
+    await user.keyboard('Bob, at')
+    await screen.findByRole('option', { name: 'Atrioc' })
+    await user.keyboard('{Tab}')
+    expect(screen.getByTestId('people')).toHaveTextContent('Bob, Atrioc')
+    expect(screen.getByLabelText('People')).toHaveFocus()
+    await user.keyboard('{Tab}')
+    expect(screen.getByLabelText('People')).not.toHaveFocus()
+  })
+
+  it('takes another suggestion chosen with the arrows', async () => {
+    const user = userEvent.setup()
+    renderWithClient(<Form initial={{ people: '', title: 'T', collection: '' }} />)
+    await user.click(screen.getByLabelText('Collection'))
+    await user.keyboard('l')
+    await screen.findByRole('option', { name: 'Lakes' })
+    await user.keyboard('{ArrowDown}{Tab}')
+    expect(screen.getByTestId('collection')).toHaveTextContent('Lakes')
   })
 })

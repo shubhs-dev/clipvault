@@ -33,7 +33,14 @@ function nameAnswer(roles: Role[] | null): NameOut {
   }
 }
 
-function fieldsAnswer(body: { people: string; title: string; collection: string }): Draft {
+function fieldsAnswer(asked: { people: string; title: string; collection: string; fill_download?: boolean }): Draft {
+  // The server's fill_download: blanks are Unknown and Clips when there's a title.
+  const fill = asked.fill_download && asked.title.trim() !== ''
+  const body = {
+    people: asked.people || (fill ? 'Unknown' : ''),
+    title: asked.title,
+    collection: asked.collection || (fill ? 'Clips' : ''),
+  }
   const dave = body.title.endsWith(' with Dave')
   return {
     people: body.people
@@ -319,5 +326,22 @@ describe('AddForm', () => {
     renderWithClient(<AddForm naming={null} sent={sent} onDone={() => {}} />)
     expect(screen.getByLabelText('Title')).toHaveValue('Tokyo Alleys')
     expect(screen.getByLabelText('People')).toHaveValue('')
+  })
+
+  it('saves a blank People as Unknown and a blank Collection as Clips, shown as placeholders', async () => {
+    const asked = serve()
+    const user = userEvent.setup()
+    renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    await user.type(screen.getByLabelText('Link'), 'https://devtube.example/watch/x')
+    await user.click(screen.getByRole('button', { name: 'Name it yourself' }))
+    await user.type(screen.getByLabelText('Title'), 'Day 1')
+    expect(screen.getByLabelText('People')).toHaveAttribute('placeholder', 'Unknown')
+    expect(screen.getByLabelText('Collection')).toHaveAttribute('placeholder', 'Clips')
+    await vi.waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent(/Unknown - Day 1 - Clips$/),
+    )
+    await user.click(screen.getByRole('button', { name: 'Add to queue' }))
+    await vi.waitFor(() => expect(asked.added).toHaveLength(1))
+    expect(asked.added[0]).toMatchObject({ name: 'Unknown - Day 1 - Clips' })
   })
 })

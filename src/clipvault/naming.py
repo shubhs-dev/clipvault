@@ -17,7 +17,10 @@ Names are matched against a Vocabulary two ways. An *exact* match (case and spac
 spaces missing or added: "LemonadeStand" is "Lemonade Stand") rewrites the name to the
 library's spelling. A *loose* match (also ignoring
 punctuation, inner spaces and accents: "Doug-Doug" ~ "DougDoug") only counts for guessing
-roles and offers the library's spelling as a suggestion — it's never applied silently.
+roles and offers the library's spelling as a suggestion — it's never applied silently,
+until the user accepts it: an accepted suggestion is remembered for the text as typed (exactly,
+as `normalize` keys it) and that text is an exact match from then on, for as long as the
+library still has the spelling.
 
 The Vocabulary also holds the segments the user has skipped before (by loose key), so a
 recurring "Official Video" or channel name is guessed skip next time (`skip_changes`).
@@ -41,6 +44,7 @@ from clipvault.core import FIELD_SEP, normalize, parse_name
 Role = Literal["people", "title", "collection", "skip"]
 ROLES: tuple[Role, ...] = ("people", "title", "collection", "skip")
 MatchKind = Literal["exact", "loose", "new"]
+NameKind = Literal["people", "collection"]
 
 # " - " and its typographic cousins split anywhere they stand alone; "|" splits anywhere.
 # A dash inside a word (Rent-a-Girlfriend, Day-1) is never a separator.
@@ -96,10 +100,12 @@ def _spaceless(text: str) -> str:
 
 
 class _Names:
-    """One kind of name (people or collections): exact and loose lookups to a spelling."""
+    """One kind of name (people or collections): exact and loose lookups to a spelling, and
+    the suggestions the user accepted (text as typed, `normalize`d → the library's spelling)."""
 
-    def __init__(self, names: dict[str, str]) -> None:
+    def __init__(self, names: dict[str, str], accepted: dict[str, str] | None = None) -> None:
         self.exact = names
+        self.accepted = accepted or {}
         # Names that differ only in where (or whether) there are spaces are the same name:
         # "LemonadeStand" is the library's "Lemonade Stand" — applied, not asked about.
         self.spaced: dict[str, str | None] = {}
@@ -118,6 +124,9 @@ class _Names:
 
     def match(self, name: str) -> Match:
         spelling = self.exact.get(normalize(name)) or self.spaced.get(_spaceless(name))
+        if spelling is None and normalize(name) in self.accepted:
+            # Only while the library still has it: a renamed person makes it lapse.
+            spelling = self.exact.get(normalize(self.accepted[normalize(name)]))
         if spelling is not None:
             return Match("exact", spelling)
         loose = self.loose.get(loose_key(name))
@@ -138,20 +147,25 @@ class _Names:
 @dataclass
 class Vocabulary:
     """People and collections the library already uses: normalised key → spelling. And
-    the segments the user has skipped before, by `loose_key`."""
+    the segments the user has skipped before, by `loose_key`, and the suggestions they
+    accepted (text as typed, normalised → spelling) for each kind."""
 
     people: dict[str, str] = field(default_factory=dict[str, str])
     collections: dict[str, str] = field(default_factory=dict[str, str])
     skips: frozenset[str] = frozenset()
+    accepted_people: dict[str, str] = field(default_factory=dict[str, str])
+    accepted_collections: dict[str, str] = field(default_factory=dict[str, str])
 
     def __post_init__(self) -> None:
-        self._people = _Names(self.people)
-        self._collections = _Names(self.collections)
+        self._people = _Names(self.people, self.accepted_people)
+        self._collections = _Names(self.collections, self.accepted_collections)
 
     @classmethod
     def from_spellings(cls, people: list[str], collections: list[str],
-                       skipped: list[str] | None = None) -> Vocabulary:
-        """From names as written; the first spelling of each key wins."""
+                       skipped: list[str] | None = None,
+                       accepted: list[tuple[NameKind, str, str]] | None = None) -> Vocabulary:
+        """From names as written; the first spelling of each key wins. *accepted* holds
+        (kind, text as typed, spelling) for the suggestions the user accepted."""
         p: dict[str, str] = {}
         c: dict[str, str] = {}
         for name in people:
@@ -161,7 +175,10 @@ class Vocabulary:
             if name.strip():
                 c.setdefault(normalize(name), name.strip())
         skips = frozenset(k for k in map(loose_key, skipped or []) if k)
-        return cls(p, c, skips)
+        taken: dict[NameKind, dict[str, str]] = {"people": {}, "collection": {}}
+        for kind, text, spelling in accepted or []:
+            taken[kind][normalize(text)] = spelling
+        return cls(p, c, skips, taken["people"], taken["collection"])
 
     def person(self, name: str) -> Match:
         return self._people.match(name)
@@ -356,6 +373,8 @@ def compose(segments: list[Segment], roles: list[Role],
 
 
 UNKNOWN = "Unknown"
+# A new download's collection when none is given.
+CLIPS = "Clips"
 
 
 def fill_unknown(people: str, title: str, collection: str) -> tuple[str, str, str]:
@@ -364,6 +383,23 @@ def fill_unknown(people: str, title: str, collection: str) -> tuple[str, str, st
     def fill(field: str) -> str:
         return field if field.strip() else UNKNOWN
     return fill(people), fill(title), fill(collection)
+
+
+def accepted_rows(rows: list[tuple[str, str, str]]) -> list[tuple[NameKind, str, str]]:
+    """The database's (kind, text, spelling) rows, those of a known kind."""
+    out: list[tuple[NameKind, str, str]] = []
+    for kind, text, spelling in rows:
+        if kind == "people" or kind == "collection":
+            out.append((kind, text, spelling))
+    return out
+
+
+def fill_download(people: str, title: str, collection: str) -> tuple[str, str, str]:
+    """A new download's blanks: no people is "Unknown", no collection "Clips" (a loose clip).
+    Only with a title: without one the video keeps its own title, and nothing is filled."""
+    if not title.strip():
+        return people, title, collection
+    return people if people.strip() else UNKNOWN, title, collection if collection.strip() else CLIPS
 
 
 def from_fields(people: str, title: str, collection: str,

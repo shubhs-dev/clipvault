@@ -297,7 +297,21 @@ class DownloadManager:
         with self.lock:
             people, collections = self.db.spellings()
             skipped = self.db.skipped_segments()
-        return naming.Vocabulary.from_spellings(people, collections, skipped)
+            accepted = self.db.accepted_spellings()
+        return naming.Vocabulary.from_spellings(people, collections, skipped,
+                                                naming.accepted_rows(accepted))
+
+    def accept_spelling(self, kind: str, text: str, spelling: str) -> None:
+        """The user took the library's *spelling* for *text* (a "did you mean"): take it so
+        from now on. ValueError unless that's what the library suggests for *text*."""
+        vocab = self.vocabulary()
+        if kind not in ("people", "collection"):
+            raise ValueError(f"unknown kind: {kind}")
+        match = vocab.person(text) if kind == "people" else vocab.collection(text)
+        if match.kind != "loose" or match.spelling != spelling:
+            raise ValueError(f"{spelling!r} isn't what the library suggests for {text!r}")
+        with self.lock:
+            self.db.accept_spelling(kind, text.strip(), spelling)
 
     def learn_skips(self, page_title: str, roles: list[str]) -> None:
         """A name was saved from `page_title` with these segment roles: remember the segments

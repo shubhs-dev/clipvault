@@ -142,7 +142,9 @@ the project's TypeScript 6.
     segment chip's colour), `NamePreview` (the "Will be saved as" block:
     the whole file name in monospace with Copy (no extension unless the caller knows it: a
     download's is only known once it's downloaded), its problems under it, `same_as`),
-    `SegmentRoles`, `SuggestInput`. The rename and merge forms reuse `NameFields` +
+    `SegmentRoles`, `SuggestInput` (the first suggestion highlighted as you type; Tab or Enter
+    takes the highlighted one, for the person being typed). A "did you mean" clicked is
+    remembered by the server (`/api/name/accept`). The rename and merge forms reuse `NameFields` +
     `NamePreview` through `use-name-form.ts` (react-hook-form + zod, and the server's verdict
     from `/api/name/fields` with `fill_unknown`, plus the video's `path` so it isn't its own
     duplicate).

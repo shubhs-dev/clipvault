@@ -49,7 +49,8 @@ CACHE_DIR = ".clipvault-cache"
 # 6: skipped_segments. 7: videos.fingerprint (core's content fingerprint, '' until the
 # indexer or the pipeline makes one) and duplicate_dismissals. 8: downloads.retries, the
 # automatic retries a download has had (DownloadManager.auto_retry), kept across restarts.
-SCHEMA_VERSION = 8
+# 9: accepted_spellings.
+SCHEMA_VERSION = 9
 
 # Statuses a row can have. "compressed" is a known, already-compressed file that hasn't been
 # sorted yet; "missing" is a row whose file has disappeared.
@@ -146,6 +147,20 @@ CREATE TABLE skipped_segments (
     key   TEXT PRIMARY KEY,
     text  TEXT NOT NULL,                 -- as last skipped, for showing
     at    TEXT NOT NULL
+);
+"""
+
+# Added in schema 9: "did you mean" suggestions the user accepted, so the same text is taken
+# as the library's spelling next time (naming.Vocabulary). Keyed by core.normalize of the
+# text as typed: only that spelling, not everything loosely like it.
+_ACCEPTED_SCHEMA = """
+CREATE TABLE IF NOT EXISTS accepted_spellings (
+    kind     TEXT NOT NULL,              -- 'people' or 'collection'
+    key      TEXT NOT NULL,
+    text     TEXT NOT NULL,              -- as typed, for showing
+    spelling TEXT NOT NULL,              -- the library's spelling it stands for
+    at       TEXT NOT NULL,
+    PRIMARY KEY (kind, key)
 );
 """
 
@@ -347,6 +362,10 @@ class LibraryDB:
                     self.conn.execute("ALTER TABLE downloads ADD COLUMN retries INTEGER "
                                       "NOT NULL DEFAULT 0")
                 self.conn.execute("PRAGMA user_version = 8")
+        if version < 9:
+            with self.conn:
+                self.conn.executescript(_ACCEPTED_SCHEMA)
+                self.conn.execute("PRAGMA user_version = 9")
         if version > SCHEMA_VERSION:
             raise RuntimeError(
                 f"{self.path.name} was written by a newer clipvault (schema {version}); "
@@ -700,6 +719,20 @@ class LibraryDB:
         with self.conn:
             self.conn.executemany("DELETE FROM skipped_segments WHERE key = ?",
                                   [(k,) for k in keys])
+
+    def accepted_spellings(self) -> list[tuple[str, str, str]]:
+        """(kind, text as typed, spelling) for each accepted suggestion."""
+        return [(r[0], r[1], r[2]) for r in self.conn.execute(
+            "SELECT kind, text, spelling FROM accepted_spellings ORDER BY at")]
+
+    def accept_spelling(self, kind: str, text: str, spelling: str) -> None:
+        """Take *text* as *spelling* from now on; a key accepted before takes the new one."""
+        with self.conn:
+            self.conn.execute(
+                "INSERT INTO accepted_spellings (kind, key, text, spelling, at) "
+                "VALUES (?, ?, ?, ?, ?) ON CONFLICT(kind, key) DO UPDATE SET "
+                "text = excluded.text, spelling = excluded.spelling, at = excluded.at",
+                (kind, core.normalize(text), text, spelling, _now()))
 
     def events(self, path: str | None = None) -> Iterator[sqlite3.Row]:
         if path is None:

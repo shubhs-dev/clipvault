@@ -171,6 +171,27 @@ def test_naming_with_chosen_roles_and_with_fields(serve):
     assert [s["role"] for s in data["segments"]] == ["people", "title"]   # bad roles: guessed
     _, data = client.post("/api/name/fields", {"people": "Alice", "title": "T", "collection": ""})
     assert data["problems"] == ["no collection — clipvault won't be able to sort it"]
+    _, data = client.post("/api/name/fields", {"people": "", "title": "T", "collection": "",
+                                               "fill_download": True})
+    assert data["stem"] == "Unknown - T - Clips"
+    assert data["complete"]
+
+
+def test_an_accepted_suggestion_is_applied_from_then_on(serve):
+    client, _ = serve()
+    fields = {"people": "Atri-oc", "title": "T", "collection": "Lemonade Stand"}
+    _, data = client.post("/api/name/fields", fields)
+    assert [(p["text"], p["match"]) for p in data["people"]] == [("Atri-oc", "loose")]
+    # Only what the library suggests for that text can be accepted.
+    assert client.post("/api/name/accept", {"kind": "people", "text": "Atri-oc",
+                                            "spelling": "DougDoug"})[0] == 400
+    assert client.post("/api/name/accept", {"kind": "bogus", "text": "Atri-oc",
+                                            "spelling": "Atrioc"})[0] == 400
+    assert client.post("/api/name/accept", {"kind": "people", "text": "Atri-oc",
+                                            "spelling": "Atrioc"}) == (200, {"ok": True})
+    _, data = client.post("/api/name/fields", fields)
+    assert [(p["text"], p["match"]) for p in data["people"]] == [("Atrioc", "exact")]
+    assert data["stem"] == "Atrioc - T - Lemonade Stand"
 
 
 def test_skipped_segments_are_remembered_and_forgotten(serve, fake_ytdlp):

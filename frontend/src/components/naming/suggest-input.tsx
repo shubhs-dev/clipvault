@@ -25,10 +25,12 @@ interface SuggestInputProps extends Omit<ComponentProps<'input'>, 'value' | 'onC
 /**
  * A free-text input that offers the library's people or collections as you type
  * (`/api/suggest`). The text is the value: picking a suggestion only completes the word
- * being typed.
+ * being typed. The first suggestion is highlighted as you type; Tab or Enter takes the
+ * highlighted one (the arrows move it), and Tab with none moves on as usual.
  */
 export function SuggestInput({ kind, value, onChange, onKeyDown, ...inputProps }: SuggestInputProps) {
   const [open, setOpen] = useState(false)
+  const [highlighted, setHighlighted] = useState<string | undefined>(undefined)
   const { head, word } = splitLast(kind, value)
   const query = useDebouncedValue(word.trim(), 120)
   const { data = [] } = useQuery({
@@ -39,13 +41,16 @@ export function SuggestInput({ kind, value, onChange, onKeyDown, ...inputProps }
     staleTime: 30_000,
   })
   const items = query ? data.filter((s) => s.toLowerCase() !== word.trim().toLowerCase()) : []
+  const pick = (picked: string) => onChange(kind === 'people' ? `${head}${picked}` : picked)
 
   return (
     <Combobox<string>
       items={items}
       filter={null}
       value={null}
+      autoHighlight
       onOpenChange={setOpen}
+      onItemHighlighted={(item) => setHighlighted(item ?? undefined)}
       inputValue={value}
       onInputValueChange={(text, details) => {
         // Only typing changes the text. Base UI's own writes (the picked label, or '' as the
@@ -53,7 +58,7 @@ export function SuggestInput({ kind, value, onChange, onKeyDown, ...inputProps }
         if (details.reason === 'input-change') onChange(text)
       }}
       onValueChange={(picked) => {
-        if (picked) onChange(kind === 'people' ? `${head}${picked}` : picked)
+        if (picked) pick(picked)
       }}
     >
       <ComboboxInput
@@ -65,6 +70,13 @@ export function SuggestInput({ kind, value, onChange, onKeyDown, ...inputProps }
         onKeyDown={(event) => {
           // Enter picks a suggestion while the list is open; it mustn't also submit the form.
           if (event.key === 'Enter' && open && items.length > 0) event.preventDefault()
+          // Tab completes the name (the cursor stays, for the next person); once nothing is
+          // offered, Tab moves on.
+          if (event.key === 'Tab' && !event.shiftKey && open && highlighted !== undefined && items.includes(highlighted)) {
+            event.preventDefault()
+            pick(highlighted)
+            setHighlighted(undefined)
+          }
           onKeyDown?.(event)
         }}
       />

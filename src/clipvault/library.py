@@ -587,7 +587,8 @@ class Library:
     def _draft(self, people: str, title: str, collection: str) -> naming.Draft:
         with self.lock:
             people_list, collections = self.db.spellings()
-        vocab = naming.Vocabulary.from_spellings(people_list, collections)
+            accepted = naming.accepted_rows(self.db.accepted_spellings())
+        vocab = naming.Vocabulary.from_spellings(people_list, collections, accepted=accepted)
         draft = naming.from_fields(people, title, collection, vocab)
         if draft.problems():
             raise LibraryError(draft.problems()[0])

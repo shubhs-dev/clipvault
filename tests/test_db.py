@@ -232,6 +232,20 @@ def test_upgrading_adds_the_downloads_table(tmp_path):
         assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
 
 
+def test_upgrading_a_v8_database_adds_the_accepted_spellings(tmp_path):
+    with LibraryDB.open(tmp_path) as db:
+        db.conn.execute("DROP TABLE accepted_spellings")
+        db.conn.execute("PRAGMA user_version = 8")
+        db.conn.commit()
+    with LibraryDB.open(tmp_path) as db:
+        assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        db.accept_spelling("people", "Atri-oc", "Atrioc")
+        db.accept_spelling("people", "ATRI-OC", "Atrioc")      # same key: the new text
+        db.accept_spelling("collection", "Atri-oc", "Atrioc Clips")
+        assert sorted(db.accepted_spellings()) == [
+            ("collection", "Atri-oc", "Atrioc Clips"), ("people", "ATRI-OC", "Atrioc")]
+
+
 def test_upgrading_a_v5_database_adds_the_skipped_segments(tmp_path):
     with LibraryDB.open(tmp_path) as db:
         db.conn.execute("DROP TABLE skipped_segments")

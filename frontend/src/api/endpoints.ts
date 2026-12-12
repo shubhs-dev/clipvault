@@ -15,10 +15,20 @@ export const endpoints = {
 
   name: (title: string, roles: Role[] | null) =>
     unwrap(client.POST('/api/name', { body: { title, roles } })),
-  /** `fill_unknown`: blanks become "Unknown" (a rename); `path`: the video being renamed, so
-   * it isn't reported as a duplicate of itself. */
-  nameFields: (fields: { people: string; title: string; collection: string; fill_unknown?: boolean; path?: string }) =>
-    unwrap(client.POST('/api/name/fields', { body: fields })),
+  /** `fill_unknown`: blanks become "Unknown" (a rename); `fill_download`: no people is
+   * "Unknown" and no collection "Clips" (a new download, with a title); `path`: the video being
+   * renamed, so it isn't reported as a duplicate of itself. */
+  nameFields: (fields: {
+    people: string
+    title: string
+    collection: string
+    fill_unknown?: boolean
+    fill_download?: boolean
+    path?: string
+  }) => unwrap(client.POST('/api/name/fields', { body: fields })),
+  /** A "did you mean" taken: the server takes `text` as `spelling` from now on. */
+  acceptSpelling: (body: { kind: 'people' | 'collection'; text: string; spelling: string }) =>
+    unwrap(client.POST('/api/name/accept', { body })),
   suggest: (kind: 'people' | 'collections', q: string) =>
     unwrap(client.GET('/api/suggest', { params: { query: { kind, q } } })).then((r) => r.suggestions),
 

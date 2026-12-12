@@ -45,6 +45,8 @@ const schema = z.object({
 type AddValues = z.infer<typeof schema>
 
 const EMPTY: NameValues = { people: '', title: '', collection: '' }
+// What the server makes of a blank field for a new download (`fill_download`), as placeholders.
+const BLANK_AS = { people: 'Unknown', collection: 'Clips' }
 
 function fieldsOf(answer: NameOut): NameValues {
   return {
@@ -78,7 +80,9 @@ interface AddFormProps {
  * roles given. Typing in People / Title / Collection takes over from the segments: the
  * fields are then sent as they are (`/api/name/fields`). A sent link may carry people, title or
  * collection read off the page on their own: those win over the segments' answer for their
- * fields until the page title or a role changes. The form holds no naming logic.
+ * fields until the page title or a role changes. With a title, a blank People is saved as
+ * "Unknown" and a blank Collection as "Clips" (the server fills them: `fill_download`). The
+ * form holds no naming logic.
  */
 export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onViewDownloads, autoFocus = false }: AddFormProps) {
   const { control, handleSubmit, setValue, getValues } = useForm<AddValues>({
@@ -117,18 +121,22 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
     placeholderData: keepPreviousData,
   })
   const nameAnswer = hasTitle ? nameQuery.data : undefined
-  // With overrides the name comes from the fields, not straight from the segments' answer.
-  const fromSegments = mode === 'segments' && hasTitle && !overridden
-
   const shown: NameValues =
     mode === 'segments' ? { ...(nameAnswer ? fieldsOf(nameAnswer) : EMPTY), ...overrides } : typed
+  // A blank People or Collection is filled in by the server (Unknown, Clips) when there's a
+  // title, which only the fields answer does.
+  const blanks = shown.title.trim() !== '' && (shown.people.trim() === '' || shown.collection.trim() === '')
+  // With overrides or blanks the name comes from the fields, not straight from the segments'
+  // answer.
+  const fromSegments = mode === 'segments' && hasTitle && !overridden && !blanks
+
   // Debounced as a string: a fresh object each render would never settle.
   const askedFields = JSON.parse(useDebouncedValue(JSON.stringify(shown), 150)) as NameValues
   const fieldsQuery = useQuery({
     queryKey: ['name', 'fields', askedFields],
     queryFn: async () => ({
       asked: askedFields,
-      draft: await endpoints.nameFields(askedFields),
+      draft: await endpoints.nameFields({ ...askedFields, fill_download: true }),
     }),
     enabled: !fromSegments,
     placeholderData: keepPreviousData,
@@ -323,7 +331,15 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
                 </Button>
               </section>
             ) : (
-              <NameFields idPrefix="add" values={shown} onEdit={editFields} draft={draft} basis={basis} compact />
+              <NameFields
+                idPrefix="add"
+                values={shown}
+                onEdit={editFields}
+                draft={draft}
+                basis={basis}
+                blankAs={BLANK_AS}
+                compact
+              />
             )}
           </div>
         </form>

@@ -20,6 +20,12 @@ changing the code *and* the affected rows.
   spelling without asking. Loose (`loose_key`: also accents, punctuation, every space) counts for
   the guess but only offers a suggestion; a loose key two library spellings share suggests
   nothing.
+- **Accepted suggestions** (`accepted_spellings`, schema 9): clicking "did you mean"
+  (`/api/name/accept`) remembers that text, keyed by `core.normalize` (only that spelling, not
+  everything loosely like it), as the library's spelling, per kind. It is then an exact match,
+  in every naming answer and in renames, while the library still has the spelling: a renamed
+  person or collection makes it lapse, with nothing to clean up. The server accepts only the
+  suggestion it would make for that text.
 - `Draft.problems()` checks the result with `parse_name`, so naming and the library can't drift.
 
 ### Remembered skips (`skipped_segments`, schema 6)
@@ -43,9 +49,12 @@ not by choice.
 - ⚠️ The page applies `title_without` only from an answer for the title as it is *now*: a pill
   click clears every pill until the fresh answer arrives, or a quick second click would put the
   first name back.
-- "Unknown" (any field) and "Clips" (collection) are fixed fill-ins in the page. Renaming, not
-  downloading, fills a blank field with "Unknown" (`naming.fill_unknown`, in `Library.rename` and
-  the rename preview via `fill_unknown: true`).
+- "Unknown" (any field) and "Clips" (collection) are fixed fill-ins in the page. Renaming
+  fills every blank field with "Unknown" (`naming.fill_unknown`, in `Library.rename` and the
+  rename preview via `fill_unknown: true`). The add form fills a blank People with "Unknown" and
+  a blank Collection with "Clips" (`naming.fill_download`, via `fill_download: true`), only with
+  a title: without one the video keeps its own title. Its fields stay blank, with the fill-ins
+  as placeholders, and the preview shows the filled name.
 - Both naming answers carry `same_as`: library videos with the same match key, i.e. what
   duplicate detection would replace or park.
 

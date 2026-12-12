@@ -1,5 +1,8 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { History } from 'lucide-react'
 import { Children, type ReactNode } from 'react'
+import { toast } from 'sonner'
+import { endpoints } from '@/api/endpoints'
 import type { Draft, NamedPart } from '@/api/models'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -40,6 +43,9 @@ interface NameFieldsProps {
   basis: string | undefined
   /** Tighter spacing, for a form with room for little else (the add page's side column). */
   compact?: boolean
+  /** What a blank People / Collection becomes (the add form's fill-ins), shown as the
+   * fields' placeholders. */
+  blankAs?: { people: string; collection: string }
 }
 
 /**
@@ -48,8 +54,17 @@ interface NameFieldsProps {
  * mean", new) and pills for known names the title gives away plus the fill-ins. Holds no
  * naming rules: everything shown comes from the server's answer.
  */
-export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = false }: NameFieldsProps) {
+export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = false, blankAs }: NameFieldsProps) {
   const fresh = draft !== undefined && basis === values.title
+  const queryClient = useQueryClient()
+  // A "did you mean" taken is remembered by the server, so the same text is spelt the
+  // library's way from then on (here, and in every naming answer).
+  const accept = (kind: 'people' | 'collection', text: string, spelling: string) => {
+    endpoints.acceptSpelling({ kind, text, spelling }).then(
+      () => queryClient.invalidateQueries({ queryKey: ['name'] }),
+      () => toast.error(`Couldn't remember ${spelling} for ${text}; it's used this time only.`),
+    )
+  }
   const found = fresh ? draft.found : []
 
   // A fill-in is for a field still to be named: beside one that holds a name it's noise, so it
@@ -169,7 +184,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
         <SuggestInput
           id={`${idPrefix}-people`}
           kind="people"
-          placeholder="Alice, Bob"
+          placeholder={blankAs?.people ?? 'Alice, Bob'}
           value={values.people}
           onChange={(people) => onEdit({ people })}
         />
@@ -180,11 +195,12 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
                 role="people"
                 key={`${i}-${part.text}`}
                 part={part}
-                onAccept={(spelling) =>
+                onAccept={(spelling) => {
+                  accept('people', part.text, spelling)
                   onEdit({
                     people: people.map((p) => (p === part ? spelling : p.text)).join(', '),
                   })
-                }
+                }}
               />
             ))}
           </Chips>
@@ -211,12 +227,20 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
         <SuggestInput
           id={`${idPrefix}-collection`}
           kind="collections"
+          placeholder={blankAs?.collection}
           value={values.collection}
           onChange={(collection) => onEdit({ collection })}
         />
         {draft?.collection && (
           <Chips>
-            <PartChip role="collection" part={draft.collection} onAccept={(collection) => onEdit({ collection })} />
+            <PartChip
+              role="collection"
+              part={draft.collection}
+              onAccept={(collection) => {
+                accept('collection', draft.collection!.text, collection)
+                onEdit({ collection })
+              }}
+            />
           </Chips>
         )}
         <Pills label="Collections in the title">
