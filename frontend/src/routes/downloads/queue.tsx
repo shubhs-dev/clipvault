@@ -3,10 +3,11 @@ import { CheckCheck, Download, EllipsisVertical, FolderInput, PenLine, RotateCcw
 import { memo } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
-import type { DownloadRow, DownloadStatus } from '@/api/models'
+import type { DownloadRow, DownloadStatus, MoveTo } from '@/api/models'
 import { useDownload, useLiveSelect } from '@/api/queries'
 import { EmptyState } from '@/components/empty-state'
 import { Hint } from '@/components/hint'
+import { ContextMoveItems, DropdownMoveItems, type Place } from '@/components/move-items'
 import { PageTabs } from '@/components/page-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -118,9 +119,18 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
               <EmptyState {...EMPTY[value]} />
             ) : (
               <ItemGroup className="gap-2" aria-label={DOWNLOAD_TAB_LABEL[value]}>
-                {groups[value].map((id) => (
-                  <DownloadItem key={id} id={id} onName={onName} onReAdd={onReAdd} />
-                ))}
+                {groups[value].map((id) => {
+                  const index = value === 'active' ? groups.line.indexOf(id) : -1
+                  return (
+                    <DownloadItem
+                      key={id}
+                      id={id}
+                      onName={onName}
+                      onReAdd={onReAdd}
+                      place={index < 0 ? undefined : { index, count: groups.line.length }}
+                    />
+                  )
+                })}
               </ItemGroup>
             )}
           </TabsContent>
@@ -157,8 +167,11 @@ export const DownloadItem = memo(function DownloadItem({
   id,
   onName,
   onReAdd,
+  place,
 }: {
   id: number
+  /** Where a queued download waits in the line; given, it can be moved. */
+  place?: Place
 } & QueueProps) {
   const row = useDownload(id)
   const maxRetries = useLiveSelect(maxRetriesOf)
@@ -198,6 +211,8 @@ export const DownloadItem = memo(function DownloadItem({
     ) : null
   const canReAdd = row.status === 'failed' || row.status === 'cancelled'
   const remove = () => act.mutate(() => endpoints.downloads.remove(id))
+  const movable = place !== undefined && row.status === 'queued' && place.count > 1
+  const move = (to: MoveTo) => act.mutate(() => endpoints.downloads.move(id, to))
 
   // Right-click (long press) offers the row's action and its ⋯ menu's in one place.
   return (
@@ -220,16 +235,19 @@ export const DownloadItem = memo(function DownloadItem({
             {row.retry_waiting ? 'waiting to retry' : STATUS_TEXT[row.status]}
           </Badge>
           {main}
-          {!active && (
+          {(!active || movable) && (
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" />}>
                 <EllipsisVertical />
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent align="end" className="w-44">
+                {movable && <DropdownMoveItems place={place} onMove={move} disabled={act.isPending} />}
                 {canReAdd && <DropdownMenuItem onClick={() => onReAdd(row)}>Edit and re-add</DropdownMenuItem>}
-                <DropdownMenuItem variant="destructive" disabled={act.isPending} onClick={remove}>
-                  Remove
-                </DropdownMenuItem>
+                {!active && (
+                  <DropdownMenuItem variant="destructive" disabled={act.isPending} onClick={remove}>
+                    Remove
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
@@ -248,6 +266,12 @@ export const DownloadItem = memo(function DownloadItem({
           <ContextMenuItem disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.cancel(id))}>
             Cancel
           </ContextMenuItem>
+        )}
+        {movable && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMoveItems place={place} onMove={move} disabled={act.isPending} />
+          </>
         )}
         {canReAdd && (
           <>

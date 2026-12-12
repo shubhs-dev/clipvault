@@ -60,6 +60,7 @@ class DownloadRow(Model):
     # Always sent; defaulted so the page's test fixtures written before them stay valid.
     retries: int = 0            # automatic retries so far (AutoRetry); 0 after a retry by hand
     retry_waiting: bool = False  # failed, waiting out the delay before it rejoins the queue
+    position: int = 0            # its place in the queue: the page lists the waiting ones by it
     percent: float
     speed: str
     eta: str

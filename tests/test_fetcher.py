@@ -305,3 +305,16 @@ def test_restart_running_can_put_the_last_started_back_in_line(rate_ytdlp, tmp_p
     assert starts == ["a", "b", "a", "b"]
     assert [s["url"] for s in fake_starts(rate_ytdlp)][-1] == _speed(1)
     assert fake_starts(rate_ytdlp)[-1]["offset"] > 0
+
+
+def test_reorder_changes_which_waiting_job_starts_next(rate_ytdlp, tmp_path):
+    starts: list[object] = []
+    with engine.Engine(1, on_start=lambda j: starts.append(j.id)) as eng:
+        jobs = [engine.Job(i, f"https://x/{i}?size=20000&speed=1000000", tmp_path / str(i))
+                for i in range(4)]
+        eng.slots = 0                       # clamps to 1: the first starts, the rest wait
+        futures = [eng.submit(job) for job in jobs]
+        eng.reorder([jobs[3], jobs[1]])     # the others keep their order after these
+        for future in futures:
+            assert future.result(timeout=20).returncode == 0
+    assert starts == [0, 3, 1, 2]

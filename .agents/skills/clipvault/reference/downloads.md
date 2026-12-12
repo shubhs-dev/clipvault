@@ -76,6 +76,13 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   off drops the waiting rows straight into `failed`. Rows carry `retries` and `retry_waiting`;
   `State.auto_retry` has `on`, `max_retries` and `delay`. On shutdown the waiting rows stay
   `queued`, so `start()` runs them at once.
+- **The queue's order** is `position` (schema 10): `_submit` puts a download at the end
+  (`1 + max`), and `start()` submits the queued rows by `(position, id)`. `move(id, to)`
+  (`POST /api/downloads/{id}/move`, `to` one of `core.MOVES`: top, up, down, bottom) moves one
+  in the waiting line (`_waiting_line`: queued, in the engine, not waiting out a retry delay;
+  anything else is a 409), renumbers that line from its lowest position and calls
+  `Engine.reorder`, so the next free slot takes the new head. A running download has no place
+  to move: an interrupted one resumes first after a restart, wherever its position.
 
 ## How many at once (`pacing.py`), and the speed cap
 

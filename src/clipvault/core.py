@@ -11,6 +11,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, time as dtime, timedelta
+from typing import TypeVar
 
 # ── Resolution ────────────────────────────────────────────────────────
 
@@ -658,3 +659,20 @@ def seconds_until(window: tuple[dtime, dtime], now: datetime | None = None) -> i
     if target <= now:
         target += timedelta(days=1)
     return max(1, int((target - now).total_seconds()))
+
+
+MOVES = ("top", "up", "down", "bottom")
+_T = TypeVar("_T")
+
+
+def moved(line: list[_T], item: _T, to: str) -> list[_T]:
+    """*line* with *item* moved to the `top`, `up` or `down` one place, or to the `bottom`.
+    Raises ValueError when *item* isn't in it or *to* isn't one of MOVES."""
+    if to not in MOVES:
+        raise ValueError(f"move to one of {', '.join(MOVES)}")
+    rest = list(line)
+    i = rest.index(item)
+    rest.pop(i)
+    at = {"top": 0, "up": max(0, i - 1), "down": i + 1, "bottom": len(rest)}[to]
+    rest.insert(min(at, len(rest)), item)
+    return rest

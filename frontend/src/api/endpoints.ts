@@ -1,7 +1,7 @@
 // One function per API call the page makes, each returning the server's typed answer or
 // throwing an ApiError. Writes with nothing to say send `{}` (the server takes JSON only).
 import { client, unwrap } from './client'
-import type { LibraryQuery, Role } from './models'
+import type { LibraryQuery, MoveTo, Role } from './models'
 
 const empty = { body: {} }
 
@@ -66,6 +66,9 @@ export const endpoints = {
       unwrap(client.POST('/api/downloads/{download_id}/cancel', { params: { path: { download_id: id } }, ...empty })),
     retry: (id: number) =>
       unwrap(client.POST('/api/downloads/{download_id}/retry', { params: { path: { download_id: id } }, ...empty })),
+    /** Move a download waiting in the queue (kept in the database). */
+    move: (id: number, to: MoveTo) =>
+      unwrap(client.POST('/api/downloads/{download_id}/move', { params: { path: { download_id: id } }, body: { to } })),
     remove: (id: number) =>
       unwrap(client.DELETE('/api/downloads/{download_id}', { params: { path: { download_id: id } } })),
     clear: () => unwrap(client.POST('/api/downloads/clear', empty)),
@@ -82,6 +85,8 @@ export const endpoints = {
     pause: () => unwrap(client.POST('/api/pipeline/pause', empty)),
     stop: () => unwrap(client.POST('/api/pipeline/stop', empty)),
     resume: () => unwrap(client.POST('/api/pipeline/resume', empty)),
+    /** Move a file waiting in the batch: the encoder takes them in this order. */
+    move: (file: string, to: MoveTo) => unwrap(client.POST('/api/pipeline/move', { body: { file, to } })),
     /** Forget the finished files' results (the Encoding page's Recent results). */
     clearRecent: () => unwrap(client.POST('/api/pipeline/clear-recent', empty)),
   },

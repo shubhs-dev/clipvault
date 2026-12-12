@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
-from conftest import session_cookie
+from conftest import fake_starts, session_cookie
 from fastapi.testclient import TestClient
 
 from clipvault import config
@@ -854,3 +854,44 @@ def test_queued_downloads_are_on_their_way_in_too(serve, rate_ytdlp):
     assert [(i["name"], i["stage"] in ("queued", "downloading")) for i in data["items"]] == [
         ("Erin - Day 8 - Peaks", True)]
     assert data["items"][0]["download_id"] == client.downloads()[0]["id"]
+
+
+def _slow(n: int) -> str:
+    return f"https://x/{n}?size=50000000&speed=100000"
+
+
+def test_a_waiting_download_moves_in_the_queue_and_keeps_its_place(serve, library, rate_ytdlp):
+    client, manager = serve()            # two at a time
+    for n in range(5):
+        client.post("/api/downloads", {"url": _slow(n), "name": f"A - Day {n} - C"})
+    until(lambda: len(fake_starts(rate_ytdlp)) == 2)
+    ids = {r["name"]: r["id"] for r in client.downloads()}
+
+    def line():
+        rows = [r for r in client.downloads() if r["status"] == "queued"]
+        return [r["name"][8] for r in sorted(rows, key=lambda r: r["position"])]
+
+    assert line() == ["2", "3", "4"]
+    assert client.post(f"/api/downloads/{ids['A - Day 4 - C']}/move", {"to": "top"}) == (
+        200, {"ok": True})
+    assert line() == ["4", "2", "3"]
+    client.post(f"/api/downloads/{ids['A - Day 4 - C']}/move", {"to": "down"})
+    client.post(f"/api/downloads/{ids['A - Day 3 - C']}/move", {"to": "up"})
+    assert line() == ["2", "3", "4"]
+    client.post(f"/api/downloads/{ids['A - Day 3 - C']}/move", {"to": "bottom"})
+    assert line() == ["2", "4", "3"]
+
+    running = client.post(f"/api/downloads/{ids['A - Day 0 - C']}/move", {"to": "top"})
+    assert running[0] == 409 and "waiting" in running[1]["error"]
+    assert client.post("/api/downloads/999/move", {"to": "top"})[0] == 404
+    assert client.post(f"/api/downloads/{ids['A - Day 2 - C']}/move", {"to": "first"})[0] == 400
+
+    # A freed slot goes to the head of the line, and a restart keeps the order.
+    client.post(f"/api/downloads/{ids['A - Day 0 - C']}/cancel")
+    until(lambda: len(fake_starts(rate_ytdlp)) == 3)
+    assert fake_starts(rate_ytdlp)[2]["url"] == _slow(2)
+    manager.shutdown()
+    client, _ = serve()
+    until(lambda: len(fake_starts(rate_ytdlp)) == 5)   # the two interrupted ones resume first
+    assert sorted(s["url"] for s in fake_starts(rate_ytdlp)[3:]) == [_slow(1), _slow(2)]
+    assert line() == ["4", "3"]

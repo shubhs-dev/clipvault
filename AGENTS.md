@@ -173,6 +173,8 @@ Rules (shadcn was misused in an earlier project):
 - React 19 idioms: no `React.FC`/`defaultProps`/`forwardRef` in app code; no `useEffect` for data
   fetching (TanStack Query); StrictMode on.
 - The page holds no naming logic: it asks the server (`/api/name`).
+- A list that can realistically grow long is collapsed (`CollapsibleList`: first 5, "Show all",
+  a filter from 10) unless it is its page's whole content, which pages or tabs.
 - Routes are lazy chunks (`router.tsx`, `lazyRouteComponent`) and `vite.config.ts` splits the
   shared libraries (react, base-ui, tanstack) so no chunk passes Vite's 500 kB warning.
 

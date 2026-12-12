@@ -101,10 +101,11 @@ the project's TypeScript 6.
   in every naming form; once the fields are edited by hand the segments dim, with "Use the
   split again"), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
   its own cache entry, so its buttons stay the same elements across updates; a right-click or
-  long press offers the row's action and its ⋯ menu's), `state.ts`
-  (grouping, and `paceLine`), `speed-limit.tsx` (the cap on total download speed: a select of No limit / 1 / 2 / 5 / 10 MB/s / Custom, and the "3 at once · auto · 18.2 MB/s total" line; a choice only calls `POST /api/downloads/limit`, the page shows the `pace` the state stream reports).
-- `src/routes/encoding/`: the Encoding screen, in tabs: Now (current file, what's next, Pause /
-  Stop now / Resume; `pipeline-panel.tsx`), Merges, and Results (a table with each file's size
+  long press offers the row's action and its ⋯ menu's; a queued row's menus move it in line,
+  `components/move-items.tsx`), `state.ts`
+  (grouping, the waiting line in `position` order, and `paceLine`), `speed-limit.tsx` (the cap on total download speed: a select of No limit / 1 / 2 / 5 / 10 MB/s / Custom, and the "3 at once · auto · 18.2 MB/s total" line; a choice only calls `POST /api/downloads/limit`, the page shows the `pace` the state stream reports).
+- `src/routes/encoding/`: the Encoding screen, in tabs: Now (current file, Up next with Move to
+  top / up / down / bottom on each file, Pause / Stop now / Resume; `pipeline-panel.tsx`), Merges, and Results (a table with each file's size
   before and after and the saving, from `original_size` / `compressed_size`), with Clear. The
   pipeline's state is a badge in the page header.
 - `src/routes/library/`: the Library screen. Its whole state is the URL (`search.ts`: `view`,
@@ -162,6 +163,12 @@ the project's TypeScript 6.
     or brings an older answer back. A pick (pill, ×, role) is asked at once, typing once it
     stops. `NamePreview` also warns of a video with the same match key on its way in
     (`on_the_way`).
+  - `components/collapsible-list.tsx` (`CollapsibleList`): every list that can realistically
+    grow long and isn't its page's whole content (Settings' remembered names, Up next, Merges,
+    On the way in) shows the first `COLLAPSED_COUNT` (5) with "Show all N", and a filter box
+    from `FILTER_FROM` (10). A list that is the page (Library, the download queue, Review)
+    pages or tabs instead; search results are capped. A new list gets one of these, never an
+    endless scroll.
   - `components/confirm-dialog.tsx`: "preview, then confirm" for anything that changes files;
     stays open with the error if the action fails.
   - `components/thumbnail.tsx`: thumbnail + filmstrip (hover plays and scrubs with a mouse;

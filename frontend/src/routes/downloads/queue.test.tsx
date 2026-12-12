@@ -196,4 +196,27 @@ describe('Queue under live updates', () => {
     expect(within(screen.getByTestId('download-2')).getByText('retry 1 of 5')).toBeInTheDocument()
     expect(within(screen.getByTestId('download-3')).queryByText(/retry/)).not.toBeInTheDocument()
   })
+
+  it('lists queued downloads in their place in line, and moves one from its menus', async () => {
+    const move = vi.spyOn(endpoints.downloads, 'move').mockResolvedValue({ ok: true })
+    const qc = createQueryClient()
+    const queued = (id: number, position: number) => ({ ...row(id, 'queued'), position })
+    act(() => applyState(qc, state([row(1, 'downloading', 10), queued(2, 9), queued(3, 4), queued(4, 6)])))
+    await renderQueue(qc)
+    const items = within(screen.getByRole('list', { name: 'In progress' })).getAllByRole('listitem')
+    expect(items.map((i) => i.dataset.testid)).toEqual(['download-1', 'download-3', 'download-4', 'download-2'])
+    expect(within(screen.getByTestId('download-1')).queryByRole('button', { name: 'More actions' })).toBeNull()
+
+    const user = userEvent.setup()
+    await user.click(within(screen.getByTestId('download-3')).getByRole('button', { name: 'More actions' }))
+    const menu = await screen.findByRole('menu')
+    const enabled = within(menu).getAllByRole('menuitem').filter((m) => !m.hasAttribute('data-disabled'))
+    expect(enabled.map((m) => m.textContent)).toEqual(['Move down', 'Move to bottom']) // first in line
+    await user.click(within(menu).getByRole('menuitem', { name: 'Move to bottom' }))
+    expect(move).toHaveBeenCalledWith(3, 'bottom')
+
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('download-2') })
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to top' }))
+    expect(move).toHaveBeenCalledWith(2, 'top')
+  })
 })

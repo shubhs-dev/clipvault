@@ -34,6 +34,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from clipvault import core
+
 RECENT = 30
 MERGE_STATES = ("queued", "running", "done", "failed", "unverified", "stopped", "discarded")
 
@@ -98,6 +100,19 @@ class PipelineStatus:
             self.state, self.detail = "encoding", ""
             self.batch_total, self.batch_done = len(files), 0
             self.waiting = list(files)
+        self._changed()
+
+    def next_file(self) -> str | None:
+        """The batch's next file, in the order the page may have changed; None when done."""
+        with self._lock:
+            return self.waiting[0] if self.waiting else None
+
+    def move(self, name: str, to: str) -> None:
+        """Move a file waiting in the batch (core.MOVES). Raises ValueError when it isn't."""
+        with self._lock:
+            if name not in self.waiting:
+                raise ValueError(f"{name} isn't waiting to be encoded")
+            self.waiting = core.moved(self.waiting, name, to)
         self._changed()
 
     def begin_file(self, name: str) -> None:

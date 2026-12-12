@@ -2177,9 +2177,10 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
                 status.begin_batch([v.name for v in videos])
                 try:
                     with BatchDisplay(len(videos), status) as display:
-                        for v in videos:
-                            if status.paused:
-                                break   # the rest stay in the root until resumed
+                        # In the batch's order, which the page can change as it goes.
+                        by_name = {v.name: v for v in videos}
+                        while not status.paused and (name := status.next_file()) is not None:
+                            v = by_name[name]   # a pause leaves the rest in the root
                             status.begin_file(v.name)
                             result = process(v, root, db, plan, args, display)
                             display.finish(result)

@@ -185,9 +185,9 @@ class DownloadManager:
                     dl.status = "queued"
                     self.db.save_download(dl)
                 self.items[dl.id] = dl
-            for dl in self.items.values():
+            for dl in sorted(self.items.values(), key=lambda d: (d.position, d.id or 0)):
                 if dl.status == "queued":
-                    self._submit(dl)
+                    self._submit(dl, keep_place=True)
                 elif dl.status == "naming" and not dl.page_title:
                     self._fetch_title(dl)
             self._bump()
@@ -407,6 +407,30 @@ class DownloadManager:
             self._requeue(dl)
             self._bump()
 
+    def move(self, download_id: int, to: str) -> None:
+        """Move a download waiting in the queue: to the `top` (it starts next), `up` or
+        `down` one place, or to the `bottom`. The order is kept in the database, so a restart
+        starts them in it. Running downloads aren't touched."""
+        with self.lock:
+            line = self._waiting_line()
+            dl = self.items[download_id]
+            if dl not in line:
+                raise ValueError("only a download waiting in the queue can be moved")
+            line = core.moved(line, dl, to)
+            first = min(d.position for d in line)
+            for n, item in enumerate(line):
+                if item.position != first + n:
+                    item.position = first + n
+                    self.db.save_download(item)
+            self.engine.reorder([self.jobs[d.id] for d in line if d.id is not None])
+            self._bump()
+
+    def _waiting_line(self) -> list[Download]:
+        """The downloads waiting for a slot, in the order they'll start."""
+        line = [d for d in self.items.values()
+                if d.status == "queued" and d.id in self.jobs and d.id not in self.retry_timers]
+        return sorted(line, key=lambda d: (d.position, d.id or 0))
+
     def retry_failed(self) -> int:
         """Retry every failed download, in the order they were added. Returns how many."""
         with self.lock:
@@ -625,8 +649,13 @@ class DownloadManager:
 
     # ── the engine ──
 
-    def _submit(self, dl: Download) -> None:
+    def _submit(self, dl: Download, keep_place: bool = False) -> None:
+        """Into the engine's line: at the back (its `position` after every other's), or
+        where it was (*keep_place*: loading the queue at start)."""
         assert dl.id is not None
+        if not keep_place:
+            dl.position = 1 + max((d.position for d in self.items.values()), default=0)
+            self.db.save_download(dl)
         self.live[dl.id] = _Live()
         job = fetcher.Job(id=dl.id, url=dl.url, folder=self.staging / str(dl.id),
                           name=dl.name or None)
@@ -743,6 +772,7 @@ class DownloadManager:
                     "library_path": dl.library_path, "added_at": dl.added_at,
                     "fetching": i in self.fetching,
                     "retries": dl.retries, "retry_waiting": i in self.retry_timers,
+                    "position": dl.position,
                     "percent": 100.0 if dl.status in ("downloaded", "imported") else live.percent,
                     "speed": live.speed if dl.status == "downloading" else "",
                     "eta": live.eta if dl.status == "downloading" else "",

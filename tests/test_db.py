@@ -385,3 +385,15 @@ def test_upgrading_a_v7_database_adds_download_retries(tmp_path):
     with LibraryDB.open(tmp_path) as db:
         assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert db.downloads()[0].retries == 0
+
+
+def test_upgrading_a_v9_database_keeps_the_queue_in_the_order_it_was_added(tmp_path):
+    with LibraryDB.open(tmp_path) as db:
+        for name in ("A", "B"):
+            db.save_download(Download(f"https://x/{name}", name))
+        db.conn.execute("ALTER TABLE downloads DROP COLUMN position")
+        db.conn.execute("PRAGMA user_version = 9")
+        db.conn.commit()
+    with LibraryDB.open(tmp_path) as db:
+        assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert [(d.name, d.position) for d in db.downloads()] == [("A", 1), ("B", 2)]

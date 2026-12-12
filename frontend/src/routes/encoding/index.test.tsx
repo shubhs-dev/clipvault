@@ -76,7 +76,22 @@ describe('the Encoding page', () => {
     const list = screen.getByRole('list', { name: 'Up next' })
     expect(within(list).getAllByRole('listitem')).toHaveLength(5)
     for (const f of waiting) expect(within(list).getByText(f)).toBeInTheDocument()
-    expect(screen.queryByText(/and \d+ more/)).not.toBeInTheDocument()
+  })
+
+  it('collapses a long Up next, and moves a file from its menu', async () => {
+    const user = userEvent.setup()
+    stubApi({ 'POST /api/pipeline/move': record('move', () => json(200, { ok: true })) })
+    const waiting = Array.from({ length: 12 }, (_, i) => `clip ${i}.mp4`)
+    await renderPage(state(pipeline({ waiting })))
+    const list = screen.getByRole('list', { name: 'Up next' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(5)
+    await user.click(screen.getByRole('button', { name: 'Show all 12' }))
+    expect(within(list).getAllByRole('listitem')).toHaveLength(12)
+    await user.type(screen.getByRole('searchbox', { name: 'Filter up next' }), 'clip 11')
+    const only = within(screen.getByRole('list', { name: 'Up next' })).getByRole('listitem')
+    await user.click(within(only).getByRole('button', { name: 'Move clip 11.mp4' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Move to top' }))
+    await vi.waitFor(() => expect(posted.move).toEqual([{ file: 'clip 11.mp4', to: 'top' }]))
   })
 
   it('opens on Now, with the state in the header and Pause in the toolbar', async () => {

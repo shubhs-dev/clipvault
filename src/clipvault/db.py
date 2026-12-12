@@ -50,7 +50,7 @@ CACHE_DIR = ".clipvault-cache"
 # indexer or the pipeline makes one) and duplicate_dismissals. 8: downloads.retries, the
 # automatic retries a download has had (DownloadManager.auto_retry), kept across restarts.
 # 9: accepted_spellings.
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 
 # Statuses a row can have. "compressed" is a known, already-compressed file that hasn't been
 # sorted yet; "missing" is a row whose file has disappeared.
@@ -193,6 +193,7 @@ class Download:
     updated_at: str = ""
     cleared: int = 0          # taken off the page's list, kept as history
     retries: int = 0          # automatic retries since it was added or last retried by hand
+    position: int = 0         # its place in the download queue (lower starts sooner)
     id: int | None = None
 
 
@@ -366,6 +367,15 @@ class LibraryDB:
             with self.conn:
                 self.conn.executescript(_ACCEPTED_SCHEMA)
                 self.conn.execute("PRAGMA user_version = 9")
+        if version < 10:
+            # The queue's order, which the page can change: until now it was the order added.
+            columns = {r[1] for r in self.conn.execute("PRAGMA table_info(downloads)")}
+            with self.conn:
+                if "position" not in columns:
+                    self.conn.execute("ALTER TABLE downloads ADD COLUMN position INTEGER "
+                                      "NOT NULL DEFAULT 0")
+                    self.conn.execute("UPDATE downloads SET position = id")
+                self.conn.execute("PRAGMA user_version = 10")
         if version > SCHEMA_VERSION:
             raise RuntimeError(
                 f"{self.path.name} was written by a newer clipvault (schema {version}); "

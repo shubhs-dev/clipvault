@@ -195,7 +195,8 @@ def _noop(*_args: object) -> None:
 
 
 class Engine:
-    """Run jobs `slots` at a time, first come first served. `slots` can change while it runs:
+    """Run jobs `slots` at a time, in the waiting line's order (first come first served,
+    unless reorder() changes it). `slots` can change while it runs:
     raising it starts waiting jobs at once, lowering it never stops a running one (nothing new
     starts until fewer than `slots` run). Only restart_running(keep=…) stops a running one to
     put it back in line. Use as a context manager; leaving it cancels anything still
@@ -261,6 +262,14 @@ class Engine:
             self._waiting.append((job, future))
             self._pump()
         return future
+
+    def reorder(self, order: list[Job]) -> None:
+        """Put the waiting jobs in *order* first, in that order; any others keep theirs after
+        them. Running jobs aren't touched."""
+        with self._lock:
+            rank = {id(job): i for i, job in enumerate(order)}
+            self._waiting = deque(sorted(self._waiting,
+                                         key=lambda pair: rank.get(id(pair[0]), len(rank))))
 
     def cancel(self, job: Job) -> None:
         """Stop a job: a running one is terminated, a waiting one never starts (it reports

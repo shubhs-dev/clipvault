@@ -118,6 +118,10 @@ How the pipeline loop (main thread) and the page (server threads) see each other
 reports states, the batch, the current file and each result; the page pauses, stops or resumes,
 and clears the recent results (`recent`, the last `RECENT` = 30, in memory only).
 
+- The batch's order is `waiting`: the loop takes `next_file()` each time, not the scan's list,
+  so `move(name, to)` (`POST /api/pipeline/move`, `core.MOVES`; a file not waiting is a 409)
+  changes which file is encoded next. It lives in memory only: the next scan starts in name
+  order again.
 - The loop waits between polls with `status.sleep()`, which a resume cuts short.
 - Stop now sets `status.cancel`, the Event passed to `transcode(cancel=...)`. A stopped file is
   renamed back from `.processing` and returns `status: "stopped"`, not a failure; the CPU retry

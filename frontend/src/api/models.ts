@@ -7,6 +7,8 @@ type Schemas = components['schemas']
 export type State = Schemas['State']
 export type DownloadRow = Schemas['DownloadRow']
 export type DownloadStatus = DownloadRow['status']
+/** Where a waiting download or file goes in its line. */
+export type MoveTo = Schemas['MoveIn']['to']
 export type Overall = Schemas['Overall']
 export type Pipeline = Schemas['Pipeline']
 export type InProgress = Schemas['InProgress']

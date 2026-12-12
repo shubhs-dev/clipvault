@@ -9,6 +9,8 @@ export interface Groups {
   waiting: number[]
   failed: number[]
   done: number[]
+  /** The queued downloads waiting for a slot, in the order they'll start: they can move. */
+  line: number[]
 }
 
 /** Which rows go in which group, by id: the list re-renders only when this changes, and each
@@ -22,12 +24,16 @@ export function groupDownloads(state: State): Groups {
     waiting: [],
     failed: [],
     done: [],
+    line: [],
   }
   const running = state.downloads.filter((d) => d.status === 'downloading')
   // A failed download waiting out its automatic retry's delay rejoins the back of the queue.
-  const queued = state.downloads.filter((d) => d.status === 'queued' && !d.retry_waiting)
+  const queued = state.downloads
+    .filter((d) => d.status === 'queued' && !d.retry_waiting)
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.id - b.id)
   const retrying = state.downloads.filter((d) => d.status === 'queued' && d.retry_waiting)
   groups.active = [...running, ...queued, ...retrying].map((d) => d.id)
+  groups.line = queued.map((d) => d.id)
   for (const d of state.downloads) {
     if (d.status === 'naming') groups.naming.push(d.id)
     else if (d.status === 'downloaded') groups.waiting.push(d.id)

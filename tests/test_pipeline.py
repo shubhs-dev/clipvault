@@ -39,6 +39,16 @@ def test_a_batch_is_reported_file_by_file():
     assert changes
 
 
+def test_a_waiting_file_moves_in_the_batch():
+    status = PipelineStatus()
+    status.begin_batch(["a.mp4", "b.mp4", "c.mp4"])
+    status.begin_file("a.mp4")
+    status.move("c.mp4", "top")
+    assert status.next_file() == "c.mp4" and status.snapshot()["waiting"] == ["c.mp4", "b.mp4"]
+    with pytest.raises(ValueError):
+        status.move("a.mp4", "bottom")       # being encoded: not in the line
+
+
 def test_resume_cuts_the_wait_short_and_stop_cancels():
     status = PipelineStatus()
     status.stop_now()
@@ -112,6 +122,17 @@ def test_pause_stop_and_resume_over_http(server):
     assert state["pipeline"]["settings"] == {"interval": 30}
 
 
+def test_moving_a_file_over_http(server):
+    status = PipelineStatus()
+    srv = server(status)
+    status.begin_batch(["a.mp4", "b.mp4"])
+    assert _call(srv, "POST", "/api/pipeline/move", {"file": "b.mp4", "to": "up"})[0] == 200
+    assert _call(srv, "GET", "/api/state")[1]["pipeline"]["waiting"] == ["b.mp4", "a.mp4"]
+    status_code, data = _call(srv, "POST", "/api/pipeline/move", {"file": "z.mp4", "to": "up"})
+    assert status_code == 409 and "isn't waiting" in data["error"]
+    assert _call(srv, "POST", "/api/pipeline/move", {"file": "a.mp4", "to": "x"})[0] == 400
+
+
 def test_download_only_has_no_pipeline(server):
     srv = server(None)
     assert _call(srv, "GET", "/api/state")[1]["pipeline"] is None
@@ -178,6 +199,26 @@ def test_the_loop_reports_each_file_and_where_it_went(tmp_path, make_video, monk
     assert snap["batch_total"] == 1 and snap["batch_done"] == 1
     assert snap["recent"][0]["status"] == "sorted"
     assert settled == [("Alice - Day 1 - Lakes.mp4", "Lakes/Alice - Day 1 - Lakes [480p].mp4")]
+
+
+@needs("ffmpeg", "ffprobe")
+def test_the_loop_encodes_in_the_order_the_page_sets(tmp_path, make_video, monkeypatch):
+    root = tmp_path / "lib"
+    for day in (1, 2, 3):
+        make_video(root / f"Alice - Day {day} - Lakes.mp4", "640x480", seconds=1)
+    status = PipelineStatus()
+    order: list[str] = []
+
+    def process(v, *_):
+        if not order:                          # while the first encodes, the page moves one
+            status.move("Alice - Day 3 - Lakes.mp4", "top")
+        order.append(v.name)
+        return {"file": v.name, "status": "skipped", "reason": "test"}
+    monkeypatch.setattr(clipvault, "process", process)
+    args = clipvault.build_parser().parse_args([str(root), "-O", "-S", "-g", "cpu"])
+    with LibraryDB.open(root) as db:
+        clipvault.run(root, db, args, status)
+    assert [n[12] for n in order] == ["1", "3", "2"]
 
 
 @needs("ffmpeg", "ffprobe", "HandBrakeCLI")

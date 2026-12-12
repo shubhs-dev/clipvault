@@ -1,13 +1,17 @@
 import { useMutation } from '@tanstack/react-query'
-import { Clapperboard, HardDrive, OctagonX, Pause, Play } from 'lucide-react'
+import { Clapperboard, EllipsisVertical, HardDrive, OctagonX, Pause, Play } from 'lucide-react'
 import { endpoints } from '@/api/endpoints'
-import type { Pipeline, RecentFile } from '@/api/models'
+import type { MoveTo, Pipeline, RecentFile } from '@/api/models'
+import { CollapsibleList } from '@/components/collapsible-list'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { EmptyState } from '@/components/empty-state'
+import { ContextMoveItems, DropdownMoveItems } from '@/components/move-items'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemTitle } from '@/components/ui/item'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemTitle } from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { clockTime, humanSize, humanTimeLeft } from '@/lib/format'
@@ -134,19 +138,50 @@ export function PipelineNow({ pipeline: p }: { pipeline: Pipeline }) {
 
 /** The whole queue of files waiting to be encoded, in the order they'll run. */
 function UpNext({ waiting }: { waiting: string[] }) {
+  const move = useMutation({
+    mutationFn: ({ file, to }: { file: string; to: MoveTo }) => endpoints.pipeline.move(file, to),
+  })
   return (
     <section className="flex flex-col gap-2">
       <h3 className="text-muted-foreground text-xs font-medium">Up next ({waiting.length})</h3>
-      <ItemGroup className="gap-2" aria-label="Up next">
-        {waiting.map((file, i) => (
-          <Item key={`${i}-${file}`} variant="outline" size="sm" role="listitem">
-            <ItemContent className="min-w-0">
-              <ItemTitle className="line-clamp-none break-words">{file}</ItemTitle>
-            </ItemContent>
-            <ItemActions className="text-muted-foreground text-xs tabular-nums">#{i + 1}</ItemActions>
-          </Item>
-        ))}
-      </ItemGroup>
+      <CollapsibleList
+        items={waiting}
+        label="Up next"
+        filterText={(file) => file}
+        render={(file, i) => {
+          const place = { index: i, count: waiting.length }
+          const onMove = (to: MoveTo) => move.mutate({ file, to })
+          return (
+            <ContextMenu key={file}>
+              <ContextMenuTrigger render={<Item variant="outline" size="sm" role="listitem" />}>
+                <ItemContent className="min-w-0">
+                  <ItemTitle className="line-clamp-none break-words">{file}</ItemTitle>
+                </ItemContent>
+                <ItemActions className="text-muted-foreground text-xs tabular-nums">
+                  #{i + 1}
+                  {waiting.length > 1 && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={<Button size="icon-sm" variant="ghost" aria-label={`Move ${file}`} />}
+                      >
+                        <EllipsisVertical />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-44">
+                        <DropdownMoveItems place={place} onMove={onMove} disabled={move.isPending} />
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
+                </ItemActions>
+              </ContextMenuTrigger>
+              {waiting.length > 1 && (
+                <ContextMenuContent className="w-48">
+                  <ContextMoveItems place={place} onMove={onMove} disabled={move.isPending} />
+                </ContextMenuContent>
+              )}
+            </ContextMenu>
+          )
+        }}
+      />
     </section>
   )
 }

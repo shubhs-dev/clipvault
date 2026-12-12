@@ -38,7 +38,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from http import HTTPStatus
 from importlib.resources import files
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 import anyio
@@ -222,6 +222,15 @@ class NameIn(Body):
 class SkipIn(Body):
     text: str = ""
     title: str | None = None
+
+
+class MoveIn(Body):
+    """Where a waiting download or file goes in its line."""
+    to: Literal["top", "up", "down", "bottom"]
+
+
+class MoveFileIn(MoveIn):
+    file: str
 
 
 class ForgetIn(Body):
@@ -742,6 +751,13 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         mgr.retry(download_id)
         return {"ok": True}
 
+    @api.post("/api/downloads/{download_id}/move", response_model=schemas.OkOut,
+              responses=_errors(400, 404, 409))
+    def move_download(download_id: int, body: MoveIn) -> dict[str, Any]:
+        """Move a download waiting in the queue: top (next to start), up, down, bottom."""
+        mgr.move(download_id, body.to)
+        return {"ok": True}
+
     @api.post("/api/downloads/{download_id}/cancel", response_model=schemas.OkOut)
     def cancel(download_id: int, _: Empty) -> dict[str, Any]:
         mgr.cancel(download_id)
@@ -773,6 +789,12 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     @api.post("/api/pipeline/resume", response_model=schemas.OkOut)
     def resume(_: Empty) -> dict[str, Any]:
         pipeline().resume()
+        return {"ok": True}
+
+    @api.post("/api/pipeline/move", response_model=schemas.OkOut, responses=_errors(400, 409))
+    def move_file_in_batch(body: MoveFileIn) -> dict[str, Any]:
+        """Move a file waiting to be encoded: top (encoded next), up, down, bottom."""
+        pipeline().move(body.file, body.to)
         return {"ok": True}
 
     @api.post("/api/pipeline/clear-recent", response_model=schemas.OkOut)

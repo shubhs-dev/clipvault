@@ -314,3 +314,20 @@ def test_content_groups_join_matches_of_similar_length_only():
              (9, other, 300.0)]
     # 4 is the same picture at another length (frames don't line up): not grouped.
     assert core.content_groups(items) == [[1, 3, 5], [8, 9]]
+
+
+@pytest.mark.parametrize(("to", "expected"), [
+    ("top", ["c", "a", "b", "d"]), ("up", ["a", "c", "b", "d"]),
+    ("down", ["a", "b", "d", "c"]), ("bottom", ["a", "b", "d", "c"]),
+])
+def test_moved(to, expected):
+    assert core.moved(["a", "b", "c", "d"], "c", to) == expected
+
+
+def test_moved_keeps_the_ends_and_refuses_what_isnt_there():
+    assert core.moved(["a", "b"], "a", "up") == ["a", "b"]
+    assert core.moved(["a", "b"], "b", "down") == ["a", "b"]
+    with pytest.raises(ValueError):
+        core.moved(["a"], "z", "top")
+    with pytest.raises(ValueError):
+        core.moved(["a"], "a", "sideways")

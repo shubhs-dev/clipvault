@@ -20,7 +20,7 @@ video look new.
 
 ## Schema and migrations
 
-`PRAGMA user_version`, `SCHEMA_VERSION = 9`. ⚠️ A schema change is a new step in
+`PRAGMA user_version`, `SCHEMA_VERSION = 10`. ⚠️ A schema change is a new step in
 `_migrate_schema`, never an edit to `_SCHEMA` (existing libraries only run the steps).
 
 |Version|Adds|
@@ -33,6 +33,7 @@ video look new.
 |7|`videos.fingerprint`, `duplicate_dismissals`|
 |8|`downloads.retries` (auto retry, `downloads.md`)|
 |9|`accepted_spellings` (`naming-and-parts.md`)|
+|10|`downloads.position`, the queue's order (`downloads.md`); the step numbers existing rows by `id`|
 
 The v2 step rewrites rows through today's columns, so it adds the fingerprint column first
 (`_add_fingerprint_column`, idempotent).
