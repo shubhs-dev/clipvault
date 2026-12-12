@@ -35,6 +35,7 @@ import socket
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from dataclasses import asdict
 from http import HTTPStatus
 from importlib.resources import files
 from pathlib import Path
@@ -61,7 +62,7 @@ from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager, check_limit, url_key
 from clipvault.index import Indexer
 from clipvault.library import Library, LibraryError
-from clipvault.status import PipelineStatus
+from clipvault.status import DiskMeter, PipelineStatus
 from clipvault.update import current_version
 
 DEFAULT_PORT = 8642
@@ -279,6 +280,13 @@ class CheckBatchIn(Body):
 
 class LimitIn(Body):
     limit_mbps: float | None = None   # MB/s; null or 0 clears the cap
+
+
+class DiskWarnIn(Body):
+    low_percent: float = Field(ge=0, le=100)
+    low_gb: float = Field(ge=0)
+    critical_percent: float = Field(ge=0, le=100)
+    critical_gb: float = Field(ge=0)
 
 
 class AutoRetryIn(Body):
@@ -776,6 +784,18 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         """Put every failed download back in the queue, their retry counts reset."""
         return {"retried": mgr.retry_failed()}
 
+    @api.post("/api/settings/disk", response_model=schemas.DiskWarn)
+    def set_disk_warn(body: DiskWarnIn) -> dict[str, Any]:
+        """When the page warns about free space. Warnings only: nothing ever waits for space."""
+        if body.critical_percent > body.low_percent or body.critical_gb > body.low_gb:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "the critical limits must be below the low ones")
+        limits = core.DiskWarn(body.low_percent, body.low_gb, body.critical_percent,
+                               body.critical_gb)
+        config.set_disk_warn(limits, srv.auth.folder)
+        srv.disk.set_warn(limits)
+        mgr.notify()
+        return asdict(limits)
+
     @api.post("/api/downloads/auto-retry", response_model=schemas.AutoRetryOut)
     def set_auto_retry(body: AutoRetryIn) -> dict[str, Any]:
         """Turn automatic retries of failed downloads on or off. It's kept in config.json;
@@ -1061,6 +1081,16 @@ class ClipvaultServer:
         except config.ConfigError as exc:
             warn(f"{exc} — failed downloads won't be retried automatically")
         self.pipeline = pipeline   # None in download-only mode
+        # The library's disk, and the download folder's when it's elsewhere.
+        folders = [("Downloads", manager.target)] if manager.download_only else [
+            (manager.library.name or str(manager.library), manager.library),
+            ("Downloads", manager.target)]
+        limits: core.DiskWarn | None = None
+        try:
+            limits = config.disk_warn(self.auth.folder)
+        except config.ConfigError:
+            pass   # an unreadable config.json is reported where it matters
+        self.disk = DiskMeter(folders, limits)
         self.library = Library(manager.library, manager.db, manager.lock, pipeline)
         self.stopping = threading.Event()
         self.indexer: Indexer | None = None   # set by whoever runs one
@@ -1124,6 +1154,7 @@ class ClipvaultServer:
         state["pipeline"] = self.pipeline.snapshot() if self.pipeline is not None else None
         state["review_count"] = self.library.review_count()
         state["index"] = self.indexer.snapshot() if self.indexer is not None else None
+        state["disk"] = {"disks": self.disk.snapshot(), "warn": asdict(self.disk.warn)}
         return state
 
     async def event_stream(self) -> AsyncIterator[bytes]:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -19,7 +20,7 @@ from clipvault import config
 from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager, move_file
 from clipvault.server import ClipvaultServer
-from clipvault.status import PipelineStatus
+from clipvault.status import DiskMeter, PipelineStatus
 
 FAKE_YTDLP = """\
 #!{python}
@@ -936,3 +937,45 @@ def test_a_waiting_download_moves_in_the_queue_and_keeps_its_place(serve, librar
     until(lambda: len(fake_starts(rate_ytdlp)) == 5)   # the two interrupted ones resume first
     assert sorted(s["url"] for s in fake_starts(rate_ytdlp)[3:]) == [_slow(1), _slow(2)]
     assert line() == ["4", "3", "5"]
+
+
+def test_the_state_reports_free_disk_space_and_the_warning_limits_are_settings(serve, library):
+    client, _ = serve()
+    disk = client.state()["disk"]
+    # The download folder is on the library's disk: one entry.
+    assert [d["path"] for d in disk["disks"]] == [str(library)]
+    d = disk["disks"][0]
+    assert d["total"] > 0 and d["used"] + d["free"] == d["total"] and d["level"] in ("ok", "low", "critical")
+    assert disk["warn"] == {"low_percent": 10.0, "low_gb": 50.0, "critical_percent": 5.0,
+                            "critical_gb": 20.0}
+    # Every disk is low at 100%; the level follows at once, and the limits are kept.
+    limits = {"low_percent": 100, "low_gb": 0, "critical_percent": 0, "critical_gb": 0}
+    assert client.post("/api/settings/disk", limits)[0] == 200
+    assert client.state()["disk"]["disks"][0]["level"] == "low"
+    assert config.disk_warn(client.server.auth.folder).low_percent == 100
+    bad = {**limits, "critical_percent": 100, "low_percent": 10}
+    assert client.post("/api/settings/disk", bad)[0] == 400
+    assert client.post("/api/settings/disk", {**limits, "low_percent": 101})[0] == 400
+    again, _ = serve()
+    assert again.server.disk.warn.low_percent == 100   # a restart reads it back
+
+
+def test_the_disk_meter_samples_at_most_every_30_seconds_and_skips_a_missing_disk(tmp_path, monkeypatch):
+    now = [0.0]
+    calls = []
+    real = shutil.disk_usage
+
+    def counted(path):
+        calls.append(path)
+        return real(path)
+
+    monkeypatch.setattr(shutil, "disk_usage", counted)
+    meter = DiskMeter([("Lib", tmp_path), ("Gone", tmp_path / "unplugged")], clock=lambda: now[0])
+    assert [d["label"] for d in meter.snapshot()] == ["Lib"]
+    meter.snapshot()
+    now[0] = 29.0
+    meter.snapshot()
+    assert len(calls) == 1
+    now[0] = 30.0
+    meter.snapshot()
+    assert len(calls) == 2

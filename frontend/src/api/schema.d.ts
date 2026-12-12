@@ -487,6 +487,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/disk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Disk Warn
+         * @description When the page warns about free space. Warnings only: nothing ever waits for space.
+         */
+        post: operations["set_disk_warn_api_settings_disk_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads/auto-retry": {
         parameters: {
             query?: never;
@@ -1302,6 +1322,64 @@ export interface components {
              * @default
              */
             keep?: string;
+        };
+        /**
+         * Disk
+         * @description A disk clipvault writes to, sampled every 30 s.
+         */
+        Disk: {
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Total */
+            total: number;
+            /** Used */
+            used: number;
+            /** Free */
+            free: number;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "ok" | "low" | "critical";
+        } & {
+            [key: string]: unknown;
+        };
+        /** DiskState */
+        DiskState: {
+            /** Disks */
+            disks: components["schemas"]["Disk"][];
+            warn: components["schemas"]["DiskWarn"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DiskWarn
+         * @description When free space warns: `low` under either low limit, `critical` under either critical one.
+         */
+        DiskWarn: {
+            /** Low Percent */
+            low_percent: number;
+            /** Low Gb */
+            low_gb: number;
+            /** Critical Percent */
+            critical_percent: number;
+            /** Critical Gb */
+            critical_gb: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DiskWarnIn */
+        DiskWarnIn: {
+            /** Low Percent */
+            low_percent: number;
+            /** Low Gb */
+            low_gb: number;
+            /** Critical Percent */
+            critical_percent: number;
+            /** Critical Gb */
+            critical_gb: number;
         };
         /** DownloadIn */
         DownloadIn: {
@@ -2282,6 +2360,7 @@ export interface components {
             /** Review Count */
             review_count: number;
             index: components["schemas"]["IndexProgress"] | null;
+            disk?: components["schemas"]["DiskState"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -4517,6 +4596,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Retried"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    set_disk_warn_api_settings_disk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiskWarnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskWarn"];
                 };
             };
             /** @description Bad Request */

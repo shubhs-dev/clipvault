@@ -158,6 +158,29 @@ class IndexProgress(Model):
     current: str
 
 
+class Disk(Model):
+    """A disk clipvault writes to, sampled every 30 s."""
+    label: str              # the library's name, or Downloads for the download folder
+    path: str
+    total: int              # bytes
+    used: int
+    free: int
+    level: Literal["ok", "low", "critical"]
+
+
+class DiskWarn(Model):
+    """When free space warns: `low` under either low limit, `critical` under either critical one."""
+    low_percent: float
+    low_gb: float
+    critical_percent: float
+    critical_gb: float
+
+
+class DiskState(Model):
+    disks: list[Disk]       # a disk that can't be read (unplugged) isn't listed
+    warn: DiskWarn
+
+
 class State(Model):
     version: int
     mode: Literal["library", "download-only"]
@@ -171,6 +194,7 @@ class State(Model):
     pipeline: Pipeline | None
     review_count: int
     index: IndexProgress | None
+    disk: DiskState | None = None    # always sent
 
 
 # ── the login ────────────────────────────────────────────────────────

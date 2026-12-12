@@ -1,3 +1,4 @@
+import { DiskWarnings } from '@/components/disk-meter'
 import { Link, Outlet } from '@tanstack/react-router'
 import { Cpu, Download, Film, Inbox, Plus } from 'lucide-react'
 import { useEvents } from '@/api/events'
@@ -70,6 +71,7 @@ export function AppShell() {
       <CommandMenuProvider>
         <SidebarProvider defaultOpen={sidebarOpenAtStart()}>
           <TabTitle />
+          <DiskWarnings />
           <AppSidebar />
           {/* On desktop the inset is its own scroller, so the page header sticks inside the
               rounded card instead of the card's top scrolling away. */}

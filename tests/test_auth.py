@@ -243,7 +243,7 @@ def test_a_garbled_sessions_file_logs_everyone_out_but_works(private_config):
 
 PUBLIC = {"/api/login", "/api/logout", "/api/me", "/openapi.json"}
 # Routes guarded by the browser extension's token instead of a session.
-EXTENSION = {"/api/check"}
+EXTENSION = {"/api/check", "/api/check/batch"}
 
 
 def test_every_other_route_needs_a_session(server):

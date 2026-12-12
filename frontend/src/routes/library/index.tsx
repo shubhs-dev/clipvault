@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { SearchX } from 'lucide-react'
 import type { PartGroup, Video } from '@/api/models'
 import { useLibrary } from '@/api/queries'
+import { DiskMeter } from '@/components/disk-meter'
 import { EmptyState } from '@/components/empty-state'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { PageTabs } from '@/components/page-tabs'
@@ -15,7 +16,7 @@ import { LIBRARY_TAB_LABEL, LIBRARY_TABS } from '@/lib/tabs'
 import { CardGrid, type GridSize } from './card-grid'
 import { DuplicateGroups } from './duplicates'
 import { FilterBar } from './filters'
-import { InProgressList } from './in-progress'
+import { OnTheWayButton } from './in-progress'
 import { useLayout } from './layout'
 import { LayoutSwitch } from './layout-switch'
 import { LoadMore } from './load-more'
@@ -133,8 +134,12 @@ export function LibraryPage() {
 
   return (
     <>
-      <PageHeader title="Library" />
+      <PageHeader title="Library">
+        <OnTheWayButton />
+      </PageHeader>
       <PageBody className="mx-auto w-full max-w-7xl">
+        {/* Phones have no sidebar in view: a disk running low shows here instead. */}
+        <DiskMeter className="md:hidden" onlyWarnings />
         <PageTabs
           tabs={LIBRARY_TABS.map((value) => ({ value, label: LIBRARY_TAB_LABEL[value] }))}
           value={view}
@@ -152,8 +157,6 @@ export function LibraryPage() {
                     collections={last?.collections ?? []}
                     desc={last?.desc}
                   />
-                  {/* Only on the unfiltered list: the rest are views of what's filed. */}
-                  {view === 'all' && !filtered && <InProgressList />}
                   {body}
                 </>
               )}

@@ -24,6 +24,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from clipvault import core
+
 CONFIG_DIR_ENV = "CLIPVAULT_CONFIG_DIR"
 HOSTS_ENV = "CLIPVAULT_HOSTS"
 CONFIG_FILE = "config.json"
@@ -154,6 +156,38 @@ def set_auto_retry(on: bool, folder: Path | None = None) -> Path:
     """Store the auto-retry switch, keeping the other settings."""
     data = load(folder)
     data[AUTO_RETRY_KEY] = on
+    return save(data, folder)
+
+
+# ── warning about free disk space ────────────────────────────────────
+
+DISK_WARN_KEY = "disk_warn"
+
+
+def disk_warn(folder: Path | None = None) -> core.DiskWarn:
+    """When the page warns about free space (`core.DiskWarn`'s defaults for what isn't set).
+    A stray value falls back to the default: a warning's limits shouldn't stop clipvault."""
+    value: Any = load(folder).get(DISK_WARN_KEY)
+    default = core.DiskWarn()
+    if not isinstance(value, dict):
+        return default
+    given: dict[str, Any] = value  # pyright: ignore[reportUnknownVariableType]
+    fields: dict[str, float] = {}
+    for name in ("low_percent", "low_gb", "critical_percent", "critical_gb"):
+        number: Any = given.get(name)
+        if isinstance(number, (int, float)) and not isinstance(number, bool) and number >= 0:
+            fields[name] = float(number)
+        else:
+            fields[name] = float(getattr(default, name))
+    return core.DiskWarn(**fields)
+
+
+def set_disk_warn(warn: core.DiskWarn, folder: Path | None = None) -> Path:
+    """Store the limits, keeping the other settings."""
+    data = load(folder)
+    data[DISK_WARN_KEY] = {"low_percent": warn.low_percent, "low_gb": warn.low_gb,
+                           "critical_percent": warn.critical_percent,
+                           "critical_gb": warn.critical_gb}
     return save(data, folder)
 
 

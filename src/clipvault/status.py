@@ -32,6 +32,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from clipvault import core
@@ -299,3 +300,52 @@ class KeepAwake:
 
     def close(self) -> None:
         self.set(False)
+
+
+DISK_SAMPLE_EVERY = 30.0   # seconds: free space changes slowly, and the state is asked often
+
+
+class DiskMeter:
+    """Used and free space on the disks clipvault writes to: the library's, and the download
+    folder's when it's on another disk (download-only mode has only that one). Sampled at most
+    every DISK_SAMPLE_EVERY seconds, whatever asks. A disk that can't be read (unplugged) is left
+    out: that's the pipeline's `disk_missing`, not low space."""
+
+    def __init__(self, folders: list[tuple[str, Path]], warn: core.DiskWarn | None = None,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self.folders = folders
+        self.warn = warn or core.DiskWarn()
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._sampled: float | None = None
+        self._disks: list[dict[str, Any]] = []
+
+    def set_warn(self, warn: core.DiskWarn) -> None:
+        with self._lock:
+            self.warn = warn
+            self._sampled = None
+
+    def snapshot(self) -> list[dict[str, Any]]:
+        with self._lock:
+            now = self._clock()
+            if self._sampled is None or now - self._sampled >= DISK_SAMPLE_EVERY:
+                self._disks = self._sample()
+                self._sampled = now
+            return [dict(d) for d in self._disks]
+
+    def _sample(self) -> list[dict[str, Any]]:
+        disks: list[dict[str, Any]] = []
+        devices: set[int] = set()
+        for label, folder in self.folders:
+            try:
+                device = folder.stat().st_dev
+                usage = shutil.disk_usage(folder)
+            except OSError:
+                continue
+            if device in devices:
+                continue
+            devices.add(device)
+            disks.append({"label": label, "path": str(folder), "total": usage.total,
+                          "used": usage.total - usage.free, "free": usage.free,
+                          "level": core.disk_level(usage.total, usage.free, self.warn)})
+        return disks

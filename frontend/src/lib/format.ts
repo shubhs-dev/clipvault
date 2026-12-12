@@ -67,3 +67,17 @@ export function humanBitrate(bitsPerSecond: number): string {
   }
   return `${value.toFixed(value < 10 && unit > 0 ? 1 : 0)} ${units[unit]}`
 }
+
+/** Bytes in decimal units, as Finder counts them and as the warning limits are set: "312 GB",
+ * "2 TB". */
+export function diskSize(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000
+    unit++
+  }
+  const shown = value >= 100 || unit === 0 ? Math.round(value) : Number(value.toFixed(1))
+  return `${shown} ${units[unit]}`
+}

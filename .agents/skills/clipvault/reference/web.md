@@ -76,6 +76,30 @@ download whose file is still in the root (`waiting`/`encoding`), with `on_the_wa
 name from another link. ⚠️ Nothing here is stored: it's worked out from the queue and the root
 on each request, so it can't drift from the disk.
 
+The app shows them behind a button in the Library's header ("3 on the way", a ring for the
+overall percent, a queued or waiting video counting as 0; hidden when nothing is coming), in
+every view and filter: a popover on desktop, a bottom drawer on phones, with the same
+collapsible list and links to Downloads and Encoding (`routes/library/in-progress.tsx`). Never
+inline above the videos: they always start at the top of the page.
+
+## Free disk space
+
+`State.disk` holds `disks` (`{label, path, total, used, free, level}`, bytes) and `warn`, the
+limits. `status.DiskMeter` measures the library's folder and the download target
+(`shutil.disk_usage`), one entry per device (`st_dev`), so a target on the library's disk
+shows once and download-only mode shows only the target. It samples at most every
+`DISK_SAMPLE_EVERY` (30 s), however often the state is asked. A folder it can't read (an
+unplugged disk) is left out: that's the pipeline's `disk_missing`, never "low".
+`core.disk_level` (strict, no I/O) is `low` under `low_percent` or `low_gb` free, whichever comes
+first, and `critical` likewise under the critical limits (10% / 50 GB and 5% / 20 GB, decimal GB
+as Finder counts). The limits are `"disk_warn"` in `config.json`, set from Settings
+(`POST /api/settings/disk`; critical must not exceed low); a stray value falls back to the
+default. ⚠️ Warn only: nothing in clipvault waits or refuses for lack of space. The app shows a
+bar under the library's name in the sidebar (amber `--warning` at low, `--destructive` at
+critical), on phones the low or critical disks at the top of the Library page, the meter and the
+limits in Settings, and one toast per browser session per disk as it gets worse
+(`components/disk-meter.tsx`; sessionStorage).
+
 ## The login (`auth.py`)
 
 Single user: one password, no accounts. Required **everywhere, the Mac included**.
@@ -118,7 +142,8 @@ and pass `RequestChecks`; the Vite dev proxy has to fake both (`frontend/vite.co
 library disk: logging in must work while the disk is unplugged, and the library's files
 shouldn't hold credentials. `config.json` holds `"password"`, `"hosts"` and
 `"download_limit_mbps"` (the Downloads page's speed cap) and `"download_auto_retry"` (its Auto
-retry switch; anything but `true` is off), both in `downloads.md`. `config.json` is written
+retry switch; anything but `true` is off), both in `downloads.md`, and `"disk_warn"` (when free
+space warns, above). `config.json` is written
 atomically and `0600`, the folder `0700`. ⚠️ Tests never touch the real folder: an autouse
 fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir. Tests that
 start the page through `clipvault` take the `web_password` fixture; tests driving a
@@ -148,7 +173,8 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
   skipped name is left out of the people, a skipped collection isn't taken. Picking a role or
   changing the page title drops them, since the owner then wants what the segments give.
 - `/settings`: what naming remembers (accepted spellings, skipped segments; each forgettable:
-  `/api/settings/naming*`), the remembered Replace/Keep answer, and `/api/about` (version,
+  `/api/settings/naming*`), the remembered Replace/Keep answer, the extension token, the disk
+  meter and its warning limits, and `/api/about` (version,
   library, config folder). The download speed cap and auto retry stay on Downloads.
 - The page runs only in watch mode (`wants_web`): not with `-W`, `-n`, `-O`, `-s`, `-I`, reports
   or queries.

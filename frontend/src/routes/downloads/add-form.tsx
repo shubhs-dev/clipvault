@@ -364,7 +364,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
                 >
                   <ChevronDown />
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuContent side="top" align="end" className="w-48">
                   <DropdownMenuItem onClick={() => void submit(false, true)()}>Add to top of queue</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
