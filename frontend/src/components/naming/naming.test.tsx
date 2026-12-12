@@ -143,3 +143,26 @@ describe('completing a name', () => {
     expect(screen.getByTestId('collection')).toHaveTextContent('Lakes')
   })
 })
+
+describe('title pills', () => {
+  it('offer to take a date, a repeated name or a skipped one out of the Title', async () => {
+    const answer = draft('x', {
+      found: [
+        { kind: 'skip', name: 'TrailTV', title_without: 'Day 3 - Lakes / 20.02.2023' },
+        { kind: 'repeat', name: 'Lakes', title_without: 'Day 3 with TrailTV / 20.02.2023' },
+        { kind: 'date', name: '20.02.2023', title_without: 'Day 3 with TrailTV - Lakes' },
+      ],
+    })
+    renderWithClient(
+      <Form initial={{ people: '', title: 'Day 3 with TrailTV - Lakes / 20.02.2023', collection: 'Lakes' }} answer={answer} />,
+    )
+    const pills = screen.getByRole('group', { name: 'Title suggestions' })
+    expect(within(pills).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Take out TrailTV',
+      'Take out Lakes',
+      'Take out 20.02.2023',
+    ])
+    await userEvent.click(within(pills).getByRole('button', { name: 'Take out 20.02.2023' }))
+    expect(screen.getByLabelText('Title')).toHaveValue('Day 3 with TrailTV - Lakes')
+  })
+})

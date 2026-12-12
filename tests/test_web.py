@@ -297,6 +297,24 @@ def test_remembered_skips_come_out_of_titles_and_offer_a_pill_in_a_typed_one(ser
     assert {"kind": "skip", "name": "TrailTV", "title_without": "Ski"} in data["found"]
 
 
+def test_the_pages_own_fields_and_the_split_agree(serve):
+    client, _ = serve()
+    # The page gives people and collection: the split's segments take those roles, so the
+    # collection isn't left in the title as well, nor "Day 3" taken for people.
+    _, data = client.post("/api/name", {"title": "Day 3 - Lakes | DevTube", "fill_download": True,
+                                        "named": {"people": "Alice", "collection": "Lakes"}})
+    assert [s["role"] for s in data["segments"]] == ["title", "collection", "skip"]
+    assert data["fields"] == {"people": "Alice", "title": "Day 3", "collection": "Lakes"}
+    assert data["stem"] == "Alice - Day 3 - Lakes"
+    # Nothing left for the title: Unknown, as a blank People is.
+    _, data = client.post("/api/name", {"title": "Lakes | DevTube", "fill_download": True,
+                                        "named": {"people": "Alice", "collection": "Lakes"}})
+    assert data["fields"]["title"] == "" and data["stem"] == "Alice - Unknown - Lakes"
+    # A collection the title repeats as a part of its own comes out of it.
+    _, data = client.post("/api/name", {"title": "Alice - Day 3 (Lakes) - Lakes"})
+    assert data["fields"]["title"] == "Day 3" and data["fields"]["collection"] == "Lakes"
+
+
 def test_the_name_answer_fills_blanks_for_a_download_but_its_fields_stay_blank(serve):
     client, _ = serve()
     _, data = client.post("/api/name", {"title": "Day 1", "roles": ["title"], "fill_download": True})

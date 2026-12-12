@@ -139,22 +139,36 @@ def draft_json(draft: naming.Draft) -> dict[str, Any]:
     }
 
 
-def name_from_title(title: str, roles: list[str] | None,
-                    vocab: naming.Vocabulary) -> dict[str, Any]:
-    """Segments, their roles (guessed, or as given) and the name they make."""
+def name_from_title(title: str, roles: list[str] | None, vocab: naming.Vocabulary,
+                    page: naming.PageFields | None = None) -> dict[str, Any]:
+    """Segments, their roles (guessed, with the page's own fields as hints, or as given) and
+    the name they make."""
     segments = naming.split_segments(title)
     if roles is not None and len(roles) == len(segments) and all(r in naming.ROLES
                                                                   for r in roles):
         chosen: list[naming.Role] = [next(r for r in naming.ROLES if r == given)
                                      for given in roles]
     else:
-        chosen = naming.guess_roles(segments, vocab)
+        chosen = naming.guess_roles(segments, vocab, page)
     draft = naming.compose(segments, chosen, vocab)
     return {
         "segments": [{"text": s.text, "site": s.site, "role": r}
                      for s, r in zip(segments, chosen, strict=True)],
         **draft_json(draft),
     }
+
+
+def page_fields(title: str, roles: list[str] | None, page: naming.PageFields,
+                vocab: naming.Vocabulary) -> tuple[dict[str, Any], tuple[str, str, str]]:
+    """The split's answer and the fields it gives once the page's own fields are laid over
+    it (`with_named`), the collection no longer repeated in the title."""
+    data = name_from_title(title, roles, vocab, page)
+    people, split_title, collection = (
+        ", ".join(p["text"] for p in data["people"]), data["title"],
+        data["collection"]["text"] if data["collection"] else "")
+    people, split_title, collection = naming.with_named(
+        people, split_title, collection, page.people, page.title, page.collection, vocab)
+    return data, (people, naming.without_repeated_collection(split_title, collection), collection)
 
 
 def _found(title: str, vocab: naming.Vocabulary, people: list[str],
@@ -492,11 +506,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         name = ""
         if title.strip() or people.strip() or video_title.strip() or collection.strip():
             vocab = mgr.vocabulary()
-            data = name_from_title(title, None, vocab)
-            fields = naming.with_named(
-                ", ".join(p["text"] for p in data["people"]), data["title"],
-                data["collection"]["text"] if data["collection"] else "",
-                people, video_title, collection, vocab)
+            _, fields = page_fields(title, None, naming.PageFields(people, video_title, collection),
+                                    vocab)
             name = naming.from_fields(*naming.fill_download(*fields), vocab).stem
         return {"name": name, "same_as": srv.library.same_as(name) if name else [],
                 "seen": mgr.seen(url), "active": mgr.active(url)}
@@ -556,20 +567,16 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     @api.post("/api/name", response_model=schemas.NameOut)
     def name(body: NameIn) -> dict[str, Any]:
         vocab = mgr.vocabulary()
-        data = name_from_title(body.title, body.roles, vocab)
-        fields = (", ".join(p["text"] for p in data["people"]), data["title"],
-                  data["collection"]["text"] if data["collection"] else "")
-        if body.named:
-            n = body.named
-            fields = naming.with_named(*fields, n.people, n.title, n.collection, vocab)
+        n = body.named or Named()
+        data, fields = page_fields(body.title, body.roles,
+                                   naming.PageFields(n.people, n.title, n.collection), vocab)
         data["fields"] = dict(zip(("people", "title", "collection"), fields, strict=True))
         # One answer for the whole form: what it shows (fields) and the name it saves.
         filled = naming.fill_download(*fields) if body.fill_download else fields
-        if body.named or filled != fields:
-            data.update(draft_json(naming.from_fields(*filled, vocab)))
+        data.update(draft_json(naming.from_fields(*filled, vocab)))
         data["same_as"] = lib.same_as(data["stem"])
-        data["found"] = _found(data["title"], vocab, [p["text"] for p in data["people"]],
-                               data["collection"]["text"] if data["collection"] else "")
+        # The pills are for the Title field, as it shows.
+        data["found"] = _found(fields[1], vocab, naming.split_names(fields[0]), fields[2])
         return data
 
     @api.post("/api/name/fields", response_model=schemas.Draft)

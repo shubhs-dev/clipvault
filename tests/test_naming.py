@@ -112,11 +112,12 @@ def test_an_accepted_suggestion_is_an_exact_match_while_the_library_has_it():
     assert renamed.person("Atri-oc").kind == "new"
 
 
-def test_a_new_downloads_blanks_are_unknown_and_clips_when_it_has_a_title():
+def test_a_new_downloads_blanks_are_unknown_and_clips_once_anything_is_named():
     assert naming.fill_download("", "Day 1", " ") == ("Unknown", "Day 1", "Clips")
     assert naming.fill_download("Alice", "Day 1", "Lakes") == ("Alice", "Day 1", "Lakes")
     assert naming.fill_download("", "", "") == ("", "", "")
-    assert naming.fill_download("Alice", " ", "") == ("Alice", " ", "")
+    assert naming.fill_download("Alice", " ", "") == ("Alice", "Unknown", "Clips")
+    assert naming.fill_download("", "", "Lakes") == ("Unknown", "Unknown", "Lakes")
 
 
 def test_remembered_skips_come_out_of_title_segments_but_not_known_people():
@@ -192,7 +193,9 @@ FIND_VOCAB = Vocabulary.from_spellings(["Alice", "Bob", "Mary Jane", "DougDoug"]
     ("dougdoug's Lemonade Stand finale", [], [
         ("people", "DougDoug", "Lemonade Stand finale"),
         ("collection", "Lemonade Stand", "dougdoug's finale")]),
-    ("Mary Jane and Alice swim", ["alice"], [("people", "Mary Jane", "Alice swim")]),
+    # A name already in People is offered to take out (−), not to add.
+    ("Mary Jane and Alice swim", ["alice"], [("people", "Mary Jane", "Alice swim"),
+                                             ("repeat", "Alice", "Mary Jane swim")]),
     ("Bobby goes home", [], []),                                  # whole words only
 ])
 def test_known_names_are_found_in_a_title(title, have, expected):
@@ -200,9 +203,56 @@ def test_known_names_are_found_in_a_title(title, have, expected):
     assert [(f.kind, f.name, f.title_without) for f in found] == expected
 
 
-def test_a_collection_already_chosen_isnt_suggested_again():
+def test_a_collection_already_chosen_is_offered_only_to_take_out():
     found = naming.find_in_title("Alice at the Lakes", FIND_VOCAB, [], "lakes")
-    assert [f.name for f in found] == ["Alice"]
+    assert [(f.kind, f.name) for f in found] == [("people", "Alice"), ("repeat", "Lakes")]
+
+
+@pytest.mark.parametrize("title, date, without", [
+    ("Day 3 / 20.02.2023", "20.02.2023", "Day 3"),
+    ("Day 3-20.02.2023", "20.02.2023", "Day 3"),
+    ("2023-02-20 - Lakes walk", "2023-02-20", "Lakes walk"),
+    ("Lakes walk (20 Feb 2023)", "20 Feb 2023", "Lakes walk"),
+    ("Lakes walk, February 20th, 2023", "February 20th, 2023", "Lakes walk"),
+    ("Lakes walk 1/2/24", "1/2/24", "Lakes walk"),
+])
+def test_a_date_in_a_title_is_offered_to_take_out(title, date, without):
+    found = [f for f in naming.find_in_title(title, Vocabulary()) if f.kind == "date"]
+    assert [(f.name, f.title_without) for f in found] == [(date, without)]
+
+
+def test_a_title_that_is_only_a_date_or_a_number_offers_nothing():
+    assert naming.find_in_title("20.02.2023", Vocabulary()) == []
+    assert naming.find_in_title("Part 2.5 of 10", Vocabulary()) == []
+
+
+@pytest.mark.parametrize("title, collection, expected", [
+    ("Day 3 - Lakes", "Lakes", "Day 3"),
+    ("Day 3 (Lakes)", "lakes", "Day 3"),
+    ("Lakes Tour", "Lakes", "Lakes Tour"),          # inside a phrase: stays
+    ("Lakes", "Lakes", "Lakes"),                    # nothing left: stays
+    ("Day 3 - Lakes", "", "Day 3 - Lakes"),
+])
+def test_a_collection_standing_alone_in_the_title_comes_out(title, collection, expected):
+    assert naming.without_repeated_collection(title, collection) == expected
+
+
+def test_the_pages_own_fields_guide_the_split():
+    vocab = Vocabulary()
+    segs = naming.split_segments("Day 3 - Lakes | DevTube")
+    # Without the page's fields the first segment would be guessed people.
+    assert naming.guess_roles(segs, vocab) == ["people", "title", "skip"]
+    page = naming.PageFields(people="Alice", collection="Lakes")
+    assert naming.guess_roles(segs, vocab, page) == ["title", "collection", "skip"]
+    # The segment holding the page's collection, and the page's people, take their roles.
+    segs = naming.split_segments("Alice x Bob - Day 3 - Lakes Channel")
+    page = naming.PageFields(people="Bob, Alice", collection="Lakes")
+    assert naming.guess_roles(segs, vocab, page) == ["people", "title", "collection"]
+    # A page collection skipped before is no hint: position guesses as without one.
+    skipping = Vocabulary.from_spellings([], [], skipped=["TrailTV"])
+    segs = naming.split_segments("Dan - Ski - Alps")
+    assert naming.guess_roles(segs, skipping, naming.PageFields(collection="trail-tv")) == [
+        "people", "title", "collection"]
 
 
 def test_a_difference_only_in_spaces_takes_the_library_spelling_without_asking():

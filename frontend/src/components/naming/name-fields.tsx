@@ -46,7 +46,7 @@ interface NameFieldsProps {
   compact?: boolean
   /** What a blank People / Collection becomes (the add form's fill-ins), shown as the
    * fields' placeholders. */
-  blankAs?: { people: string; collection: string }
+  blankAs?: { people: string; title: string; collection: string }
   /** Offer an × on each person the library doesn't know: it takes them out and has the
    * server skip them from now on (the add form). */
   onIgnorePerson?: (name: string) => void
@@ -149,12 +149,13 @@ export function NameFields({
       </Pill>
     ))
 
-  // Names skipped before that a typed Title still holds: a click takes one out.
-  const skipPills = found
-    .filter((f) => f.kind === 'skip')
+  // What a click takes out of the Title: a name skipped before, one already in People or
+  // Collection, a date (never taken out unasked: it can be what tells parts apart).
+  const takeOutPills = found
+    .filter((f) => f.kind === 'skip' || f.kind === 'repeat' || f.kind === 'date')
     .map((f) => (
       <Pill
-        key={`skip-${f.name}`}
+        key={`${f.kind}-${f.name}`}
         kind="skip"
         label={`Take out ${f.name}`}
         disabled={stale}
@@ -249,9 +250,14 @@ export function NameFields({
           <RoleDot role="title" />
           Title
         </FieldLabel>
-        <Input id={`${idPrefix}-title`} value={values.title} onChange={(e) => onEdit({ title: e.target.value })} />
+        <Input
+          id={`${idPrefix}-title`}
+          value={values.title}
+          placeholder={blankAs?.title}
+          onChange={(e) => onEdit({ title: e.target.value })}
+        />
         <Pills label="Title suggestions">
-          {skipPills}
+          {takeOutPills}
           {fillIns('title')}
         </Pills>
       </Field>

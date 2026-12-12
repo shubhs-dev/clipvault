@@ -13,8 +13,15 @@ changing the code *and* the affected rows.
   `, & and x + ×`) or title (joined with `" - "` in their original order; `parse_name` reads
   every middle field back as one title, so a multi-segment title round-trips). There is one
   collection: `set_role` demotes the previous one to title.
-- **Guessing** (`guess_roles`): the library first (a segment whose names are *all* known
-  people; the last segment that's a known collection), then remembered skips, then position.
+- **Guessing** (`guess_roles`): the fields video-helper read off the page (`PageFields`)
+  first (a segment that is its title, whose names are all its people, the last one holding its
+  collection as whole words; never a segment skipped before, nor a page field the
+  skips would drop), then the library (a segment whose names are *all* known people; the last
+  segment that's a known collection), then remembered skips, then position, which guesses
+  people or a collection only where the page gave none. ⚠️ Without the hints the split and the
+  page's fields disagree: "Day 3 - Lakes" with the page's Alice/Lakes became people "Day 3"
+  (then replaced) and title "Lakes" beside collection Lakes. `skip_changes` compares against
+  a guess without hints, which is sound because hints never touch a skipped segment.
 - **Matching is two-tier:** exact (`core.normalize`, as duplicate detection uses, or equal once
   every space is removed: `LemonadeStand` is `Lemonade Stand`) rewrites to the library's
   spelling without asking. Loose (`loose_key`: also accents, punctuation, every space) counts for
@@ -60,11 +67,19 @@ out, remembers the skip and takes the name out of the Title (`/api/settings/nami
 - ⚠️ The page applies `title_without` only from an answer for the title as it is *now*: a pill
   click disables every pill (in place, so the rows don't jump) until the fresh answer arrives,
   or a quick second click would put the first name back.
+- The split's answer (`server.page_fields`: hints, then `with_named`) drops a collection the
+  title repeats as a part of its own (`without_repeated_collection`: "Day 3 - Lakes",
+  "Day 3 (Lakes)"; not inside a phrase such as "Lakes Tour", nor when nothing would be left).
+- More pills take something out of a typed Title (the "−" pills): a name already in People
+  or Collection (`repeat`) and a date (`date`: `20.02.2023`, `2023-02-20`, `1/2/24`,
+  `20 Feb 2023`, `February 20th, 2023`). A date is never taken out unasked: it can be what
+  tells parts apart.
 - "Unknown" (any field) and "Clips" (collection) are fixed fill-ins in the page. Renaming
   fills every blank field with "Unknown" (`naming.fill_unknown`, in `Library.rename` and the
-  rename preview via `fill_unknown: true`). The add form fills a blank People with "Unknown" and
-  a blank Collection with "Clips" (`naming.fill_download`, via `fill_download: true`), only with
-  a title: without one the video keeps its own title. Its fields stay blank, with the fill-ins
+  rename preview via `fill_unknown: true`). The add form fills a blank People or Title with
+  "Unknown" and a blank Collection with "Clips" (`naming.fill_download`, via
+  `fill_download: true`), once any field is named: with all three blank the video keeps its
+  own title. Its fields stay blank, with the fill-ins
   as placeholders, and the preview shows the filled name. `/api/name` takes `fill_download` too
   and answers `fields` (unfilled, what the form shows) beside the filled name, so a segment
   click is one answer: the form never swaps between two queries mid-click.

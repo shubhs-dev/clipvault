@@ -139,8 +139,8 @@ the project's TypeScript 6.
   - `components/naming/`: `NameFields` (People / Title / Collection with library
     autocomplete, the server's match chips (on the add form, an × on each person the library doesn't know: out of People and
     the Title, and skipped from then on), known-name pills applied only while the title is
-    the one they were worked out on (disabled in place until then), "− name" pills for
-    remembered skips a typed Title holds, the last five people and collections saved in this
+    the one they were worked out on (disabled in place until then), "−" pills that take
+    a remembered skip, a name already in People or Collection, or a date out of the Title, the last five people and collections saved in this
     browser (`recent.ts`, localStorage; recorded from the server's verdict on each save:
     add, rename, merge, Keep both), fill-ins (Unknown, Clips; only beside a field that is empty or holds one); each label has a dot in its
     segment chip's colour), `NamePreview` (the "Will be saved as" block:

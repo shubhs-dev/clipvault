@@ -45,8 +45,9 @@ const schema = z.object({
 type AddValues = z.infer<typeof schema>
 
 const EMPTY: NameValues = { people: '', title: '', collection: '' }
-// What the server makes of a blank field for a new download (`fill_download`), as placeholders.
-const BLANK_AS = { people: 'Unknown', collection: 'Clips' }
+// What the server makes of a blank field for a new download (`fill_download`, once anything
+// is named), as placeholders.
+const BLANK_AS = { people: 'Unknown', title: 'Unknown', collection: 'Clips' }
 
 interface AddFormProps {
   /** A bulk-pasted download waiting for its name, or null for a new link. */

@@ -47,11 +47,11 @@ function nameAnswer(roles: Role[] | null, named: Named | null = null, fill = fal
 }
 
 function fieldsAnswer(asked: { people: string; title: string; collection: string; fill_download?: boolean }): Draft {
-  // The server's fill_download: blanks are Unknown and Clips when there's a title.
-  const fill = asked.fill_download && asked.title.trim() !== ''
+  // The server's fill_download: blanks are Unknown and Clips once anything is named.
+  const fill = asked.fill_download && [asked.people, asked.title, asked.collection].some((f) => f.trim() !== '')
   const body = {
     people: asked.people || (fill ? 'Unknown' : ''),
-    title: asked.title,
+    title: asked.title || (fill ? 'Unknown' : ''),
     collection: asked.collection || (fill ? 'Clips' : ''),
   }
   const dave = body.title.endsWith(' with Dave')

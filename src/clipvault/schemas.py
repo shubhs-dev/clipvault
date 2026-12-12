@@ -208,7 +208,7 @@ class NamedPart(Model):
 
 
 class Found(Model):
-    kind: Literal["people", "collection", "skip"]
+    kind: Literal["people", "collection", "skip", "repeat", "date"]
     name: str
     title_without: str
 

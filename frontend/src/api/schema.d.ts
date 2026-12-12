@@ -1342,7 +1342,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "people" | "collection" | "skip";
+            kind: "people" | "collection" | "skip" | "repeat" | "date";
             /** Name */
             name: string;
             /** Title Without */

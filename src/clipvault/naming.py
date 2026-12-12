@@ -209,10 +209,32 @@ def _all_known_people(text: str, vocab: Vocabulary) -> bool:
     return bool(names) and all(vocab.person(n).kind != "new" for n in names)
 
 
-def guess_roles(segments: list[Segment], vocab: Vocabulary | None = None) -> list[Role]:
+@dataclass(frozen=True)
+class PageFields:
+    """People, title and collection read off the page on their own (video-helper's
+    selectors), as hints for the split: blank when the page had none."""
+
+    people: str = ""
+    title: str = ""
+    collection: str = ""
+
+
+def _contains(text: str, name: str) -> bool:
+    """Whether *name* is a run of whole words in *text* (loosely)."""
+    key = loose_key(name)
+    return bool(key) and bool(_spans(text, lambda t: Match("exact", t) if loose_key(t) == key
+                                     else Match("new")))
+
+
+def guess_roles(segments: list[Segment], vocab: Vocabulary | None = None,
+                page: PageFields | None = None) -> list[Role]:
     """A first guess at each segment's role, for the user to correct.
 
     - Site segments (after the last "|") are skipped.
+    - With fields read off the page (`page`), segments that hold them take their roles
+      first: the page's people, its title, the (last) segment holding its collection. A
+      segment skipped before stays skipped. The page's fields then stand for those roles, so
+      position no longer guesses people or a collection the page gave.
     - A segment whose names are all known people (exactly or loosely) is people.
     - A segment that is a known collection is the collection — the last one, if several.
     - A segment the user has skipped before is skipped. Known people and collections come
@@ -222,13 +244,29 @@ def guess_roles(segments: list[Segment], vocab: Vocabulary | None = None) -> lis
       segments remain to share out, everything else is title. A lone segment is title.
     """
     vocab = vocab or Vocabulary()
+    page = page or PageFields()
+    # What with_named won't take from the page is no hint either.
+    page = PageFields(", ".join(n for n in split_names(page.people) if not vocab.ignored(n)),
+                      page.title, "" if vocab.skipped(page.collection) else page.collection)
     roles: list[Role | None] = [("skip" if s.site else None) for s in segments]
+    hinted = [i for i, seg in enumerate(segments) if roles[i] is None and not vocab.skipped(seg.text)]
+    page_people = {loose_key(n) for n in split_names(page.people)}
+    for i in hinted:
+        names = split_names(segments[i].text)
+        if page.title.strip() and loose_key(segments[i].text) == loose_key(page.title):
+            roles[i] = "title"
+        elif names and page_people and all(loose_key(n) in page_people for n in names):
+            roles[i] = "people"
+    holding = [i for i in hinted if roles[i] is None and page.collection.strip()
+               and _contains(segments[i].text, page.collection)]
+    if holding:
+        roles[holding[-1]] = "collection"
     for i, seg in enumerate(segments):
         if roles[i] is None and _all_known_people(seg.text, vocab):
             roles[i] = "people"
     collections = [i for i, seg in enumerate(segments)
                    if roles[i] is None and vocab.collection(seg.text).kind != "new"]
-    if collections:
+    if collections and "collection" not in roles:
         roles[collections[-1]] = "collection"
     for i, seg in enumerate(segments):
         if roles[i] is None and vocab.skipped(seg.text):
@@ -236,9 +274,10 @@ def guess_roles(segments: list[Segment], vocab: Vocabulary | None = None) -> lis
 
     rest = [i for i, r in enumerate(roles) if r is None]
     content = [i for i, r in enumerate(roles) if r != "skip"]
-    if "people" not in roles and len(content) >= 2 and rest:
+    if "people" not in roles and not page_people and len(content) >= 2 and rest:
         roles[rest.pop(0)] = "people"
-    if "collection" not in roles and len(content) >= 3 and len(rest) >= 2:
+    if ("collection" not in roles and not page.collection.strip() and len(content) >= 3
+            and len(rest) >= 2):
         roles[rest.pop()] = "collection"
     return [r if r is not None else "title" for r in roles]
 
@@ -422,11 +461,13 @@ def accepted_rows(rows: list[tuple[str, str, str]]) -> list[tuple[NameKind, str,
 
 
 def fill_download(people: str, title: str, collection: str) -> tuple[str, str, str]:
-    """A new download's blanks: no people is "Unknown", no collection "Clips" (a loose clip).
-    Only with a title: without one the video keeps its own title, and nothing is filled."""
-    if not title.strip():
+    """A new download's blanks: no people or title is "Unknown", no collection "Clips" (a
+    loose clip). Only once something is named: with all three blank the video keeps its own
+    title, and nothing is filled."""
+    if not (people.strip() or title.strip() or collection.strip()):
         return people, title, collection
-    return people if people.strip() else UNKNOWN, title, collection if collection.strip() else CLIPS
+    return (people if people.strip() else UNKNOWN, title if title.strip() else UNKNOWN,
+            collection if collection.strip() else CLIPS)
 
 
 def from_fields(people: str, title: str, collection: str,
@@ -444,10 +485,10 @@ def from_fields(people: str, title: str, collection: str,
 
 # What can be left dangling beside a name that's taken out of a title: a field separator
 # (kept, once, if both sides had one) or a connector ("Alice & Bob", "with Carol" is left).
-_JOIN = r"(?:[-–—|·:]+|,|&|\+|×|\band\b|\bx\b|\bwith\b|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b)"
+_JOIN = r"(?:[-–—|·:/]+|,|&|\+|×|\band\b|\bx\b|\bwith\b|\bfeat\b\.?|\bft\b\.?|\bfeaturing\b)"
 _EDGE_SEP = re.compile(rf"(?:\s*{_JOIN})+\s*$", re.IGNORECASE)
 _LEAD_SEP = re.compile(rf"^\s*(?:{_JOIN}\s*)+", re.IGNORECASE)
-_FIELD_MARK = re.compile(r"[-–—|·:]")
+_FIELD_MARK = re.compile(r"[-–—|·:/]")
 _WORD = re.compile(r"[^\W_][\w'’.]*", re.UNICODE)
 _MAX_NAME_WORDS = 6
 
@@ -457,8 +498,10 @@ class Found:
     """A known person or collection spotted in a title, or a remembered skip ("TrailTV"),
     and the title without it."""
 
-    kind: Literal["people", "collection", "skip"]
-    name: str            # the library's spelling; for a skip, as the title has it
+    # people/collection: a known name to take (+); skip: a remembered skip, repeat: a name
+    # already in People or Collection, date: a date, each to take out (−).
+    kind: Literal["people", "collection", "skip", "repeat", "date"]
+    name: str            # the library's spelling; otherwise as the title has it
     title_without: str
 
 
@@ -527,7 +570,18 @@ def find_in_title(title: str, vocab: Vocabulary, have_people: list[str] | None =
         if ("skip", normalize(text)) not in seen:
             seen.add(("skip", normalize(text)))
             results.append(Found("skip", text, clean_title(_without(title, start, end))))
-    order = {"people": 0, "collection": 1, "skip": 2}
+    for name in [*(have_people or []), have_collection]:
+        span = _last_span(title, name)
+        if span and not vocab.ignored(name) and ("repeat", loose_key(name)) not in seen:
+            seen.add(("repeat", loose_key(name)))
+            left = clean_title(_without(title, *span))
+            if left:
+                results.append(Found("repeat", title[span[0]:span[1]], left))
+    for match in _DATE.finditer(title):
+        left = clean_title(_without(title, match.start(), match.end()))
+        if left:
+            results.append(Found("date", match.group(), left))
+    order = {"people": 0, "collection": 1, "skip": 2, "repeat": 3, "date": 4}
     return sorted(results, key=lambda f: (order[f.kind], title.casefold().find(
         f.name.casefold())))
 
@@ -551,6 +605,45 @@ def without_skips(text: str, vocab: Vocabulary) -> str:
         start, end, _ = spans[0]
         out = _without(out, start, end)
     return out if out.strip() else text
+
+
+# A date in a title ("Day 3 / 20.02.2023", "2023-02-20", "20 Feb 2023", "Feb 20, 2023"):
+# offered as a pill to take out, never taken out unasked (it can be what tells parts apart).
+_MONTH = (r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?")
+_DATE = re.compile(
+    rf"(?<![\w.])(?:\d{{1,2}}[./-]\d{{1,2}}[./-](?:\d{{4}}|\d{{2}})"
+    rf"|\d{{4}}[./-]\d{{1,2}}[./-]\d{{1,2}}"
+    rf"|\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH},?\s+\d{{4}}"
+    rf"|{_MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+\d{{4}})(?![\w]|[./-]\d)",
+    re.IGNORECASE)
+
+
+def _last_span(title: str, name: str) -> tuple[int, int] | None:
+    """The last whole-word mention of *name* in *title* (loosely), or None."""
+    key = loose_key(name)
+    if not key:
+        return None
+    spans = _spans(title, lambda t: Match("exact", t) if loose_key(t) == key else Match("new"))
+    return (spans[-1][0], spans[-1][1]) if spans else None
+
+
+# What bounds a part of a title on its own: its ends, a field separator or a bracket.
+_PART_EDGE = re.compile(r"(?:^|[-–—|·:/(\[])\s*$")
+_PART_EDGE_AFTER = re.compile(r"^\s*(?:$|[-–—|·:/)\]])")
+
+
+def without_repeated_collection(title: str, collection: str) -> str:
+    """*title* without *collection* where it stands as a part of its own ("Day 3 - Lakes",
+    "Day 3 (Lakes)"): the split's title repeating the collection. A mention inside a phrase
+    ("Lakes Tour") stays, and so does a title that is only the collection."""
+    span = _last_span(title, collection)
+    if not span:
+        return title
+    start, end = span
+    if not (_PART_EDGE.search(title[:start]) and _PART_EDGE_AFTER.search(title[end:])):
+        return title
+    left = clean_title(_without(title, start, end))
+    return left or title
 
 
 def remove_from_title(title: str, name: str) -> str:
