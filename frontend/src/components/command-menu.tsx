@@ -15,6 +15,7 @@ import {
   Play,
   Search,
   Sun,
+  Settings,
   type LucideIcon,
 } from 'lucide-react'
 import { useTheme } from 'next-themes'
@@ -165,6 +166,7 @@ function CommandMenu({ close }: { close: () => void }) {
             />
           ))}
           <Page icon={Inbox} label="Review" onSelect={go('/review')} />
+          <Page icon={Settings} label="Settings" onSelect={go('/settings')} />
         </CommandGroup>
 
         <CommandSeparator />

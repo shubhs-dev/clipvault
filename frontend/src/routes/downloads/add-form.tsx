@@ -97,8 +97,9 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   const [mode, setMode] = useState<'segments' | 'fields'>('segments')
   // null until the user picks a role: the server guesses.
   const [roles, setRoles] = useState<Role[] | null>(null)
-  // Fields sent with the link, laid over the segments' answer; dropped once the user picks a
-  // role or changes the page title (they then want what the segments give).
+  // Fields sent with the link, which the server lays over the segments' answer (less what was
+  // skipped before); dropped once the user picks a role or changes the page title (they then
+  // want what the segments give).
   const [overrides, setOverrides] = useState<Partial<NameValues>>(() => (naming || reAdd ? {} : (sent?.named ?? {})))
   const overridden = Object.keys(overrides).length > 0
   // Submitting a duplicate asks first.
@@ -114,21 +115,22 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   // the current one.
   const askedTitle = useDebouncedValue(pageTitle, 150)
   const hasTitle = askedTitle.trim() !== ''
+  const named = overridden ? overrides : null
+  // Something to name: a title to split, or fields sent with the link.
+  const asksName = hasTitle || overridden
   const nameQuery = useQuery({
-    queryKey: ['name', askedTitle, roles],
-    queryFn: () => endpoints.name(askedTitle, roles),
-    enabled: hasTitle,
+    queryKey: ['name', askedTitle, roles, named],
+    queryFn: () => endpoints.name(askedTitle, roles, named),
+    enabled: asksName,
     placeholderData: keepPreviousData,
   })
-  const nameAnswer = hasTitle ? nameQuery.data : undefined
-  const shown: NameValues =
-    mode === 'segments' ? { ...(nameAnswer ? fieldsOf(nameAnswer) : EMPTY), ...overrides } : typed
+  const nameAnswer = asksName ? nameQuery.data : undefined
+  const shown: NameValues = mode === 'segments' ? (nameAnswer ? fieldsOf(nameAnswer) : EMPTY) : typed
   // A blank People or Collection is filled in by the server (Unknown, Clips) when there's a
   // title, which only the fields answer does.
   const blanks = shown.title.trim() !== '' && (shown.people.trim() === '' || shown.collection.trim() === '')
-  // With overrides or blanks the name comes from the fields, not straight from the segments'
-  // answer.
-  const fromSegments = mode === 'segments' && hasTitle && !overridden && !blanks
+  // With blanks the name comes from the fields, not straight from the segments' answer.
+  const fromSegments = mode === 'segments' && asksName && !blanks
 
   // Debounced as a string: a fresh object each render would never settle.
   const askedFields = JSON.parse(useDebouncedValue(JSON.stringify(shown), 150)) as NameValues
@@ -218,12 +220,20 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
       else save.mutate()
     })
 
-  // Ctrl/⌘+Enter works anywhere on the page, not only inside the form. The listener is
-  // re-attached with each render's submit; it stays quiet while a dialog is open.
+  // Ctrl/⌘+Enter works anywhere on the page, not only inside the form, and Esc clears it (as
+  // Clear does). The listener is re-attached with each render's submit; it stays quiet while a
+  // dialog is open, and Esc while a suggestion list is (Esc closes that first).
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!isSubmitShortcut(e) || e.defaultPrevented || e.repeat) return
+      if (e.defaultPrevented || e.repeat) return
       if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return
+      if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        if (document.querySelector('[role="listbox"]')) return
+        e.preventDefault()
+        onDone()
+        return
+      }
+      if (!isSubmitShortcut(e)) return
       e.preventDefault()
       void submit(false)()
     }
@@ -383,9 +393,14 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
       {/* Pinned to the bottom of the screen while the form runs past it (above the phone's
           bottom nav, BottomNav in app-shell.tsx: 3.5rem), like a dialog's footer. */}
       <CardFooter className="bg-muted sticky bottom-0 z-10 justify-between gap-2 border-t py-3 [.border-t]:pt-3 max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]">
-        <Button type="button" variant="ghost" onClick={onDone}>
-          {naming ? 'Stop naming' : 'Clear'}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="ghost" onClick={onDone} aria-keyshortcuts="Escape">
+            {naming ? 'Stop naming' : 'Clear'}
+          </Button>
+          <Kbd className="hidden md:inline-flex" aria-hidden>
+            Esc
+          </Kbd>
+        </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
           {hasUrl && !complete && (
             <Button type="button" variant="ghost" disabled={save.isPending} onClick={submit(true)}>

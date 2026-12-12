@@ -36,7 +36,9 @@ still their name), and set aside before the position rules. Saving a name
 (`/api/downloads`, `/api/downloads/<id>/name`) sends the segment roles; `naming.skip_changes`
 compares them with a fresh guess: a segment skipped by hand is remembered, a remembered one
 given a role is forgotten. `site` segments are never remembered: they're skipped by position,
-not by choice.
+not by choice. They also apply to people and collections video-helper reads off the page on
+their own (`with_named`). Settings lists them and forgets one (`forget-skip`), as it does an
+accepted spelling (`forget-spelling`).
 
 ### The page's forms
 

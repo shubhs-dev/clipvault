@@ -193,6 +193,43 @@ def test_an_accepted_suggestion_is_applied_from_then_on(serve):
     assert [(p["text"], p["match"]) for p in data["people"]] == [("Atrioc", "exact")]
     assert data["stem"] == "Atrioc - T - Lemonade Stand"
 
+    # Listed in the settings, and forgotten from there.
+    _, remembered = client.get("/api/settings/naming")
+    assert remembered["spellings"] == [{"kind": "people", "text": "Atri-oc", "spelling": "Atrioc"}]
+    assert client.post("/api/settings/naming/forget-spelling",
+                       {"kind": "people", "text": "atri-OC"}) == (200, {"ok": True})
+    _, data = client.post("/api/name/fields", fields)
+    assert [(p["text"], p["match"]) for p in data["people"]] == [("Atri-oc", "loose")]
+    assert client.get("/api/settings/naming")[1]["spellings"] == []
+
+
+def test_named_fields_from_the_extension_skip_what_was_skipped_before(serve, fake_ytdlp):
+    client, _ = serve()
+    title = "Carol - Hike - Peaks - TrailTV"
+    client.post("/api/downloads", {"url": "https://x/a", "name": "Carol - Hike - Peaks",
+                                   "page_title": title,
+                                   "roles": ["people", "title", "collection", "skip"]})
+    assert client.get("/api/settings/naming")[1]["skips"] == ["TrailTV"]
+    _, data = client.post("/api/name", {"title": "Dan - Ski - Alps", "named": {
+        "people": "Dan, TrailTV", "title": "", "collection": "trail-tv"}})
+    assert [p["text"] for p in data["people"]] == ["Dan"]
+    assert data["collection"]["text"] == "Alps"
+    assert data["stem"] == "Dan - Ski - Alps"
+    _, data = client.post("/api/name", {"title": "", "named": {"people": "Dan", "title": "Ski",
+                                                                 "collection": "Alps"}})
+    assert data["segments"] == [] and data["stem"] == "Dan - Ski - Alps"
+    # Forgotten: TrailTV is a name again.
+    client.post("/api/settings/naming/forget-skip", {"text": "TrailTV"})
+    assert client.get("/api/settings/naming")[1]["skips"] == []
+    _, data = client.post("/api/name", {"title": "Dan - Ski - Alps", "named": {"people": "Dan, TrailTV"}})
+    assert [p["text"] for p in data["people"]] == ["Dan", "TrailTV"]
+
+
+def test_about(serve):
+    client, _ = serve()
+    _, data = client.get("/api/about")
+    assert set(data) == {"version", "library", "config_dir"} and data["library"]
+
 
 def test_skipped_segments_are_remembered_and_forgotten(serve, fake_ytdlp):
     client, _ = serve()

@@ -734,6 +734,11 @@ class LibraryDB:
                 "text = excluded.text, spelling = excluded.spelling, at = excluded.at",
                 (kind, core.normalize(text), text, spelling, _now()))
 
+    def forget_spelling(self, kind: str, text: str) -> None:
+        with self.conn:
+            self.conn.execute("DELETE FROM accepted_spellings WHERE kind = ? AND key = ?",
+                              (kind, core.normalize(text)))
+
     def events(self, path: str | None = None) -> Iterator[sqlite3.Row]:
         if path is None:
             yield from self.conn.execute("SELECT * FROM events ORDER BY id")

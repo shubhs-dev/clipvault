@@ -98,13 +98,19 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
   A fragment, so a reused tab only changes its hash (no reload) and the values never reach the
   server. It's taken off the address before the router reads it, brings up `/add` from
   whichever page caught it, survives the login page, and fills an empty form; a form holding
-  something not yet added asks before replacing it. Changing the format needs the extension
+  something not yet added asks before replacing it, unless this browser remembered an answer
+  ("Remember my choice", or Settings: `lib/replace-choice.ts`, localStorage; Keep drops the
+  link with a toast). Changing the format needs the extension
   changed with it.
 - The send link may also carry `people`, `video_title` and `collection` (the extension reads
   them off the page with per-site selectors; `title` stays the page title, as older builds
-  send it). Each non-empty one wins over the split's answer for its field, and the name is then
-  asked from the fields (`/api/name/fields`); picking a role or changing the page title drops
-  them, since the owner then wants what the segments give.
+  send it). The form passes them to `/api/name` as `named`, and the server lays each non-empty
+  one over the split's answer for its field (`naming.with_named`), less remembered skips: a
+  skipped name is left out of the people, a skipped collection isn't taken. Picking a role or
+  changing the page title drops them, since the owner then wants what the segments give.
+- `/settings`: what naming remembers (accepted spellings, skipped segments; each forgettable:
+  `/api/settings/naming*`), the remembered Replace/Keep answer, and `/api/about` (version,
+  library, config folder). The download speed cap and auto retry stay on Downloads.
 - The page runs only in watch mode (`wants_web`): not with `-W`, `-n`, `-O`, `-s`, `-I`, reports
   or queries.
 

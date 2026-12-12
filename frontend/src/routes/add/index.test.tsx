@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyState } from '@/api/events'
 import type { DownloadRow, NameOut, State } from '@/api/models'
+import { getReplaceChoice, setReplaceChoice } from '@/lib/replace-choice'
 import { captureSend, clearSent, getSent } from '@/lib/sent'
 import { createQueryClient } from '@/lib/query-client'
 import { ADD_TABS, tabSearch } from '@/lib/tabs'
@@ -36,6 +37,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  setReplaceChoice('ask')
   const sent = getSent()
   if (sent) clearSent(sent.seq)
   const handoff = getHandoff()
@@ -127,6 +129,33 @@ describe('a link sent from the browser', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(link().value).toBe('https://devtube.example/5')
     expect(pageTitle().value).toBe('Fifth')
+  })
+
+  it('remembers Replace when asked to, and replaces without asking from then on', async () => {
+    const user = userEvent.setup()
+    await renderPage()
+    send('https://devtube.example/8', 'Eighth')
+    send('https://devtube.example/9', 'Ninth')
+    await user.click(await screen.findByRole('checkbox', { name: 'Remember my choice' }))
+    await user.click(screen.getByRole('button', { name: 'Replace' }))
+    expect(getReplaceChoice()).toBe('replace')
+    send('https://devtube.example/10', 'Tenth')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(link().value).toBe('https://devtube.example/10')
+  })
+
+  it('remembers Keep when asked to, and drops later links without asking', async () => {
+    const user = userEvent.setup()
+    await renderPage()
+    send('https://devtube.example/11', 'Eleventh')
+    send('https://devtube.example/12', 'Twelfth')
+    await user.click(await screen.findByRole('checkbox', { name: 'Remember my choice' }))
+    await user.click(screen.getByRole('button', { name: 'Keep the form' }))
+    expect(getReplaceChoice()).toBe('keep')
+    send('https://devtube.example/13', 'Thirteenth')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(link().value).toBe('https://devtube.example/11')
+    await vi.waitFor(() => expect(getSent()).toBeNull())
   })
 
   it('is let go when the form is cleared', async () => {

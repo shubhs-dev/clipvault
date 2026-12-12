@@ -19,4 +19,7 @@ export const keys = {
   review: ['review', 'items'] as const,
   seen: (url: string) => ['downloads', 'seen', url] as const,
   suggest: (kind: string, q: string) => ['suggest', kind, q] as const,
+  // Under `name`: accepting a suggestion invalidates every naming answer, and this list.
+  remembered: ['name', 'remembered'] as const,
+  about: ['about'] as const,
 }

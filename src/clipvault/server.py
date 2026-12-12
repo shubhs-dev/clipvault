@@ -62,6 +62,7 @@ from clipvault.downloads import DownloadManager, check_limit
 from clipvault.index import Indexer
 from clipvault.library import Library, LibraryError
 from clipvault.status import PipelineStatus
+from clipvault.update import current_version
 
 DEFAULT_PORT = 8642
 # How many ports from the requested one bind_server tries before giving up: enough for every
@@ -187,9 +188,22 @@ class LoginIn(Body):
     password: str = ""
 
 
+class Named(Body):
+    """Fields read off the page on their own (video-helper), to lay over the title's split."""
+    people: str = ""
+    title: str = ""
+    collection: str = ""
+
+
 class NameIn(Body):
     title: str = ""
     roles: list[str] | None = None
+    named: Named | None = None
+
+
+class ForgetIn(Body):
+    kind: str = ""
+    text: str = ""
 
 
 class FieldsIn(Body):
@@ -507,6 +521,13 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def name(body: NameIn) -> dict[str, Any]:
         vocab = mgr.vocabulary()
         data = name_from_title(body.title, body.roles, vocab)
+        if body.named:
+            n = body.named
+            people = ", ".join(p["text"] for p in data["people"])
+            collection = data["collection"]["text"] if data["collection"] else ""
+            fields = naming.with_named(people, data["title"], collection,
+                                       n.people, n.title, n.collection, vocab)
+            data.update(draft_json(naming.from_fields(*fields, vocab)))
         data["same_as"] = lib.same_as(data["stem"])
         data["found"] = _found(data["title"], vocab, [p["text"] for p in data["people"]],
                                data["collection"]["text"] if data["collection"] else "")
@@ -537,6 +558,30 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         except ValueError as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
         return {"ok": True}
+
+    @api.get("/api/settings/naming", response_model=schemas.Remembered)
+    def remembered() -> dict[str, Any]:
+        spellings, skips = mgr.remembered()
+        return {"spellings": [{"kind": k, "text": t, "spelling": s} for k, t, s in spellings
+                              if k in ("people", "collection")],
+                "skips": skips}
+
+    @api.post("/api/settings/naming/forget-spelling", response_model=schemas.OkOut)
+    def forget_spelling(body: ForgetIn) -> dict[str, Any]:
+        """The text asks "did you mean" again."""
+        mgr.forget_spelling(body.kind, body.text)
+        return {"ok": True}
+
+    @api.post("/api/settings/naming/forget-skip", response_model=schemas.OkOut)
+    def forget_skip(body: ForgetIn) -> dict[str, Any]:
+        """The segment is guessed by position again."""
+        mgr.forget_skip(body.text)
+        return {"ok": True}
+
+    @api.get("/api/about", response_model=schemas.About)
+    def about() -> dict[str, Any]:
+        return {"version": current_version(), "library": str(mgr.library),
+                "config_dir": str(config.config_dir())}
 
     # ── downloads ──
 

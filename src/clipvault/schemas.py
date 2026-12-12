@@ -175,6 +175,24 @@ class State(Model):
 # ── the login ────────────────────────────────────────────────────────
 
 
+class AcceptedSpelling(Model):
+    kind: Literal["people", "collection"]
+    text: str            # as typed
+    spelling: str        # the library's spelling it stands for
+
+
+class Remembered(Model):
+    """What naming has learnt: suggestions accepted and segments skipped, newest first."""
+    spellings: list[AcceptedSpelling]
+    skips: list[str]
+
+
+class About(Model):
+    version: str
+    library: str
+    config_dir: str
+
+
 class Me(Model):
     logged_in: bool
     local: bool

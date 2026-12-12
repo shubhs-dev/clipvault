@@ -13,8 +13,10 @@ export const endpoints = {
   /** The sidebar's Clear: finished downloads, non-failed results and merges; failures stay. */
   clearFinished: () => unwrap(client.POST('/api/clear', empty)),
 
-  name: (title: string, roles: Role[] | null) =>
-    unwrap(client.POST('/api/name', { body: { title, roles } })),
+  /** `named`: fields read off the page on their own (video-helper), laid over the split's,
+   * less remembered skips. */
+  name: (title: string, roles: Role[] | null, named?: { people?: string; title?: string; collection?: string } | null) =>
+    unwrap(client.POST('/api/name', { body: { title, roles, named: named ?? null } })),
   /** `fill_unknown`: blanks become "Unknown" (a rename); `fill_download`: no people is
    * "Unknown" and no collection "Clips" (a new download, with a title); `path`: the video being
    * renamed, so it isn't reported as a duplicate of itself. */
@@ -29,6 +31,12 @@ export const endpoints = {
   /** A "did you mean" taken: the server takes `text` as `spelling` from now on. */
   acceptSpelling: (body: { kind: 'people' | 'collection'; text: string; spelling: string }) =>
     unwrap(client.POST('/api/name/accept', { body })),
+  /** What naming has learnt, for Settings: accepted suggestions and remembered skips. */
+  remembered: () => unwrap(client.GET('/api/settings/naming')),
+  forgetSpelling: (kind: 'people' | 'collection', text: string) =>
+    unwrap(client.POST('/api/settings/naming/forget-spelling', { body: { kind, text } })),
+  forgetSkip: (text: string) => unwrap(client.POST('/api/settings/naming/forget-skip', { body: { text } })),
+  about: () => unwrap(client.GET('/api/about')),
   suggest: (kind: 'people' | 'collections', q: string) =>
     unwrap(client.GET('/api/suggest', { params: { query: { kind, q } } })).then((r) => r.suggestions),
 

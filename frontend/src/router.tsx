@@ -73,6 +73,11 @@ const reviewRoute = createRoute({
   path: '/review',
   component: lazyRouteComponent(() => import('@/routes/review'), 'ReviewPage'),
 })
+const settingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: '/settings',
+  component: lazyRouteComponent(() => import('@/routes/settings'), 'SettingsPage'),
+})
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
@@ -85,7 +90,7 @@ const loginRoute = createRoute({
 })
 
 const routeTree = rootRoute.addChildren([
-  appRoute.addChildren([indexRoute, addRoute, downloadsRoute, encodingRoute, libraryRoute, reviewRoute]),
+  appRoute.addChildren([indexRoute, addRoute, downloadsRoute, encodingRoute, libraryRoute, reviewRoute, settingsRoute]),
   loginRoute,
 ])
 

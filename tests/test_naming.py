@@ -119,6 +119,17 @@ def test_a_new_downloads_blanks_are_unknown_and_clips_when_it_has_a_title():
     assert naming.fill_download("Alice", " ", "") == ("Alice", " ", "")
 
 
+def test_named_fields_win_over_the_split_less_remembered_skips():
+    vocab = Vocabulary.from_spellings([], [], skipped=["TravelChannel42", "Official Channel"])
+    split = ("Erin", "Tokyo Alleys", "City Walks")
+    assert naming.with_named(*split, "Sam & travelchannel42", "", "", vocab) == (
+        "Sam", "Tokyo Alleys", "City Walks")
+    # All of them skipped, or the collection skipped: the split's stays.
+    assert naming.with_named(*split, "TravelChannel42", "Day 1", "official channel", vocab) == (
+        "Erin", "Day 1", "City Walks")
+    assert naming.with_named(*split, "", "", "Peaks", vocab) == ("Erin", "Tokyo Alleys", "Peaks")
+
+
 def test_duplicate_people_are_dropped():
     draft = naming.from_fields("Alice, alice and ALICE", "T", "C", VOCAB)
     assert [p.text for p in draft.people] == ["Alice"]

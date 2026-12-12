@@ -13,12 +13,17 @@ const GUESS: Role[] = ['title', 'people', 'title', 'collection', 'skip']
 
 /** A stand-in for the server's naming: whatever roles it's given (or its guess), the fields
  * those roles make. The form must show exactly this, never work it out itself. */
-function nameAnswer(roles: Role[] | null): NameOut {
+type Named = { people?: string; title?: string; collection?: string }
+// Names the stand-in server has seen skipped before: left out of fields sent with a link.
+const SKIPPED = ['TravelChannel42']
+
+function nameAnswer(roles: Role[] | null, named: Named | null = null): NameOut {
   const r = roles ?? GUESS
   const of = (role: Role) => TEXTS.filter((_, i) => r[i] === role)
-  const people = of('people').map((text) => ({ text, match: 'exact' as const, suggestion: '' }))
-  const title = of('title').join(' - ')
-  const coll = of('collection')[0]
+  const sentPeople = (named?.people ?? '').split(', ').filter((p) => p && !SKIPPED.includes(p))
+  const people = (sentPeople.length ? sentPeople : of('people')).map((text) => ({ text, match: 'exact' as const, suggestion: '' }))
+  const title = named?.title || of('title').join(' - ')
+  const coll = named?.collection && !SKIPPED.includes(named.collection) ? named.collection : of('collection')[0]
   const stem = [people.map((p) => p.text).join(', '), title, coll].join(' - ')
   return {
     segments: TEXTS.map((text, i) => ({ text, site: i === 4, role: r[i]! })),
@@ -57,16 +62,20 @@ function fieldsAnswer(asked: { people: string; title: string; collection: string
   }
 }
 
-function serve({ seen = [], removeFails = false }: { seen?: Seen[]; removeFails?: boolean } = {}) {
+function serve({
+  seen = [],
+  removeFails = false,
+  suggestions = [],
+}: { seen?: Seen[]; removeFails?: boolean; suggestions?: string[] } = {}) {
   const asked: { name: (Role[] | null)[]; added: unknown[]; removed: string[] } = { name: [], added: [], removed: [] }
   stubApi({
     'POST /api/name': async (req) => {
-      const { roles } = (await req.json()) as { roles: Role[] | null }
+      const { roles, named } = (await req.json()) as { roles: Role[] | null; named: Named | null }
       asked.name.push(roles)
-      return json(200, nameAnswer(roles))
+      return json(200, nameAnswer(roles, named))
     },
     'POST /api/name/fields': async (req) => json(200, fieldsAnswer(await req.json())),
-    'GET /api/suggest': () => json(200, { suggestions: [] }),
+    'GET /api/suggest': () => json(200, { suggestions }),
     'GET /api/downloads/seen': () => json(200, { seen }),
     'POST /api/downloads': async (req) => {
       asked.added.push(await req.json())
@@ -187,6 +196,21 @@ describe('AddForm', () => {
     expect(asked.added).toHaveLength(1)
   })
 
+  it('clears with Esc, but not while a suggestion list or a dialog is open', async () => {
+    serve({ suggestions: ['Erin', 'Erina'] })
+    const onDone = vi.fn()
+    renderWithClient(<AddForm naming={null} onDone={onDone} />)
+    const user = await typeTitle()
+    await user.click(screen.getByLabelText('Collection'))
+    await user.keyboard('e')
+    await screen.findByRole('option', { name: 'Erina' })
+    await user.keyboard('{Escape}')
+    await vi.waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+    expect(onDone).not.toHaveBeenCalled()
+    await user.keyboard('{Escape}')
+    expect(onDone).toHaveBeenCalledTimes(1)
+  })
+
   it('applies a known-name pill only while the title is the one it was worked out on', async () => {
     serve()
     renderWithClient(<AddForm naming={null} onDone={() => {}} />)
@@ -299,7 +323,13 @@ describe('AddForm', () => {
   it('lets name fields sent with a link win over the segments for theirs, until a role is picked', async () => {
     const asked = serve()
     const pageTitle = TEXTS.slice(0, 4).join(' - ') + ' | DevTube'
-    const sent = { seq: 1, url: 'https://devtube.example/watch/x', title: pageTitle, named: { people: 'Sam', collection: 'Trips' } }
+    // TravelChannel42 was skipped before: it's left out of the people sent.
+    const sent = {
+      seq: 1,
+      url: 'https://devtube.example/watch/x',
+      title: pageTitle,
+      named: { people: 'Sam, TravelChannel42', collection: 'Trips' },
+    }
     const user = userEvent.setup()
     renderWithClient(<AddForm naming={null} sent={sent} onDone={() => {}} />)
     await screen.findByRole('list', { name: 'Segments' })
@@ -324,8 +354,9 @@ describe('AddForm', () => {
     serve()
     const sent = { seq: 1, url: 'https://devtube.example/watch/x', title: '', named: { title: 'Tokyo Alleys' } }
     renderWithClient(<AddForm naming={null} sent={sent} onDone={() => {}} />)
-    expect(screen.getByLabelText('Title')).toHaveValue('Tokyo Alleys')
-    expect(screen.getByLabelText('People')).toHaveValue('')
+    await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Tokyo Alleys'))
+    // The stand-in server's split gives Erin; the sent title wins over its own.
+    expect(screen.getByLabelText('People')).toHaveValue('Erin')
   })
 
   it('saves a blank People as Unknown and a blank Collection as Clips, shown as placeholders', async () => {

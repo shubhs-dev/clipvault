@@ -1,0 +1,65 @@
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Remembered } from '@/api/models'
+import { getReplaceChoice, setReplaceChoice } from '@/lib/replace-choice'
+import { json, posted, record, renderWithRouter, resetPosted, stubApi } from '@/test/render'
+import { SettingsPage } from './index'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  setReplaceChoice('ask')
+})
+
+function serve(start: Remembered) {
+  resetPosted()
+  const remembered = { spellings: [...start.spellings], skips: [...start.skips] }
+  stubApi({
+    'GET /api/settings/naming': () => json(200, remembered),
+    'POST /api/settings/naming/forget-spelling': record('spelling', () => {
+      remembered.spellings.shift()
+      return json(200, { ok: true })
+    }),
+    'POST /api/settings/naming/forget-skip': record('skip', () => {
+      remembered.skips.shift()
+      return json(200, { ok: true })
+    }),
+    'GET /api/about': () => json(200, { version: '0.5.5', library: '/Volumes/Videos', config_dir: '/Users/me/cfg' }),
+  })
+}
+
+describe('the Settings page', () => {
+  it('lists what naming remembers, and forgets an entry', async () => {
+    serve({ spellings: [{ kind: 'people', text: 'Atri-oc', spelling: 'Atrioc' }], skips: ['Official Video'] })
+    const user = userEvent.setup()
+    renderWithRouter(<SettingsPage />)
+    const spellings = await screen.findByRole('list', { name: 'Spellings' })
+    expect(within(spellings).getByRole('listitem')).toHaveTextContent(/Atri-oc.*Atrioc.*person/)
+    await user.click(screen.getByRole('button', { name: 'Forget Atri-oc' }))
+    await vi.waitFor(() => expect(posted.spelling).toEqual([{ kind: 'people', text: 'Atri-oc' }]))
+    await vi.waitFor(() => expect(screen.queryByRole('list', { name: 'Spellings' })).not.toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Forget Official Video' }))
+    await vi.waitFor(() => expect(posted.skip).toEqual([{ text: 'Official Video' }]))
+    await vi.waitFor(() => expect(screen.getAllByText('None yet.')).toHaveLength(2))
+  })
+
+  it("changes this browser's answer for a link that arrives while the form is busy", async () => {
+    serve({ spellings: [], skips: [] })
+    const user = userEvent.setup()
+    setReplaceChoice('keep')
+    renderWithRouter(<SettingsPage />)
+    const select = await screen.findByLabelText('A link from the browser while the form holds another')
+    expect(select).toHaveTextContent('Keep the form')
+    await user.click(select)
+    await user.click(await screen.findByRole('option', { name: 'Ask each time' }))
+    expect(getReplaceChoice()).toBe('ask')
+  })
+
+  it('says which clipvault this is', async () => {
+    serve({ spellings: [], skips: [] })
+    renderWithRouter(<SettingsPage />)
+    expect(await screen.findByText('0.5.5')).toBeInTheDocument()
+    expect(screen.getByText('/Volumes/Videos')).toBeInTheDocument()
+  })
+})

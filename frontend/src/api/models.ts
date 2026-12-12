@@ -36,6 +36,8 @@ export type PartGroup = Schemas['PartGroup']
 export type PartMember = Schemas['PartMember']
 export type MergePlan = Schemas['MergePlan']
 export type MergeNote = Schemas['MergeNote']
+export type Remembered = Schemas['Remembered']
+export type AcceptedSpelling = Schemas['AcceptedSpelling']
 /** The views the server lists (`/api/library?view=`). */
 export type LibraryView = 'all' | 'unnamed' | 'duplicates'
 /** What the Library page can show: those, plus the parts-of-one sets. */

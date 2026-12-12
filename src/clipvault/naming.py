@@ -385,6 +385,22 @@ def fill_unknown(people: str, title: str, collection: str) -> tuple[str, str, st
     return fill(people), fill(title), fill(collection)
 
 
+def with_named(people: str, title: str, collection: str, named_people: str, named_title: str,
+               named_collection: str, vocab: Vocabulary) -> tuple[str, str, str]:
+    """Fields read off the page on their own (video-helper's selectors) laid over the ones
+    the title's split gave: each non-empty one wins. Remembered skips apply to them as to the
+    title's segments: a skipped name is left out of the people, a skipped collection isn't
+    taken, and what's left (if anything) still wins."""
+    names = [n for n in split_names(named_people) if not vocab.skipped(n)]
+    if names:
+        people = ", ".join(names)
+    if named_title.strip():
+        title = named_title.strip()
+    if named_collection.strip() and not vocab.skipped(named_collection):
+        collection = named_collection.strip()
+    return people, title, collection
+
+
 def accepted_rows(rows: list[tuple[str, str, str]]) -> list[tuple[NameKind, str, str]]:
     """The database's (kind, text, spelling) rows, those of a known kind."""
     out: list[tuple[NameKind, str, str]] = []

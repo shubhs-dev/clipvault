@@ -313,6 +313,19 @@ class DownloadManager:
         with self.lock:
             self.db.accept_spelling(kind, text.strip(), spelling)
 
+    def remembered(self) -> tuple[list[tuple[str, str, str]], list[str]]:
+        """The accepted spellings (kind, text, spelling) and remembered skips, newest first."""
+        with self.lock:
+            return (self.db.accepted_spellings()[::-1], self.db.skipped_segments()[::-1])
+
+    def forget_spelling(self, kind: str, text: str) -> None:
+        with self.lock:
+            self.db.forget_spelling(kind, text)
+
+    def forget_skip(self, text: str) -> None:
+        with self.lock:
+            self.db.forget_skips([naming.loose_key(text)])
+
     def learn_skips(self, page_title: str, roles: list[str]) -> None:
         """A name was saved from `page_title` with these segment roles: remember the segments
         the user skipped, and forget remembered ones they gave a role (`naming.skip_changes`).

@@ -56,7 +56,7 @@ the project's TypeScript 6.
 - `src/router.tsx`: TanStack Router (code-based; each page is a `lazyRouteComponent`). A pathless `_app` layout route checks
   `/api/me` (cached) before every page and holds the shell; `/login` redirects away when
   already logged in. `/` -> `/add`, `/downloads`, `/encoding`, `/library` (filters in search
-  params), `/review`. A link sent from the browser extension (`lib/sent.ts`) opens `/add`.
+  params), `/review`, `/settings` (the sidebar's foot, and ⌘K; not in the phone's bottom nav). A link sent from the browser extension (`lib/sent.ts`) opens `/add`.
 - `src/lib/query-client.ts`: a failed mutation shows the server's message as a toast unless
   it sets `meta: { quiet: true }` (forms that show their own error).
 - `src/lib/session.ts` `endSession()`: Log out and a 401 both clear the cache and go to the login.
@@ -95,7 +95,8 @@ the project's TypeScript 6.
   one screen: link, page title and segment roles on the left; "Will be saved as" and People / Title /
   Collection on the right, a hint with Name it yourself until there's a title; Clear and Add to
   queue in a bar pinned to the bottom, above the phone's bottom nav; ⌘/Ctrl+Enter adds from any
-  field (`lib/shortcut.ts`, also Many links' Fetch titles); the queued toast has View in
+  field (`lib/shortcut.ts`, also Many links' Fetch titles), Esc clears (not while a dialog or a
+  suggestion list is open); the queued toast has View in
   Downloads, and the form starts again with the cursor in Link; answers from `/api/name` and
   `/api/name/fields` are queries keyed by what was asked, so a superseded answer is never shown
   as current), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads

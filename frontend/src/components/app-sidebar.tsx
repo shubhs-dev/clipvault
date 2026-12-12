@@ -1,5 +1,5 @@
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronRight, CirclePlus, Cpu, Download, Film, Inbox, type LucideIcon } from 'lucide-react'
+import { ChevronRight, CirclePlus, Cpu, Download, Film, Inbox, Settings, type LucideIcon } from 'lucide-react'
 import { useState, type ReactElement, type ReactNode } from 'react'
 import type { State } from '@/api/models'
 import { useConnected, useLiveSelect, useReviewCount } from '@/api/queries'
@@ -55,10 +55,21 @@ export function AppSidebar() {
         <NavMain />
       </SidebarContent>
       <SidebarFooter>
+        <NavSettings />
         <NavUser />
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+  )
+}
+
+/** Settings, at the foot of the nav beside the account. */
+function NavSettings() {
+  const { pathname } = useLocation()
+  return (
+    <SidebarMenu>
+      <NavItem label="Settings" icon={Settings} active={pathname === '/settings'} link={<Link to="/settings" />} />
+    </SidebarMenu>
   )
 }
 

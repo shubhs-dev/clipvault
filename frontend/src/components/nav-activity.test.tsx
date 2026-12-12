@@ -75,13 +75,13 @@ describe('the sidebar nav', () => {
       .filter((a) => a.dataset.sidebar === 'menu-button')
       .map((a) => a.textContent)
 
-  it('lists Add, then the pages in order, without Encoding in download-only mode', async () => {
+  it('lists Add, then the pages in order and Settings, without Encoding in download-only mode', async () => {
     const { queryClient } = renderWithRouter(<AppSidebar />)
     await apply(queryClient, state())
-    expect(await menuLinks()).toEqual(['Add', 'Downloads', 'Encoding', 'Library', 'Review'])
+    expect(await menuLinks()).toEqual(['Add', 'Downloads', 'Encoding', 'Library', 'Review', 'Settings'])
 
     await apply(queryClient, state({}, null, { mode: 'download-only' }))
-    expect(await menuLinks()).toEqual(['Add', 'Downloads', 'Library', 'Review'])
+    expect(await menuLinks()).toEqual(['Add', 'Downloads', 'Library', 'Review', 'Settings'])
   })
 
   it("opens a page's tabs as links to ?tab=, with counts, hiding Needs a name while empty", async () => {

@@ -13,7 +13,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { TabsContent } from '@/components/ui/tabs'
+import { toast } from 'sonner'
+import { setReplaceChoice, useReplaceChoice } from '@/lib/replace-choice'
 import { clearSent, getSent, subscribeSent, type Sent } from '@/lib/sent'
 import { ADD_TAB_LABEL, ADD_TABS } from '@/lib/tabs'
 import { AddForm } from '@/routes/downloads/add-form'
@@ -64,9 +68,20 @@ export function AddPage() {
     setFormKey((k) => k + 1)
     if (next.handoff || next.sent) setArrived((n) => n + 1)
   }
-  // An empty form takes a sent link straight away; a busy one asks first (the dialog below).
+  // An empty form takes a sent link straight away; a busy one asks first (the dialog below),
+  // unless this browser remembered an answer.
+  const choice = useReplaceChoice()
   if (incomingHandoff) startForm({ handoff: incomingHandoff })
-  else if (incoming && !busy) startForm({ sent: incoming })
+  else if (incoming && (!busy || choice === 'replace')) {
+    if (handoff) clearHandoff(handoff.seq)
+    startForm({ sent: incoming })
+  }
+  const dropped = incoming && busy && choice === 'keep' ? incoming : null
+  useEffect(() => {
+    if (!dropped) return
+    clearSent(dropped.seq)
+    toast.info('Kept the form; the link from the browser was dropped', { description: dropped.url })
+  }, [dropped])
 
   const done = () => {
     if (shownSeq !== null) clearSent(shownSeq)
@@ -96,7 +111,7 @@ export function AddPage() {
             <BulkPaste />
           </TabsContent>
         </PageTabs>
-        {incoming && busy && (
+        {incoming && busy && choice === 'ask' && (
           <ReplaceDialog
             sent={incoming}
             onReplace={() => {
@@ -112,8 +127,10 @@ export function AddPage() {
 }
 
 /** A link came from the browser while the form holds one not yet added: replace it, or keep
- * the form and drop the sent link. */
+ * the form and drop the sent link. "Remember my choice" makes either button this browser's
+ * answer from then on (Settings changes it back). */
 function ReplaceDialog({ sent, onReplace, onKeep }: { sent: Sent; onReplace: () => void; onKeep: () => void }) {
+  const [remember, setRemember] = useState(false)
   return (
     <AlertDialog
       open
@@ -132,9 +149,28 @@ function ReplaceDialog({ sent, onReplace, onKeep }: { sent: Sent; onReplace: () 
           <code className="truncate">{sent.url}</code>
           {sent.title && <span className="truncate text-muted-foreground">{sent.title}</span>}
         </div>
+        <Field orientation="horizontal">
+          <Checkbox id="replace-remember" checked={remember} onCheckedChange={setRemember} />
+          <FieldLabel htmlFor="replace-remember" className="font-normal">
+            Remember my choice
+          </FieldLabel>
+        </Field>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep the form</AlertDialogCancel>
-          <AlertDialogAction onClick={onReplace}>Replace</AlertDialogAction>
+          <AlertDialogCancel
+            onClick={() => {
+              if (remember) setReplaceChoice('keep')
+            }}
+          >
+            Keep the form
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (remember) setReplaceChoice('replace')
+              onReplace()
+            }}
+          >
+            Replace
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
