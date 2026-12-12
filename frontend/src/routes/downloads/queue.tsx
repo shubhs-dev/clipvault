@@ -1,9 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
-import { CheckCheck, Download, EllipsisVertical, FolderInput, PenLine, RotateCcw, TriangleAlert } from 'lucide-react'
-import { memo } from 'react'
+import { CheckCheck, ChevronRight, Download, EllipsisVertical, FolderInput, PenLine, RotateCcw, TriangleAlert } from 'lucide-react'
+import { memo, useState } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
-import type { DownloadRow, DownloadStatus, MoveTo } from '@/api/models'
+import type { DownloadRow, DownloadStatus, MoveTo, State } from '@/api/models'
 import { useDownload, useLiveSelect } from '@/api/queries'
 import { EmptyState } from '@/components/empty-state'
 import { Hint } from '@/components/hint'
@@ -11,6 +11,7 @@ import { ContextMoveItems, DropdownMoveItems, type Place } from '@/components/mo
 import { PageTabs } from '@/components/page-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
@@ -22,7 +23,7 @@ import { Switch } from '@/components/ui/switch'
 import { TabsContent } from '@/components/ui/tabs'
 import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, type DownloadTab } from '@/lib/tabs'
 import { SpeedLimit } from './speed-limit'
-import { autoRetryOf, groupDownloads, maxRetriesOf, retryText } from './state'
+import { autoRetryOf, groupDownloads, maxRetriesOf, retryText, siteLine, type SiteGroup } from './state'
 
 const STATUS_TEXT: Record<DownloadStatus, string> = {
   naming: 'needs a name',
@@ -117,26 +118,65 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
             )}
             {groups[value].length === 0 ? (
               <EmptyState {...EMPTY[value]} />
+            ) : value === 'active' ? (
+              groups.sites.map((g) => <SiteGroupList key={g.site} group={g} onName={onName} onReAdd={onReAdd} />)
             ) : (
               <ItemGroup className="gap-2" aria-label={DOWNLOAD_TAB_LABEL[value]}>
-                {groups[value].map((id) => {
-                  const index = value === 'active' ? groups.line.indexOf(id) : -1
-                  return (
-                    <DownloadItem
-                      key={id}
-                      id={id}
-                      onName={onName}
-                      onReAdd={onReAdd}
-                      place={index < 0 ? undefined : { index, count: groups.line.length }}
-                    />
-                  )
-                })}
+                {groups[value].map((id) => (
+                  <DownloadItem key={id} id={id} onName={onName} onReAdd={onReAdd} />
+                ))}
               </ItemGroup>
             )}
           </TabsContent>
         ))}
       </PageTabs>
     </div>
+  )
+}
+
+const paceOf = (state: State) => state.pace
+
+/** One site's downloads in the In progress tab, under a header with its counts and speed,
+ * collapsible. Its waiting downloads move among themselves: across sites, the lanes decide
+ * which starts next (the server's lanes.py). */
+function SiteGroupList({ group, onName, onReAdd }: { group: SiteGroup } & QueueProps) {
+  const pace = useLiveSelect(paceOf)
+  const [open, setOpen] = useState(true)
+  const lane = pace?.sites?.find((s) => s.site === group.site)
+  const label = group.site || 'other'
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <CollapsibleTrigger
+          render={<Button size="icon-sm" variant="ghost" className="data-panel-open:rotate-90" />}
+          aria-label={`${open ? 'Hide' : 'Show'} ${label}'s downloads`}
+        >
+          <ChevronRight />
+        </CollapsibleTrigger>
+        <h3 className="text-muted-foreground min-w-0 truncate text-sm font-medium">{siteLine(group.site, pace)}</h3>
+        {lane?.class === 'site' && (
+          <Hint label="This site holds each download back, so its downloads run beside the others without slowing them.">
+            <Badge variant="outline">held back by the site</Badge>
+          </Hint>
+        )}
+      </div>
+      <CollapsibleContent>
+        <ItemGroup className="gap-2" aria-label={`${label}: ${DOWNLOAD_TAB_LABEL.active}`}>
+          {group.ids.map((id) => {
+            const index = group.line.indexOf(id)
+            return (
+              <DownloadItem
+                key={id}
+                id={id}
+                onName={onName}
+                onReAdd={onReAdd}
+                place={index < 0 ? undefined : { index, count: group.line.length }}
+              />
+            )
+          })}
+        </ItemGroup>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 

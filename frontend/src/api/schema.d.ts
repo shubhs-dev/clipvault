@@ -487,6 +487,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/downloads/site-max": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Site Max
+         * @description The most downloads at once from one site: the default (no `site`), or one site's
+         *     own (`max` null drops it back to the default).
+         */
+        post: operations["set_site_max_api_downloads_site_max_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/settings/disk": {
         parameters: {
             query?: never;
@@ -1446,6 +1467,11 @@ export interface components {
              * @default 0
              */
             position?: number;
+            /**
+             * Site
+             * @default
+             */
+            site?: string;
             /** Percent */
             percent: number;
             /** Speed */
@@ -2020,6 +2046,23 @@ export interface components {
             speed: number;
             /** Limit Mbps */
             limit_mbps: number | null;
+            /**
+             * Sites
+             * @default []
+             */
+            sites?: components["schemas"]["SitePace"][];
+            /**
+             * Site Max
+             * @default 3
+             */
+            site_max?: number;
+            /**
+             * Site Maxes
+             * @default {}
+             */
+            site_maxes?: {
+                [key: string]: number;
+            };
         } & {
             [key: string]: unknown;
         };
@@ -2314,6 +2357,51 @@ export interface components {
              * @enum {string}
              */
             role: "people" | "title" | "collection" | "skip";
+        } & {
+            [key: string]: unknown;
+        };
+        /** SiteMax */
+        SiteMax: {
+            /** Site Max */
+            site_max: number;
+            /** Site Maxes */
+            site_maxes: {
+                [key: string]: number;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** SiteMaxIn */
+        SiteMaxIn: {
+            /**
+             * Site
+             * @default
+             */
+            site?: string;
+            /** Max */
+            max?: number | null;
+        };
+        /**
+         * SitePace
+         * @description One site's lane: its downloads share the line (`line`), are held back by the site
+         *     (`site`: they get slots beyond the line's), or aren't known yet.
+         */
+        SitePace: {
+            /** Site */
+            site: string;
+            /** Running */
+            running: number;
+            /** Waiting */
+            waiting: number;
+            /** Speed */
+            speed: number;
+            /**
+             * Class
+             * @enum {string}
+             */
+            class: "unknown" | "line" | "site";
+            /** Max */
+            max: number;
         } & {
             [key: string]: unknown;
         };
@@ -4596,6 +4684,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Retried"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    set_site_max_api_downloads_site_max_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteMaxIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteMax"];
                 };
             };
             /** @description Bad Request */

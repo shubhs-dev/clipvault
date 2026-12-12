@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clipvault"
-version = "0.6.0"
+version = "0.7.0"
 description = "A video library: download, optimise, tag, sort and browse videos"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -50,7 +50,7 @@ typeCheckingMode = "basic"
 # The I/O-free logic modules are held to strict: they're where the parsing and decision
 # logic lives, and they take plain values, so full types cost little there.
 strict = ["src/clipvault/core.py", "src/clipvault/naming.py", "src/clipvault/parts.py",
-          "src/clipvault/pacing.py"]
+          "src/clipvault/pacing.py", "src/clipvault/lanes.py"]
 venvPath = "."
 venv = ".venv"
 

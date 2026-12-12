@@ -34,6 +34,7 @@ video look new.
 |8|`downloads.retries` (auto retry, `downloads.md`)|
 |9|`accepted_spellings` (`naming-and-parts.md`)|
 |10|`downloads.position`, the queue's order (`downloads.md`); the step numbers existing rows by `id`|
+|11|`site_speeds`: each site's learnt per-download speed and class, `*` the line's best total (`downloads.md`, lanes)|
 
 The v2 step rewrites rows through today's columns, so it adds the fingerprint column first
 (`_add_fingerprint_column`, idempotent).

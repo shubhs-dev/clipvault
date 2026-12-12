@@ -56,7 +56,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from toolboxcli._common.console import warn
 
-from clipvault import config, core, naming, schemas
+from clipvault import config, core, lanes, naming, schemas
 from clipvault.auth import COOKIE, SESSION_TTL, Auth, LoginRefused
 from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager, check_limit, url_key
@@ -280,6 +280,11 @@ class CheckBatchIn(Body):
 
 class LimitIn(Body):
     limit_mbps: float | None = None   # MB/s; null or 0 clears the cap
+
+
+class SiteMaxIn(Body):
+    site: str = ""              # '' sets the default for every site
+    max: int | None = Field(default=None, ge=1, le=lanes.SITE_MAX_CEILING)   # None: the default
 
 
 class DiskWarnIn(Body):
@@ -784,6 +789,25 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         """Put every failed download back in the queue, their retry counts reset."""
         return {"retried": mgr.retry_failed()}
 
+    @api.post("/api/downloads/site-max", response_model=schemas.SiteMax)
+    def set_site_max(body: SiteMaxIn) -> dict[str, Any]:
+        """The most downloads at once from one site: the default (no `site`), or one site's
+        own (`max` null drops it back to the default)."""
+        default, sites = mgr.site_max, dict(mgr.site_maxes)
+        site = lanes.site_key(body.site) if "/" in body.site else body.site.strip().lower()
+        site = site.removeprefix("www.")
+        if not site:
+            if body.max is None:
+                raise ApiError(HTTPStatus.BAD_REQUEST, "give the most at once")
+            default = body.max
+        elif body.max is None:
+            sites.pop(site, None)
+        else:
+            sites[site] = body.max
+        config.set_site_max(default, sites, srv.auth.folder)
+        mgr.set_site_max(default, sites)
+        return {"site_max": default, "site_maxes": sites}
+
     @api.post("/api/settings/disk", response_model=schemas.DiskWarn)
     def set_disk_warn(body: DiskWarnIn) -> dict[str, Any]:
         """When the page warns about free space. Warnings only: nothing ever waits for space."""
@@ -1080,6 +1104,10 @@ class ClipvaultServer:
             manager.auto_retry = config.auto_retry(self.auth.folder)
         except config.ConfigError as exc:
             warn(f"{exc} — failed downloads won't be retried automatically")
+        try:
+            manager.set_site_max(*config.site_max(self.auth.folder))
+        except config.ConfigError:
+            pass   # reported above
         self.pipeline = pipeline   # None in download-only mode
         # The library's disk, and the download folder's when it's elsewhere.
         folders = [("Downloads", manager.target)] if manager.download_only else [

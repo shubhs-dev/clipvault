@@ -188,6 +188,7 @@ OnLine = Callable[[Job, str, Progress | None], None]
 OnStart = Callable[[Job], None]
 OnDone = Callable[[Job], None]
 OnRequeue = Callable[[Job], None]
+Picker = Callable[[list["Job"], list["Job"]], "int | None"]
 
 
 def _noop(*_args: object) -> None:
@@ -202,15 +203,23 @@ class Engine:
     put it back in line. Use as a context manager; leaving it cancels anything still
     running, so no yt-dlp is ever left behind.
 
-    Each job runs on its own non-daemon thread, started when it gets a slot."""
+    Each job runs on its own non-daemon thread, started when it gets a slot.
+
+    With a `picker`, it decides instead of `slots` which waiting job starts next: it gets the
+    waiting jobs (in line order) and the jobs holding slots, and answers the index of the one
+    to start or None. It's called under the engine's lock, so it must not take any other
+    (the download manager's lanes hand it a snapshot)."""
 
     def __init__(self, slots: int, on_line: OnLine = _noop, on_start: OnStart = _noop,
-                 on_done: OnDone = _noop, on_requeue: OnRequeue = _noop) -> None:
+                 on_done: OnDone = _noop, on_requeue: OnRequeue = _noop,
+                 picker: Picker | None = None) -> None:
         self._lock = threading.Lock()
         self._slots = max(1, slots)
         self._limit: int | None = None   # bytes/s for each job started from now on
         self._waiting: deque[tuple[Job, Future[Job]]] = deque()
         self._busy = 0                   # jobs holding a slot (running, or about to)
+        self._holding: list[Job] = []    # … which ones
+        self.picker = picker
         self._threads: set[threading.Thread] = set()
         self._closed = False
         self._running: dict[int, subprocess.Popen[str]] = {}   # id(job) -> process
@@ -234,6 +243,11 @@ class Engine:
     def slots(self, value: int) -> None:
         with self._lock:
             self._slots = max(1, value)
+            self._pump()
+
+    def wake(self) -> None:
+        """Start what may start now: after the picker's inputs changed."""
+        with self._lock:
             self._pump()
 
     @property
@@ -364,14 +378,24 @@ class Engine:
     # ── slots and threads (called under self._lock) ──
 
     def _pump(self) -> None:
-        """Start waiting jobs while there are free slots."""
-        while self._waiting and self._busy < self._slots:
-            job, future = self._waiting.popleft()
+        """Start waiting jobs while there are free slots (or the picker names one)."""
+        while self._waiting:
+            if self.picker is None:
+                if self._busy >= self._slots:
+                    return
+                at: int | None = 0
+            else:
+                at = self.picker([job for job, _f in self._waiting], list(self._holding))
+                if at is None:
+                    return
+            job, future = self._waiting[at]
+            del self._waiting[at]
             self._spawn(job, future, holds_slot=True)
 
     def _spawn(self, job: Job, future: Future[Job], holds_slot: bool) -> None:
         if holds_slot:
             self._busy += 1
+            self._holding.append(job)
         thread = threading.Thread(target=self._thread, args=(job, future, holds_slot),
                                   name=f"clipvault-download-{job.id}")
         self._threads.add(thread)
@@ -390,6 +414,7 @@ class Engine:
             self._threads.discard(threading.current_thread())
             if holds_slot:
                 self._busy -= 1
+                self._holding.remove(job)
             if requeued:
                 if job.cancelled or self._closed:   # cancelled or quit while it stopped
                     job.cancelled = True

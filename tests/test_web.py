@@ -605,7 +605,8 @@ def test_shutting_down_leaves_running_downloads_to_resume(serve, library, fake_y
 def test_the_speed_limit_is_set_kept_and_cleared_over_the_api(serve, private_config):
     client, _manager = serve()
     pace = client.state()["pace"]
-    assert pace == {"count": 2, "ceiling": 2, "mode": "auto", "speed": 0.0, "limit_mbps": None}
+    assert pace == {"count": 2, "ceiling": 2, "mode": "auto", "speed": 0.0, "limit_mbps": None,
+                    "sites": [], "site_max": 3, "site_maxes": {}}
 
     assert client.post("/api/downloads/limit", {"limit_mbps": 2.5}) == (
         200, {"limit_mbps": 2.5, "restarted": 0, "requeued": 0})
@@ -979,3 +980,22 @@ def test_the_disk_meter_samples_at_most_every_30_seconds_and_skips_a_missing_dis
     now[0] = 30.0
     meter.snapshot()
     assert len(calls) == 2
+
+
+def test_the_most_at_once_per_site_is_a_setting_kept_across_restarts(serve):
+    client, manager = serve()
+    assert client.post("/api/downloads/site-max", {"max": 2}) == (
+        200, {"site_max": 2, "site_maxes": {}})
+    # A link stands for its site; www. is dropped.
+    assert client.post("/api/downloads/site-max", {"site": "https://www.youtube.com/watch?v=x",
+                                                   "max": 1})[1]["site_maxes"] == {"youtube.com": 1}
+    assert client.post("/api/downloads/site-max", {"site": "WWW.Slow.example", "max": 5})[1] == {
+        "site_max": 2, "site_maxes": {"slow.example": 5, "youtube.com": 1}}
+    assert client.post("/api/downloads/site-max", {"site": "slow.example", "max": None})[1] == {
+        "site_max": 2, "site_maxes": {"youtube.com": 1}}
+    assert client.post("/api/downloads/site-max", {"max": 11})[0] == 400
+    assert client.post("/api/downloads/site-max", {})[0] == 400
+    pace = client.state()["pace"]
+    assert (pace["site_max"], pace["site_maxes"]) == (2, {"youtube.com": 1})
+    _, again = serve()
+    assert (again.site_max, again.site_maxes) == (2, {"youtube.com": 1})

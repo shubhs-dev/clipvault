@@ -49,6 +49,7 @@ export const endpoints = {
   about: () => unwrap(client.GET('/api/about')),
   /** The browser extension's token: when it was made (null: none), a new one (shown once), revoke. */
   extensionToken: () => unwrap(client.GET('/api/settings/extension')),
+  setSiteMax: (body: { site?: string; max: number | null }) => unwrap(client.POST('/api/downloads/site-max', { body })),
   setDiskWarn: (body: { low_percent: number; low_gb: number; critical_percent: number; critical_gb: number }) =>
     unwrap(client.POST('/api/settings/disk', { body })),
   newExtensionToken: () => unwrap(client.POST('/api/settings/extension/token', empty)),

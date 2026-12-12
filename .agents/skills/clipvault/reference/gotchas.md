@@ -108,3 +108,12 @@ Tests never need the build (`built_app` fixture). → `web.md`
 A release install resolves dependencies from the wheel's metadata, not the lock, so the toolbox
 commit is pinned in `pyproject.toml` (`shubhs-toolbox @ git+…@<sha>`) and the machine needs git.
 `clipvault -u` is lowercase because `-U` is `--unnamed`. → root `AGENTS.md` ("Releases")
+
+## 17. The engine's picker runs under the engine's lock
+
+`fetcher.Engine` asks its `picker` (the download manager's `_pick`) which waiting job starts,
+holding its own lock. The picker must never take `DownloadManager.lock`: the manager calls into
+the engine while holding its lock, so that would deadlock. It reads `_plan`, a frozen
+`lanes.Plan` the manager swaps whole after each change (`_replan`), and site keys from the
+jobs' URLs. Anything new the picker needs goes into the plan. → `downloads.md`
+

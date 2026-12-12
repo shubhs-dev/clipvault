@@ -17,12 +17,13 @@ import { Item, ItemActions, ItemContent, ItemTitle } from '@/components/ui/item'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { DiskCard } from './disk-card'
+import { SiteMaxCard } from './site-max-card'
 import { setReplaceChoice, useReplaceChoice, type ReplaceChoice } from '@/lib/replace-choice'
 
 /**
  * What clipvault has learnt or keeps, in one place: the naming it remembers (accepted "did you
  * mean" spellings, skipped title segments), each forgettable; this browser's answer for a link
- * that arrives while the add form is busy; the browser extension's token; when free disk space
+ * that arrives while the add form is busy; the browser extension's token; how many downloads run at once per site; when free disk space
  * warns; and which clipvault
  * and folders this is. The
  * download speed cap and auto retry stay on the Downloads page, where they're used.
@@ -35,6 +36,7 @@ export function SettingsPage() {
         <NamingCard />
         <AddCard />
         <ExtensionCard />
+        <SiteMaxCard />
         <DiskCard />
         <AboutCard />
       </PageBody>

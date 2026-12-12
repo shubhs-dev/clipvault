@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Model(BaseModel):
@@ -61,6 +61,7 @@ class DownloadRow(Model):
     retries: int = 0            # automatic retries so far (AutoRetry); 0 after a retry by hand
     retry_waiting: bool = False  # failed, waiting out the delay before it rejoins the queue
     position: int = 0            # its place in the queue: the page lists the waiting ones by it
+    site: str = ""               # its lane (lanes.site_key): the In progress tab groups by it
     percent: float
     speed: str
     eta: str
@@ -77,6 +78,23 @@ class Overall(Model):
     speed: float
 
 
+class SitePace(Model):
+    """One site's lane: its downloads share the line (`line`), are held back by the site
+    (`site`: they get slots beyond the line's), or aren't known yet."""
+    site: str
+    running: int
+    waiting: int
+    speed: float                # bytes/s per running download, smoothed
+    # "class" is a Python keyword: the field is klass, sent as "class".
+    klass: Literal["unknown", "line", "site"] = Field(alias="class")
+    max: int                    # the most at once from it
+
+
+class SiteMax(Model):
+    site_max: int
+    site_maxes: dict[str, int]
+
+
 class Pace(Model):
     """How many downloads run at once, and why: adapting to their total speed (`auto`), or
     fixed by a cap on it (`limited`)."""
@@ -86,6 +104,9 @@ class Pace(Model):
     mode: Literal["auto", "limited"]
     speed: float                # total speed of the running downloads, bytes/s, 30 s average
     limit_mbps: float | None    # the cap, MB/s (decimal, as the page shows speeds); None = none
+    sites: list[SitePace] = []  # each site with downloads running or waiting (lanes.py)
+    site_max: int = 3           # the most at once from one site…
+    site_maxes: dict[str, int] = {}   # … and per-site exceptions
 
 
 class AutoRetry(Model):

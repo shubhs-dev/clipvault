@@ -80,26 +80,59 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
 - **The queue's order** is `position` (schema 10): `_submit` puts a download at the end
   (`1 + max`), and `start()` submits the queued rows by `(position, id)`. `move(id, to)`
   (`POST /api/downloads/{id}/move`, `to` one of `core.MOVES`: top, up, down, bottom) moves one
-  in the waiting line (`_waiting_line`: queued, in the engine, not waiting out a retry delay;
-  anything else is a 409), renumbers that line from its lowest position and calls
-  `Engine.reorder`, so the next free slot takes the new head. A running download has no place
+  among its own site's waiting downloads (`_waiting_line`: queued, in the engine, not waiting
+  out a retry delay; anything else is a 409): the site's downloads take the same positions in
+  the new order, other sites' keep theirs, and `Engine.reorder` follows, so the site's next
+  free slot takes the new head (lanes, above). A running download has no place
   to move: an interrupted one resumes first after a restart, wherever its position.
   `POST /api/downloads` with `to_top` (the Add form's "Add to top of queue") is `add` then
-  `move(id, "top")` under the same lock; one that gets a free slot at once just starts. A
+  `move(id, "top")` under the same lock (the top of its site's line); one that gets a free
+  slot at once just starts. A
   bulk-pasted link takes its place when it's named, at the end.
+
+## Lanes: one per site (`lanes.py`)
+
+A download's site is its URL's host (`lanes.site_key`: lower case, no `www.`/`m.`, YouTube's
+hosts one), the same lane the page groups by (`DownloadRow.site`). The owner's choices: order
+*within* each site (moves and Add to top act among the site's own waiting downloads), the
+lanes decide *across* sites, so no site starves; each site's learnt speed is remembered; at
+most 3 at once per site, editable in Settings (`POST /api/downloads/site-max`, default and
+per-site exceptions, `"download_site_max"`/`"download_site_maxes"` in `config.json`).
+
+|Rule|Value (constants in `lanes.py`)|
+|---|---|
+|Per-download speed|each tick, the mean `rate` of the site's running downloads, smoothed (`ALPHA` 0.1)|
+|The line's capacity|`peak`: the best total speed, fading by `PEAK_DECAY` (0.998) a second|
+|Site-limited sample|the line's spare room (`peak` − total) ≥ one of the site's downloads' speed|
+|Class|after `CLASSIFY_AFTER` (20) samples: `site` when the smoothed score > 0.7, `line` when < 0.3 (hysteresis); `unknown` before, treated as `line`|
+|Slots|`line_slots` = the Pacer's count for line/unknown lanes; `site_slots` = `-j` more for site-limited lanes (0 under a cap), which may also take free line slots; at most the site's max each|
+|Who starts|the lane with the fewest running, then the queue's order (a requeued download resumes first); inside a lane, `position`|
+
+- `pace_tick` feeds `Lanes.tick` every running download's rate by site, and the Pacer only the
+  line-limited ones (total, count and waiting): a throttled site's downloads hardly load the
+  line and would blur its probes. Then `_replan` swaps the engine's `Plan` and wakes it.
+- The engine asks `_pick` (its `picker`) instead of counting `slots` (gotchas §17).
+- Learnt speeds are saved every `SAVE_SPEEDS_EVERY` (60) ticks and when a class changes, in
+  `site_speeds` (schema 11, `*` = the line's peak); `__post_init__` loads them, so a known
+  throttled site gets its extra slots from the start.
+- ⚠️ A lone throttled site with no peak known yet looks line-limited (no spare room is
+  measurable): the peak comes from a faster download, then is remembered.
+- The page: `State.pace.sites` (`{site, running, waiting, speed, class, max}` for sites with
+  downloads running or waiting), `site_max`, `site_maxes`. The In progress tab shows one
+  collapsible group per site with that line and a "held back by the site" badge for `site`.
 
 ## How many at once (`pacing.py`), and the speed cap
 
 The owner chose this over a startup speed test: the count adapts from the downloads' own total
 speed. `Pacer` holds no clock and does no I/O, so its tests run on a fake clock; a daemon thread
 in `DownloadManager` (`pace_tick`, once a second) feeds it the summed `rate` of the
-`downloading` rows and sets `engine.slots` to its `count`.
+line-limited `downloading` rows (lanes, above) and its `count` becomes the plan's line slots.
 
 |Rule|Value (constants in `pacing.py`)|
 |---|---|
 |Total speed|sum over running downloads, averaged over `WINDOW` (30 s)|
 |Start|`START` (2), or `-j` if lower; `-j` (default 4) is the ceiling, 1 the floor|
-|Probe up|downloads waiting, every slot busy, below the ceiling, a full window at this count: +1|
+|Probe up|line-limited downloads waiting, every line slot busy, below the ceiling, a full window at this count: +1|
 |Keep|the next window's average ≥ the one before + `GAIN` (15%); else −1 and `HOLD` (5 min)|
 |A download ends|history cleared, a probe in progress dropped (its slot given back, no hold)|
 |Under a cap|count = floor(cap / `PER_DOWNLOAD` (2 MB/s)), within 1..ceiling; no probing; each download gets cap / count|
