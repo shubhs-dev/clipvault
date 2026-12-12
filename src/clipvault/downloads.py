@@ -160,8 +160,10 @@ class DownloadManager:
         for site, speed, klass in self.db.site_speeds():
             if site == "*":
                 self.lanes.peak = speed
-            elif klass in ("line", "site", "unknown"):
-                self.lanes.remember(site, speed, klass)  # pyright: ignore[reportArgumentType]
+            elif klass == "site":
+                self.lanes.remember(site, speed, "site")
+            else:
+                self.lanes.remember(site, speed, "line" if klass == "line" else "unknown")
         self._plan = self._make_plan()
         self._ticks = 0
         self.engine = fetcher.Engine(self.pacer.count, on_start=self._on_start,
