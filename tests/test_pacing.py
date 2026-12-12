@@ -161,7 +161,8 @@ def status(mgr: DownloadManager, download_id: int) -> str:
 def test_each_download_starts_with_an_equal_share_of_the_limit(manager, rate_ytdlp):
     mgr = manager(workers=4, limit_mbps=5)
     assert mgr.snapshot()["pace"] == {"count": 2, "ceiling": 4, "mode": "limited",
-                                      "speed": 0.0, "limit_mbps": 5.0}
+                                      "speed": 0.0, "limit_mbps": 5.0, "sites": [],
+                                      "site_max": 3, "site_maxes": {}}
     ids = [mgr.add(f"https://x/{n}?size=400000&speed=9000000", n).id for n in "abc"]
     until(lambda: all(status(mgr, i) == "imported" for i in ids))
     assert {s["limit"] for s in fake_starts(rate_ytdlp)} == {2_500_000}
@@ -193,7 +194,8 @@ def test_a_limit_change_restarts_running_downloads_and_they_resume(manager, rate
 
 def test_a_limit_below_the_running_count_puts_the_last_started_back_in_line(manager):
     mgr = manager(workers=4, limit_mbps=8)
-    urls = {n: f"https://x/{n}?size=4000000&speed=1000000" for n in "abcde"}
+    # A site each: one site runs at most 3 at once (lanes.py).
+    urls = {n: f"https://{n}.example/{n}?size=4000000&speed=1000000" for n in "abcde"}
     ids = {n: mgr.add(url, n).id for n, url in urls.items()}
     until(lambda: len(fake_starts_of(mgr)) == 4)
     assert mgr.running == 4 and status(mgr, ids["e"]) == "queued"
@@ -249,3 +251,65 @@ def test_the_limit_is_kept_in_the_config(private_config):
     config.save({config.LIMIT_KEY: "fast"})
     with pytest.raises(config.ConfigError):
         config.download_limit()
+
+
+# ── lanes: one per site (lanes.py) ──
+
+
+def test_a_slow_sites_download_starts_beside_a_fast_sites_queue(manager):
+    mgr = manager(workers=2)
+    sizes = [200_000, 40_000_000, 40_000_000, 40_000_000]    # the first ends at once
+    fast = [mgr.add(f"https://fast.example/{n}?size={size}&speed=2000000", f"F{n}").id
+            for n, size in enumerate(sizes)]
+    slow = mgr.add("https://slow.example/s?size=40000000&speed=100000", "S").id
+    until(lambda: len(fake_starts_of(mgr)) == 3)
+    # Queued last, it took the first slot to free: the fast site's other two still wait.
+    assert fake_starts_of(mgr)[2]["url"].startswith("https://slow.example/")
+    assert status(mgr, slow) == "downloading"
+    assert [status(mgr, i) for i in fast[1:]] == ["downloading", "queued", "queued"]
+    sites = {s["site"]: s for s in mgr.snapshot()["pace"]["sites"]}
+    assert (sites["fast.example"]["running"], sites["fast.example"]["waiting"]) == (1, 2)
+    assert (sites["slow.example"]["running"], sites["slow.example"]["waiting"]) == (1, 0)
+
+
+def test_a_throttled_site_gets_slots_beyond_the_line_and_its_speed_is_remembered(manager):
+    mgr = manager(workers=1)
+    with mgr.lock:
+        mgr.lanes.remember("slow.example", 100_000, "site")
+        mgr.lanes.peak = 20 * MB
+        mgr._replan()
+    fast = mgr.add("https://fast.example/f?size=40000000&speed=2000000", "F").id
+    slow = [mgr.add(f"https://slow.example/{n}?size=40000000&speed=100000", f"S{n}").id
+            for n in range(4)]
+    until(lambda: len(fake_starts_of(mgr)) == 2)
+    time.sleep(0.3)
+    # One line slot (-j 1) for the fast site; the site-limited one gets -j (1) more.
+    assert status(mgr, fast) == "downloading"
+    assert [status(mgr, i) for i in slow] == ["downloading", "queued", "queued", "queued"]
+    for _ in range(3):
+        mgr.pace_tick()
+    mgr.set_site_max(3, {"slow.example": 2})
+    assert {s["site"]: s["max"] for s in mgr.snapshot()["pace"]["sites"]} == {
+        "fast.example": 3, "slow.example": 2}
+    with mgr.lock:
+        mgr._save_speeds()
+    learnt = {site: (klass, speed) for site, speed, klass in mgr.db.site_speeds()}
+    assert learnt["slow.example"][0] == "site" and learnt["*"][1] >= 20 * MB * 0.99
+
+
+def test_a_move_reorders_a_download_among_its_own_sites_only(manager):
+    mgr = manager(workers=1)
+    blocker = mgr.add("https://z.example/0?size=40000000&speed=100000", "Z0").id
+    until(lambda: status(mgr, blocker) == "downloading")
+    a1, b1, a2, b2 = (mgr.add(f"https://{s}.example/{n}?size=4000000&speed=100000", f"{s}{n}").id
+                      for s, n in (("a", 1), ("b", 1), ("a", 2), ("b", 2)))
+
+    def line() -> list[int]:
+        with mgr.lock:
+            return [d.id for d in mgr._waiting_line()]
+
+    assert line() == [a1, b1, a2, b2]
+    mgr.move(a2, "top")       # the first of a's, ahead of a1 only
+    assert line() == [a2, b1, a1, b2]
+    mgr.move(b1, "bottom")    # after b2, b's last
+    assert line() == [a2, b2, a1, b1]

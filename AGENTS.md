@@ -91,7 +91,7 @@ Never skip or disable a test to get green.
 
 ## Types
 
-pyright is **basic** over `src/` and **strict** for `core.py`, `naming.py`, `parts.py` and `pacing.py` (the
+pyright is **basic** over `src/` and **strict** for `core.py`, `naming.py`, `parts.py`, `pacing.py` and `lanes.py` (the
 I/O-free parsing and decision logic). `pythonVersion = "3.11"`, so a stdlib call newer than 3.11
 is flagged. Annotate ffprobe/JSON payloads `dict[str, Any]`, not bare `dict`. When pyright can't
 see an invariant, narrow with an `assert` that states it, never `# type: ignore`. toolbox ships
@@ -127,6 +127,7 @@ src/clipvault/
 ├── fetcher.py     # yt-dlp + aria2c jobs
 ├── downloads.py   # the download queue, move_file
 ├── pacing.py      # how many downloads at once: adapts to their total speed, or a speed cap fixes it
+├── lanes.py       # one download lane per site: per-site speed and class, which download starts next (strict)
 ├── index.py       # thumbnails, filmstrips, content fingerprints; the background Indexer
 ├── library.py     # the Library and Review tabs' backend
 ├── server.py      # FastAPI + uvicorn (in a thread) + Server-Sent Events on 127.0.0.1

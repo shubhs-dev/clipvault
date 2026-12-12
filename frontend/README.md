@@ -105,8 +105,10 @@ the project's TypeScript 6.
   in every naming form; once the fields are edited by hand the segments dim, with "Use the
   split again"), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
   its own cache entry, so its buttons stay the same elements across updates; a right-click or
-  long press offers the row's action and its ⋯ menu's; a queued row's menus move it in line,
-  `components/move-items.tsx`), `state.ts`
+  long press offers the row's action and its ⋯ menu's; In progress is grouped by site, one
+  collapsible group each with "site · 2 running · 3 waiting · 4.1 MB/s each" and a "held back by
+  the site" badge for a site-limited lane, and a queued row's menus move it within its site's
+  line, `components/move-items.tsx`), `state.ts`
   (grouping, the waiting line in `position` order, and `paceLine`), `speed-limit.tsx` (the cap on total download speed: a select of No limit / 1 / 2 / 5 / 10 MB/s / Custom, and the "3 at once · auto · 18.2 MB/s total" line; a choice only calls `POST /api/downloads/limit`, the page shows the `pace` the state stream reports).
 - `src/routes/encoding/`: the Encoding screen, in tabs: Now (current file, Up next with Move to
   top / up / down / bottom on each file, Pause / Stop now / Resume; `pipeline-panel.tsx`), Merges, and Results (a table with each file's size

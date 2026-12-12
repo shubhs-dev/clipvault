@@ -11,6 +11,15 @@ export interface Groups {
   done: number[]
   /** The queued downloads waiting for a slot, in the order they'll start: they can move. */
   line: number[]
+  /** The In progress tab by site (its lane): running, then queued, then retrying; each site's
+   * `line` is where a move acts. Sites in the order their first download shows. */
+  sites: SiteGroup[]
+}
+
+export interface SiteGroup {
+  site: string
+  ids: number[]
+  line: number[]
 }
 
 /** Which rows go in which group, by id: the list re-renders only when this changes, and each
@@ -25,6 +34,7 @@ export function groupDownloads(state: State): Groups {
     failed: [],
     done: [],
     line: [],
+    sites: [],
   }
   const running = state.downloads.filter((d) => d.status === 'downloading')
   // A failed download waiting out its automatic retry's delay rejoins the back of the queue.
@@ -34,6 +44,18 @@ export function groupDownloads(state: State): Groups {
   const retrying = state.downloads.filter((d) => d.status === 'queued' && d.retry_waiting)
   groups.active = [...running, ...queued, ...retrying].map((d) => d.id)
   groups.line = queued.map((d) => d.id)
+  const bySite = new Map<string, SiteGroup>()
+  for (const d of [...running, ...queued, ...retrying]) {
+    const site = d.site ?? ''
+    let group = bySite.get(site)
+    if (!group) {
+      group = { site, ids: [], line: [] }
+      bySite.set(site, group)
+    }
+    group.ids.push(d.id)
+    if (d.status === 'queued' && !d.retry_waiting) group.line.push(d.id)
+  }
+  groups.sites = [...bySite.values()]
   for (const d of state.downloads) {
     if (d.status === 'naming') groups.naming.push(d.id)
     else if (d.status === 'downloaded') groups.waiting.push(d.id)
@@ -64,4 +86,14 @@ export const maxRetriesOf = (state: State) => autoRetryOf(state).max_retries
 /** "retry 2 of 5" on a download that is on an automatic retry; '' otherwise. */
 export function retryText(row: DownloadRow, max = AUTO_RETRY_OFF.max_retries): string {
   return row.retries ? `retry ${row.retries} of ${max}` : ''
+}
+
+/** A site's header line: "devtube.example · 2 running · 3 waiting · 4.1 MB/s each". */
+export function siteLine(site: string, pace: State['pace'] | undefined): string {
+  const lane = pace?.sites?.find((s) => s.site === site)
+  if (!lane) return site || 'other'
+  const parts = [site || 'other', `${lane.running} running`]
+  if (lane.waiting) parts.push(`${lane.waiting} waiting`)
+  if (lane.running && lane.speed) parts.push(`${(lane.speed / 1_000_000).toFixed(1)} MB/s each`)
+  return parts.join(' · ')
 }

@@ -50,7 +50,7 @@ CACHE_DIR = ".clipvault-cache"
 # indexer or the pipeline makes one) and duplicate_dismissals. 8: downloads.retries, the
 # automatic retries a download has had (DownloadManager.auto_retry), kept across restarts.
 # 9: accepted_spellings.
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 # Statuses a row can have. "compressed" is a known, already-compressed file that hasn't been
 # sorted yet; "missing" is a row whose file has disappeared.
@@ -171,6 +171,17 @@ CREATE TABLE IF NOT EXISTS duplicate_dismissals (
     id        INTEGER PRIMARY KEY,
     video_ids TEXT NOT NULL,             -- JSON list of videos.id, sorted
     at        TEXT NOT NULL
+);
+"""
+
+# Added in schema 11: what each site's downloads were learnt to do (lanes.py), so a run starts
+# from it instead of from nothing. `site` '*' holds the line's best total speed.
+_SITE_SPEEDS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS site_speeds (
+    site       TEXT PRIMARY KEY,
+    speed      REAL NOT NULL,            -- bytes/s per download ('*': the line's total)
+    class      TEXT NOT NULL,            -- line | site | unknown
+    updated_at TEXT NOT NULL
 );
 """
 
@@ -376,6 +387,10 @@ class LibraryDB:
                                       "NOT NULL DEFAULT 0")
                     self.conn.execute("UPDATE downloads SET position = id")
                 self.conn.execute("PRAGMA user_version = 10")
+        if version < 11:
+            with self.conn:
+                self.conn.executescript(_SITE_SPEEDS_SCHEMA)
+                self.conn.execute("PRAGMA user_version = 11")
         if version > SCHEMA_VERSION:
             raise RuntimeError(
                 f"{self.path.name} was written by a newer clipvault (schema {version}); "
@@ -716,6 +731,19 @@ class LibraryDB:
 
     def skipped_segments(self) -> list[str]:
         return [r[0] for r in self.conn.execute("SELECT text FROM skipped_segments ORDER BY at")]
+
+    def site_speeds(self) -> list[tuple[str, float, str]]:
+        """(site, speed, class) for each site learnt, '*' the line's best total."""
+        return [(r[0], float(r[1]), r[2]) for r in
+                self.conn.execute("SELECT site, speed, class FROM site_speeds ORDER BY site")]
+
+    def save_site_speeds(self, rows: list[tuple[str, float, str]]) -> None:
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO site_speeds (site, speed, class, updated_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(site) DO UPDATE SET speed = excluded.speed, class = excluded.class, "
+                "updated_at = excluded.updated_at",
+                [(site, speed, klass, _now()) for site, speed, klass in rows])
 
     def remember_skips(self, keyed: list[tuple[str, str]]) -> None:
         """(key, text) pairs to guess skip from now on; an existing key takes the new text."""

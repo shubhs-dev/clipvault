@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-from clipvault import core, fetcher, naming, pacing
+from clipvault import core, fetcher, lanes, naming, pacing
 from clipvault.db import INCOMING_DIR, Download, LibraryDB
 
 # The statuses where a download is waiting on, or running in, the engine.
@@ -53,6 +53,7 @@ FINISHED = ("imported", "cancelled")
 # Automatic retries (auto_retry): how many, and how long a failed download waits before each.
 MAX_RETRIES = 5
 RETRY_DELAY = 30.0
+SAVE_SPEEDS_EVERY = 60   # pace ticks (seconds) between saving what the lanes learnt
 
 
 _YOUTUBE_ID = re.compile(r"(?:v=|youtu\.be/|/shorts/|/live/|/embed/)([\w-]{11})")
@@ -141,6 +142,8 @@ class DownloadManager:
     pace_interval: float = 1.0          # seconds between the Pacer's samples; 0 = no ticker
     auto_retry: bool = False            # a failed download goes back in the queue by itself
     retry_delay: float = RETRY_DELAY    # seconds it waits first
+    site_max: int = lanes.SITE_MAX      # the most at once from one site…
+    site_maxes: dict[str, int] = field(default_factory=lambda: dict[str, int]())  # … per site
 
     def __post_init__(self) -> None:
         self.changed = threading.Condition(self.lock)
@@ -152,9 +155,18 @@ class DownloadManager:
         self.retry_timers: dict[int, threading.Timer] = {}
         self.limit_mbps = check_limit(self.limit_mbps)
         self.pacer = pacing.Pacer(self.workers, _limit_bytes(self.limit_mbps))
+        # One lane per site (lanes.py), started from what earlier runs learnt.
+        self.lanes = lanes.Lanes()
+        for site, speed, klass in self.db.site_speeds():
+            if site == "*":
+                self.lanes.peak = speed
+            elif klass in ("line", "site", "unknown"):
+                self.lanes.remember(site, speed, klass)  # pyright: ignore[reportArgumentType]
+        self._plan = self._make_plan()
+        self._ticks = 0
         self.engine = fetcher.Engine(self.pacer.count, on_start=self._on_start,
                                      on_line=self._on_line, on_done=self._on_done,
-                                     on_requeue=self._on_requeue)
+                                     on_requeue=self._on_requeue, picker=self._pick)
         self.engine.limit = self.pacer.share
         # Title fetches run on daemon threads, two at a time: there's nothing in one worth
         # waiting for on the way out, and Python waits for every non-daemon thread.
@@ -222,16 +234,76 @@ class DownloadManager:
                 self.pace_tick()
 
     def pace_tick(self) -> None:
-        """One Pacer sample: the summed speed of the running downloads. Sets the engine's
-        slots to the Pacer's count."""
+        """One sample: each running download's speed, by site, teaches the lanes; the Pacer
+        gets the line-limited ones' total (site-limited downloads hardly load the line, and
+        would only blur what it measures). Then the engine's plan is renewed."""
         with self.lock:
-            running = [i for i, d in self.items.items() if d.status == "downloading"]
-            total = sum(self.live[i].rate for i in running if i in self.live)
+            rates: dict[str, list[float]] = {}
+            for i, d in self.items.items():
+                if d.status == "downloading":
+                    rates.setdefault(lanes.site_key(d.url), []).append(
+                        self.live[i].rate if i in self.live else 0.0)
             before = self._pace()
-            self.pacer.tick(self.clock(), total, len(running), self.engine.waiting)
+            changed = self.lanes.tick(rates)
+            classes = self.lanes.classes()
+            line = [r for site, rs in rates.items() if classes.get(site) != "site" for r in rs]
+            waiting = sum(1 for d in self._waiting_line()
+                          if classes.get(lanes.site_key(d.url)) != "site")
+            self.pacer.tick(self.clock(), sum(line), len(line), waiting)
             self.engine.slots = self.pacer.count
+            self._replan()
+            self._ticks += 1
+            if changed or self._ticks % SAVE_SPEEDS_EVERY == 0:
+                self._save_speeds()
             if self._pace() != before:
                 self._bump()
+
+    def _make_plan(self) -> lanes.Plan:
+        # Under a cap every download shares it, so no slots go beyond the Pacer's count.
+        return lanes.Plan(line_slots=self.pacer.count,
+                          site_slots=self.workers if self.limit_mbps is None else 0,
+                          classes=self.lanes.classes(), site_max=self.site_max,
+                          maxes=dict(self.site_maxes))
+
+    def _replan(self) -> None:
+        """A new plan for the engine's picker (swapped whole: it reads it under its own
+        lock), and a nudge to start what it now allows."""
+        self._plan = self._make_plan()
+        self.engine.wake()
+
+    def _pick(self, waiting: list[fetcher.Job], holding: list[fetcher.Job]) -> int | None:
+        """The engine's picker, called under the engine's lock: never takes self.lock."""
+        return lanes.pick(self._plan, [lanes.site_key(job.url) for job in waiting],
+                          [lanes.site_key(job.url) for job in holding])
+
+    def _save_speeds(self) -> None:
+        rows = [(site, lane.speed, lane.klass) for site, lane in self.lanes.lanes.items()
+                if lane.seconds > 0 and site]
+        self.db.save_site_speeds([*rows, ("*", self.lanes.peak, "line")])
+
+    def set_site_max(self, default: int, sites: dict[str, int]) -> None:
+        """The most downloads at once from one site, and per-site exceptions."""
+        with self.lock:
+            self.site_max, self.site_maxes = default, dict(sites)
+            self._replan()
+            self._bump()
+
+    def _sites(self) -> list[dict[str, Any]]:
+        """Each site with downloads running or waiting: counts, speed, class and its max."""
+        counts: dict[str, list[int]] = {}
+        for d in self.items.values():
+            if d.status == "downloading":
+                counts.setdefault(lanes.site_key(d.url), [0, 0])[0] += 1
+        for d in self._waiting_line():
+            counts.setdefault(lanes.site_key(d.url), [0, 0])[1] += 1
+        out: list[dict[str, Any]] = []
+        for site, (running, waiting) in sorted(counts.items()):
+            lane = self.lanes.lanes.get(site)
+            out.append({"site": site, "running": running, "waiting": waiting,
+                        "speed": round(lane.speed, 1) if lane else 0.0,
+                        "class": lane.klass if lane else "unknown",
+                        "max": self._plan.max_for(site)})
+        return out
 
     def set_limit(self, mbps: float | None) -> tuple[int, int]:
         """Cap the total download speed at *mbps* MB/s, or clear the cap (None). A change
@@ -247,6 +319,7 @@ class DownloadManager:
             self.pacer.set_limit(_limit_bytes(mbps), self.clock())
             self.engine.slots = self.pacer.count
             self.engine.limit = self.pacer.share
+            self._replan()
             keep = self.pacer.count if mbps is not None else None
             moved = self.engine.restart_running(keep)
             self._bump()
@@ -255,7 +328,8 @@ class DownloadManager:
     def _pace(self) -> dict[str, Any]:
         return {"count": self.pacer.count, "ceiling": self.pacer.ceiling,
                 "mode": self.pacer.mode, "speed": round(self.pacer.speed(self.clock()), 1),
-                "limit_mbps": self.limit_mbps}
+                "limit_mbps": self.limit_mbps, "sites": self._sites(),
+                "site_max": self.site_max, "site_maxes": dict(self.site_maxes)}
 
     # ── change notification ──
 
@@ -412,20 +486,25 @@ class DownloadManager:
             self._bump()
 
     def move(self, download_id: int, to: str) -> None:
-        """Move a download waiting in the queue: to the `top` (it starts next), `up` or
-        `down` one place, or to the `bottom`. The order is kept in the database, so a restart
-        starts them in it. Running downloads aren't touched."""
+        """Move a download waiting in the queue among its own site's: to the `top` (it's that
+        site's next), `up` or `down` one place, or to the `bottom`. Across sites the lanes
+        decide who gets a slot (lanes.py), so a move never jumps another site's line. The
+        order is kept in the database, so a restart starts them in it. Running downloads
+        aren't touched."""
         with self.lock:
             line = self._waiting_line()
             dl = self.items[download_id]
             if dl not in line:
                 raise ValueError("only a download waiting in the queue can be moved")
-            line = core.moved(line, dl, to)
-            first = min(d.position for d in line)
-            for n, item in enumerate(line):
-                if item.position != first + n:
-                    item.position = first + n
+            site = lanes.site_key(dl.url)
+            lane = [d for d in line if lanes.site_key(d.url) == site]
+            # The site's downloads take the same places in the line, in their new order.
+            places = sorted(d.position for d in lane)
+            for place, item in zip(places, core.moved(lane, dl, to), strict=True):
+                if item.position != place:
+                    item.position = place
                     self.db.save_download(item)
+            line.sort(key=lambda d: (d.position, d.id or 0))
             self.engine.reorder([self.jobs[d.id] for d in line if d.id is not None])
             self._bump()
 
@@ -735,6 +814,7 @@ class DownloadManager:
             del self.jobs[dl.id]
             self.pacer.finished(self.clock())
             self.engine.slots = self.pacer.count
+            self._replan()
             if job.cancelled:
                 dl.status = "cancelled"
             elif job.returncode != 0:
@@ -784,6 +864,7 @@ class DownloadManager:
                     "percent": 100.0 if dl.status in ("downloaded", "imported") else live.percent,
                     "speed": live.speed if dl.status == "downloading" else "",
                     "eta": live.eta if dl.status == "downloading" else "",
+                    "site": lanes.site_key(dl.url),
                 })
             return {
                 "version": self.version,

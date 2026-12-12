@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from clipvault import core
+from clipvault import core, lanes
 
 CONFIG_DIR_ENV = "CLIPVAULT_CONFIG_DIR"
 HOSTS_ENV = "CLIPVAULT_HOSTS"
@@ -156,6 +156,40 @@ def set_auto_retry(on: bool, folder: Path | None = None) -> Path:
     """Store the auto-retry switch, keeping the other settings."""
     data = load(folder)
     data[AUTO_RETRY_KEY] = on
+    return save(data, folder)
+
+
+# ── downloads at once per site ───────────────────────────────────────
+
+SITE_MAX_KEY = "download_site_max"
+SITE_MAXES_KEY = "download_site_maxes"
+
+
+def _site_count(value: Any) -> int | None:
+    if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= lanes.SITE_MAX_CEILING:
+        return value
+    return None
+
+
+def site_max(folder: Path | None = None) -> tuple[int, dict[str, int]]:
+    """The most downloads at once from one site, and per-site exceptions (lanes.py). A stray
+    value is left out: a limit shouldn't stop clipvault starting."""
+    data = load(folder)
+    default = _site_count(data.get(SITE_MAX_KEY)) or lanes.SITE_MAX
+    given: Any = data.get(SITE_MAXES_KEY)
+    sites: dict[str, int] = {}
+    if isinstance(given, dict):
+        for site, value in given.items():  # pyright: ignore[reportUnknownVariableType]
+            count = _site_count(value)
+            if isinstance(site, str) and site and count is not None:
+                sites[site] = count
+    return default, sites
+
+
+def set_site_max(default: int, sites: dict[str, int], folder: Path | None = None) -> Path:
+    data = load(folder)
+    data[SITE_MAX_KEY] = default
+    data[SITE_MAXES_KEY] = dict(sorted(sites.items()))
     return save(data, folder)
 
 

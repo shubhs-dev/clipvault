@@ -186,7 +186,7 @@ describe('Queue under live updates', () => {
     const again = { ...row(2, 'downloading', 30), retries: 1 }
     act(() => applyState(qc, state([waiting, again, row(3, 'queued')], true)))
     await renderQueue(qc)
-    const items = within(screen.getByRole('list', { name: 'In progress' })).getAllByRole('listitem')
+    const items = within(screen.getByRole('list', { name: /In progress$/ })).getAllByRole('listitem')
     expect(items.map((i) => i.dataset.testid)).toEqual(['download-2', 'download-3', 'download-1'])
     const first = screen.getByTestId('download-1')
     expect(within(first).getByText('retry 2 of 5')).toBeInTheDocument()
@@ -203,7 +203,7 @@ describe('Queue under live updates', () => {
     const queued = (id: number, position: number) => ({ ...row(id, 'queued'), position })
     act(() => applyState(qc, state([row(1, 'downloading', 10), queued(2, 9), queued(3, 4), queued(4, 6)])))
     await renderQueue(qc)
-    const items = within(screen.getByRole('list', { name: 'In progress' })).getAllByRole('listitem')
+    const items = within(screen.getByRole('list', { name: /In progress$/ })).getAllByRole('listitem')
     expect(items.map((i) => i.dataset.testid)).toEqual(['download-1', 'download-3', 'download-4', 'download-2'])
     expect(within(screen.getByTestId('download-1')).queryByRole('button', { name: 'More actions' })).toBeNull()
 
@@ -218,5 +218,38 @@ describe('Queue under live updates', () => {
     await user.pointer({ keys: '[MouseRight]', target: screen.getByTestId('download-2') })
     await user.click(await screen.findByRole('menuitem', { name: 'Move to top' }))
     expect(move).toHaveBeenCalledWith(2, 'top')
+  })
+
+  it('groups In progress by site, with each site\'s counts and speed, and moves within a site', async () => {
+    const qc = createQueryClient()
+    const at = (id: number, site: string, status: DownloadRow['status'], position = 0) => ({
+      ...row(id, status), url: `https://${site}/${id}`, site, position,
+    })
+    const base = state([
+      at(1, 'fast.example', 'downloading'),
+      at(2, 'slow.example', 'downloading'),
+      at(3, 'fast.example', 'queued', 3),
+      at(4, 'fast.example', 'queued', 4),
+      at(5, 'slow.example', 'queued', 5),
+    ])
+    const pace: State['pace'] = {
+      ...base.pace,
+      sites: [
+        { site: 'fast.example', running: 1, waiting: 2, speed: 4_100_000, class: 'line', max: 3 },
+        { site: 'slow.example', running: 1, waiting: 1, speed: 100_000, class: 'site', max: 3 },
+      ],
+    }
+    act(() => applyState(qc, { ...base, pace }))
+    await renderQueue(qc)
+    const fast = screen.getByRole('list', { name: 'fast.example: In progress' })
+    const slow = screen.getByRole('list', { name: 'slow.example: In progress' })
+    expect(within(fast).getAllByRole('listitem').map((i) => i.dataset.testid)).toEqual(['download-1', 'download-3', 'download-4'])
+    expect(within(slow).getAllByRole('listitem').map((i) => i.dataset.testid)).toEqual(['download-2', 'download-5'])
+    expect(screen.getByText('fast.example · 1 running · 2 waiting · 4.1 MB/s each')).toBeInTheDocument()
+    expect(screen.getByText('held back by the site')).toBeInTheDocument()
+    // The only waiting download of its site has nowhere to move.
+    expect(within(screen.getByTestId('download-5')).queryByRole('button', { name: 'More actions' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: "Hide fast.example's downloads" }))
+    expect(screen.queryByRole('list', { name: 'fast.example: In progress' })).not.toBeInTheDocument()
   })
 })
