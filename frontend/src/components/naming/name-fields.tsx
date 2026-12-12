@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { History } from 'lucide-react'
+import { History, X } from 'lucide-react'
 import { Children, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
@@ -46,6 +46,9 @@ interface NameFieldsProps {
   /** What a blank People / Collection becomes (the add form's fill-ins), shown as the
    * fields' placeholders. */
   blankAs?: { people: string; collection: string }
+  /** Offer an × on each person the library doesn't know: it takes them out and has the
+   * server skip them from now on (the add form). */
+  onIgnorePerson?: (name: string) => void
 }
 
 /**
@@ -54,7 +57,16 @@ interface NameFieldsProps {
  * mean", new) and pills for known names the title gives away plus the fill-ins. Holds no
  * naming rules: everything shown comes from the server's answer.
  */
-export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = false, blankAs }: NameFieldsProps) {
+export function NameFields({
+  idPrefix,
+  values,
+  onEdit,
+  draft,
+  basis,
+  compact = false,
+  blankAs,
+  onIgnorePerson,
+}: NameFieldsProps) {
   const fresh = draft !== undefined && basis === values.title
   const queryClient = useQueryClient()
   // A "did you mean" taken is remembered by the server, so the same text is spelt the
@@ -201,6 +213,7 @@ export function NameFields({ idPrefix, values, onEdit, draft, basis, compact = f
                     people: people.map((p) => (p === part ? spelling : p.text)).join(', '),
                   })
                 }}
+                onIgnore={onIgnorePerson && part.match !== 'exact' ? () => onIgnorePerson(part.text) : undefined}
               />
             ))}
           </Chips>
@@ -284,10 +297,13 @@ function PartChip({
   part,
   role,
   onAccept,
+  onIgnore,
 }: {
   part: NamedPart
   role: 'people' | 'collection'
   onAccept: (spelling: string) => void
+  /** Take this name out and skip it from now on. */
+  onIgnore?: () => void
 }) {
   return (
     <span
@@ -299,6 +315,19 @@ function PartChip({
       {part.match === 'loose' && part.suggestion && (
         <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => onAccept(part.suggestion)}>
           did you mean {part.suggestion}?
+        </Button>
+      )}
+      {onIgnore && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="-mr-1 size-4"
+          aria-label={`Ignore ${part.text}`}
+          title="Take out, and skip from now on"
+          onClick={onIgnore}
+        >
+          <X />
         </Button>
       )}
     </span>

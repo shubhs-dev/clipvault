@@ -191,6 +191,10 @@ class Vocabulary:
         key = loose_key(text)
         return bool(key) and key in self.skips
 
+    def ignored(self, name: str) -> bool:
+        """A name to leave out of people: skipped before, and not a person the library knows."""
+        return self.skipped(name) and self.person(name).kind != "exact"
+
     def suggest(self, kind: Literal["people", "collections"], query: str,
                 limit: int = 8) -> list[str]:
         names = self._people if kind == "people" else self._collections
@@ -353,14 +357,20 @@ def _collection_part(text: str, vocab: Vocabulary) -> NamedPart | None:
 
 def compose(segments: list[Segment], roles: list[Role],
             vocab: Vocabulary | None = None) -> Draft:
-    """The name the segments' roles describe."""
+    """The name the segments' roles describe. A remembered skip among other names in a people
+    segment ("Erin & SkipChannel") is left out, unless the library knows it as a person (a
+    creator's name once skipped as a channel name is still their name); a segment that is one
+    skipped name and was given people anyway keeps it (giving it a role is how a skip is
+    forgotten)."""
     vocab = vocab or Vocabulary()
     people: list[str] = []
     titles: list[str] = []
     collection = ""
     for seg, role in zip(segments, roles, strict=True):
         if role == "people":
-            people.extend(split_names(seg.text))
+            names = split_names(seg.text)
+            kept = [n for n in names if not vocab.ignored(n)]
+            people.extend(kept if kept else names)
         elif role == "title":
             titles.append(seg.text)
         elif role == "collection":
@@ -389,9 +399,9 @@ def with_named(people: str, title: str, collection: str, named_people: str, name
                named_collection: str, vocab: Vocabulary) -> tuple[str, str, str]:
     """Fields read off the page on their own (video-helper's selectors) laid over the ones
     the title's split gave: each non-empty one wins. Remembered skips apply to them as to the
-    title's segments: a skipped name is left out of the people, a skipped collection isn't
-    taken, and what's left (if anything) still wins."""
-    names = [n for n in split_names(named_people) if not vocab.skipped(n)]
+    title's segments: a skipped name is left out of the people (`Vocabulary.ignored`), a
+    skipped collection isn't taken, and what's left (if anything) still wins."""
+    names = [n for n in split_names(named_people) if not vocab.ignored(n)]
     if names:
         people = ", ".join(names)
     if named_title.strip():

@@ -36,8 +36,12 @@ still their name), and set aside before the position rules. Saving a name
 (`/api/downloads`, `/api/downloads/<id>/name`) sends the segment roles; `naming.skip_changes`
 compares them with a fresh guess: a segment skipped by hand is remembered, a remembered one
 given a role is forgotten. `site` segments are never remembered: they're skipped by position,
-not by choice. They also apply to people and collections video-helper reads off the page on
-their own (`with_named`). Settings lists them and forgets one (`forget-skip`), as it does an
+not by choice. A skipped name is also left out of people (`Vocabulary.ignored`): among other
+names in a people segment (`compose`; a segment that is the name alone, given people by hand,
+keeps it) and in the people video-helper reads off the page on their own (`with_named`, which
+also won't take a skipped collection), but never a person the library knows (a creator's name
+once skipped as a channel name is still their name). The add form's × on a person the
+library doesn't know takes them out and remembers the skip (`/api/settings/naming/skip`). Settings lists them and forgets one (`forget-skip`), as it does an
 accepted spelling (`forget-spelling`).
 
 ### The page's forms

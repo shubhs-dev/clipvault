@@ -118,6 +118,20 @@
       "name": "Just a video title"
     },
     {
+      "title": "Carol & Official Video - Day 2 - Lakes",
+      "segments": [
+        "Carol & Official Video",
+        "Day 2",
+        "Lakes"
+      ],
+      "roles": [
+        "people",
+        "title",
+        "collection"
+      ],
+      "name": "Carol - Day 2 - Lakes"
+    },
+    {
       "title": "Day 1 - Alice x Bob - Lakes",
       "segments": [
         "Day 1",

@@ -322,6 +322,14 @@ class DownloadManager:
         with self.lock:
             self.db.forget_spelling(kind, text)
 
+    def remember_skip(self, text: str) -> None:
+        """Skip *text* from now on: as a title segment, and as a name among others."""
+        text = text.strip()
+        if not naming.loose_key(text):
+            raise ValueError("nothing to skip")
+        with self.lock:
+            self.db.remember_skips([(naming.loose_key(text), text)])
+
     def forget_skip(self, text: str) -> None:
         with self.lock:
             self.db.forget_skips([naming.loose_key(text)])

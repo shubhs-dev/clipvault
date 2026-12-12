@@ -572,6 +572,15 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         mgr.forget_spelling(body.kind, body.text)
         return {"ok": True}
 
+    @api.post("/api/settings/naming/skip", response_model=schemas.OkOut, responses=_errors(400))
+    def remember_skip(body: ForgetIn) -> dict[str, Any]:
+        """A person the add form's × took out: skipped from now on."""
+        try:
+            mgr.remember_skip(body.text)
+        except ValueError as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
+        return {"ok": True}
+
     @api.post("/api/settings/naming/forget-skip", response_model=schemas.OkOut)
     def forget_skip(body: ForgetIn) -> dict[str, Any]:
         """The segment is guessed by position again."""

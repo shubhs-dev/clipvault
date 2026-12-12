@@ -35,6 +35,8 @@ export const endpoints = {
   remembered: () => unwrap(client.GET('/api/settings/naming')),
   forgetSpelling: (kind: 'people' | 'collection', text: string) =>
     unwrap(client.POST('/api/settings/naming/forget-spelling', { body: { kind, text } })),
+  /** Skip `text` from now on (the add form's × on a person). */
+  rememberSkip: (text: string) => unwrap(client.POST('/api/settings/naming/skip', { body: { text } })),
   forgetSkip: (text: string) => unwrap(client.POST('/api/settings/naming/forget-skip', { body: { text } })),
   about: () => unwrap(client.GET('/api/about')),
   suggest: (kind: 'people' | 'collections', q: string) =>

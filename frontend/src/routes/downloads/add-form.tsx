@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { History } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
@@ -154,6 +154,17 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
     setValue('collection', next.collection)
     setMode('fields')
     onEdit?.()
+  }
+  // A person's ×: out of the field now, and skipped from now on (the server's list, which
+  // Settings shows). The field keeps what's left.
+  const queryClient = useQueryClient()
+  const ignorePerson = (name: string) => {
+    const left = (draft?.people ?? []).map((p) => p.text).filter((p) => p !== name)
+    editFields({ people: left.join(', ') })
+    endpoints.rememberSkip(name).then(
+      () => queryClient.invalidateQueries({ queryKey: ['name'] }),
+      () => toast.error(`Couldn't remember to skip ${name}; it's out of this name only.`),
+    )
   }
   const pickRole = (index: number, role: Role) => {
     if (!nameAnswer) return
@@ -348,6 +359,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
                 draft={draft}
                 basis={basis}
                 blankAs={BLANK_AS}
+                onIgnorePerson={ignorePerson}
                 compact
               />
             )}

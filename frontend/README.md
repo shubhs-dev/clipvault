@@ -136,7 +136,7 @@ the project's TypeScript 6.
   files a video or the review count changes (`refreshLibraryOnChange`).
 - Shared, for every screen:
   - `components/naming/`: `NameFields` (People / Title / Collection with library
-    autocomplete, the server's match chips, known-name pills applied only while the title is
+    autocomplete, the server's match chips (on the add form, an × on each person the library doesn't know: out, and skipped from then on), known-name pills applied only while the title is
     the one they were worked out on, the last five people and collections saved in this
     browser (`recent.ts`, localStorage; recorded from the server's verdict on each save:
     add, rename, merge, Keep both), fill-ins (Unknown, Clips; only beside a field that is empty or holds one); each label has a dot in its

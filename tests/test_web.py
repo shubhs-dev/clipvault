@@ -225,6 +225,19 @@ def test_named_fields_from_the_extension_skip_what_was_skipped_before(serve, fak
     assert [p["text"] for p in data["people"]] == ["Dan", "TrailTV"]
 
 
+def test_a_person_ignored_from_the_add_form_is_left_out_of_people_from_then_on(serve):
+    client, _ = serve()
+    assert client.post("/api/settings/naming/skip", {"text": " "})[0] == 400
+    assert client.post("/api/settings/naming/skip", {"text": "TrailTV"}) == (200, {"ok": True})
+    assert client.get("/api/settings/naming")[1]["skips"] == ["TrailTV"]
+    _, data = client.post("/api/name", {"title": "Dan & TrailTV - Ski - Alps"})
+    assert [p["text"] for p in data["people"]] == ["Dan"]
+    # A segment that is the skipped name alone, given people by hand, keeps it.
+    _, data = client.post("/api/name", {"title": "TrailTV - Ski - Alps",
+                                        "roles": ["people", "title", "collection"]})
+    assert [p["text"] for p in data["people"]] == ["TrailTV"]
+
+
 def test_about(serve):
     client, _ = serve()
     _, data = client.get("/api/about")

@@ -21,7 +21,10 @@ function nameAnswer(roles: Role[] | null, named: Named | null = null): NameOut {
   const r = roles ?? GUESS
   const of = (role: Role) => TEXTS.filter((_, i) => r[i] === role)
   const sentPeople = (named?.people ?? '').split(', ').filter((p) => p && !SKIPPED.includes(p))
-  const people = (sentPeople.length ? sentPeople : of('people')).map((text) => ({ text, match: 'exact' as const, suggestion: '' }))
+  // Names sent with the link are new to the stand-in library.
+  const people = sentPeople.length
+    ? sentPeople.map((text) => ({ text, match: 'new' as const, suggestion: '' }))
+    : of('people').map((text) => ({ text, match: 'exact' as const, suggestion: '' }))
   const title = named?.title || of('title').join(' - ')
   const coll = named?.collection && !SKIPPED.includes(named.collection) ? named.collection : of('collection')[0]
   const stem = [people.map((p) => p.text).join(', '), title, coll].join(' - ')
@@ -67,7 +70,12 @@ function serve({
   removeFails = false,
   suggestions = [],
 }: { seen?: Seen[]; removeFails?: boolean; suggestions?: string[] } = {}) {
-  const asked: { name: (Role[] | null)[]; added: unknown[]; removed: string[] } = { name: [], added: [], removed: [] }
+  const asked: { name: (Role[] | null)[]; added: unknown[]; removed: string[]; skipped: string[] } = {
+    name: [],
+    added: [],
+    removed: [],
+    skipped: [],
+  }
   stubApi({
     'POST /api/name': async (req) => {
       const { roles, named } = (await req.json()) as { roles: Role[] | null; named: Named | null }
@@ -76,6 +84,10 @@ function serve({
     },
     'POST /api/name/fields': async (req) => json(200, fieldsAnswer(await req.json())),
     'GET /api/suggest': () => json(200, { suggestions }),
+    'POST /api/settings/naming/skip': async (req) => {
+      asked.skipped.push(((await req.json()) as { text: string }).text)
+      return json(200, { ok: true })
+    },
     'GET /api/downloads/seen': () => json(200, { seen }),
     'POST /api/downloads': async (req) => {
       asked.added.push(await req.json())
@@ -348,6 +360,19 @@ describe('AddForm', () => {
     await user.click(screen.getByRole('button', { name: 'TravelChannel42: skip' }))
     await vi.waitFor(() => expect(screen.getByLabelText('People')).toHaveValue('Erin'))
     expect(screen.getByLabelText('Collection')).toHaveValue('City Walks')
+  })
+
+  it('takes a person out with their ×, and has the server skip them from now on', async () => {
+    const asked = serve()
+    const sent = { seq: 1, url: 'https://devtube.example/watch/x', title: 'Whatever', named: { people: 'Sam, Dee' } }
+    const user = userEvent.setup()
+    renderWithClient(<AddForm naming={null} sent={sent} onDone={() => {}} />)
+    await vi.waitFor(() => expect(screen.getByLabelText('People')).toHaveValue('Sam, Dee'))
+    // Only people the library doesn't know have one.
+    expect(screen.queryByRole('button', { name: /^Ignore Erin/ })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Ignore Sam' }))
+    expect(screen.getByLabelText('People')).toHaveValue('Dee')
+    await vi.waitFor(() => expect(asked.skipped).toEqual(['Sam']))
   })
 
   it('shows sent name fields without a page title to split', async () => {
