@@ -55,7 +55,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from toolboxcli._common.console import warn
 
-from clipvault import config, naming, schemas
+from clipvault import config, core, naming, schemas
 from clipvault.auth import COOKIE, SESSION_TTL, Auth, LoginRefused
 from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager, check_limit
@@ -497,6 +497,18 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                                                                           srv.auth.folder):
             raise ApiError(HTTPStatus.UNAUTHORIZED, "the extension's token is missing or revoked")
 
+    def in_progress() -> list[dict[str, Any]]:
+        """Videos on their way into the library: the queue's, then the root's."""
+        return [*mgr.on_the_way(), *lib.unsorted()]
+
+    def on_the_way_as(stem: str) -> list[dict[str, Any]]:
+        """Those that are the same video as *stem* (its match key, as duplicate detection
+        will judge once both are in the library)."""
+        key = core.parse_name(stem).key if stem else None
+        if key is None:
+            return []
+        return [i for i in in_progress() if core.parse_name(i["name"]).key == key]
+
     @app.get(CHECK_PATH, response_model=schemas.CheckOut, dependencies=[Depends(extension)],
              responses=_errors(401))
     def check(url: str = "", title: str = "", people: str = "", video_title: str = "",
@@ -510,7 +522,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                                     vocab)
             name = naming.from_fields(*naming.fill_download(*fields), vocab).stem
         return {"name": name, "same_as": srv.library.same_as(name) if name else [],
-                "seen": mgr.seen(url), "active": mgr.active(url)}
+                "on_the_way": on_the_way_as(name), "seen": mgr.seen(url),
+                "active": mgr.active(url)}
 
     @app.post("/api/login", response_model=schemas.OkOut, responses=_errors(401, 429, 503))
     def login(body: LoginIn, request: Request) -> Response:
@@ -575,6 +588,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         filled = naming.fill_download(*fields) if body.fill_download else fields
         data.update(draft_json(naming.from_fields(*filled, vocab)))
         data["same_as"] = lib.same_as(data["stem"])
+        data["on_the_way"] = on_the_way_as(data["stem"])
         # The pills are for the Title field, as it shows.
         data["found"] = _found(fields[1], vocab, naming.split_names(fields[0]), fields[2])
         return data
@@ -594,6 +608,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         data["found"] = _found(fields[1], vocab, [p.text for p in draft.people],
                                draft.collection.text if draft.collection else "")
         data["same_as"] = lib.same_as(draft.stem, body.path)
+        data["on_the_way"] = on_the_way_as(draft.stem)
         return data
 
     @api.post("/api/name/accept", response_model=schemas.OkOut, responses=_errors(400))
@@ -766,6 +781,11 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         return {"ok": True}
 
     # ── the library ──
+
+    @api.get("/api/library/in-progress", response_model=schemas.InProgressList)
+    def library_in_progress() -> dict[str, Any]:
+        """Videos on their way in: the Library tab lists them above what the library holds."""
+        return {"items": in_progress()}
 
     @api.get("/api/library", response_model=schemas.LibraryPage,
              response_model_exclude_unset=True)

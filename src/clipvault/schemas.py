@@ -213,6 +213,20 @@ class Found(Model):
     title_without: str
 
 
+class InProgress(Model):
+    """A video on its way into the library, not in it yet: in the download queue
+    (`queued`, `downloading`), downloaded elsewhere waiting to be imported (`downloaded`), or
+    in the library root for the pipeline (`waiting`, `encoding`)."""
+    name: str                       # the name it will be filed under (no extension)
+    stage: Literal["queued", "downloading", "downloaded", "waiting", "encoding"]
+    percent: float | None           # downloading or encoding: how far along
+    download_id: int | None         # the download it is, while it's in the queue
+
+
+class InProgressList(Model):
+    items: list[InProgress]
+
+
 class Draft(Model):
     people: list[NamedPart]
     title: str
@@ -221,6 +235,7 @@ class Draft(Model):
     problems: list[str]
     complete: bool
     same_as: list[str]
+    on_the_way: list[InProgress] = []    # videos on their way in with the same match key
     found: list[Found]
 
 
@@ -264,8 +279,9 @@ class Seen(Model):
 
 
 class Active(Model):
-    """A download of the same video still in the queue."""
-    status: Literal["naming", "queued", "downloading"]
+    """A download of the same video not in the library yet: in the queue, or downloaded and
+    waiting for (or in) the pipeline's encode."""
+    status: Literal["naming", "queued", "downloading", "waiting", "encoding"]
     name: str
 
 
@@ -274,7 +290,8 @@ class CheckOut(Model):
     name: str               # the name the page's title (and fields) would make; '' for none
     same_as: list[str]      # library videos with that name's match key
     seen: list[Seen]        # earlier downloads of the link, newest first
-    active: list[Active]    # downloads of the link still in the queue
+    active: list[Active]    # downloads of the link not in the library yet
+    on_the_way: list[InProgress] = []   # any video on its way in under that name's match key
 
 
 class ExtensionToken(Model):

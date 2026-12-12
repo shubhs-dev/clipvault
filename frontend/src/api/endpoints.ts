@@ -94,6 +94,8 @@ export const endpoints = {
   },
 
   library: (query: LibraryQuery = {}) => unwrap(client.GET('/api/library', { params: { query } })),
+  /** Videos on their way in (the queue's, then the root's for the pipeline). */
+  inProgress: () => unwrap(client.GET('/api/library/in-progress')).then((r) => r.items),
   video: (id: number) => unwrap(client.GET('/api/library/video', { params: { query: { id } } })),
   parts: () => unwrap(client.GET('/api/library/parts')).then((r) => r.groups),
   dismissDuplicates: (ids: number[]) => unwrap(client.POST('/api/library/duplicates/dismiss', { body: { ids } })),

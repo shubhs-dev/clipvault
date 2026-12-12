@@ -166,3 +166,17 @@ describe('title pills', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('Day 3 with TrailTV - Lakes')
   })
 })
+
+describe('NamePreview', () => {
+  it('says when the same video is already on its way in', () => {
+    renderWithClient(
+      <NamePreview
+        draft={draft('Erin - Day 9 - Peaks', {
+          on_the_way: [{ name: 'Erin - Day 9 - Peaks', stage: 'encoding', percent: 10, download_id: null }],
+        })}
+        empty=""
+      />,
+    )
+    expect(screen.getByText(/On its way into the library already \(Erin - Day 9 - Peaks, encoding\)/)).toBeInTheDocument()
+  })
+})

@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { LibraryVideo } from '@/api/models'
+import type { InProgress, LibraryVideo } from '@/api/models'
 import { LIBRARY_MEMORY_KEY, useLibraryLinkSearch } from '@/lib/library-memory'
 import { createQueryClient } from '@/lib/query-client'
 import { libraryVideo, page } from '@/test/fixtures'
@@ -50,6 +50,7 @@ const videos: LibraryVideo[] = [
 ]
 
 let answer: LibraryVideo[]
+let onTheWay: InProgress[]
 let trashAnswer: () => Response
 beforeEach(() => {
   resetPosted()
@@ -57,10 +58,12 @@ beforeEach(() => {
   sessionStorage.clear()
   resetLayoutCache()
   answer = videos
+  onTheWay = []
   trashAnswer = () =>
     json(200, { results: [{ id: 1, path: videos[0]!.path, ok: true, error: '' }, { id: 3, path: videos[2]!.path, ok: true, error: '' }] })
   stubApi({
     'GET /api/library': () => json(200, page(answer)),
+    'GET /api/library/in-progress': () => json(200, { items: onTheWay }),
     'POST /api/library/trash-many': record('trashMany', () => trashAnswer()),
   })
 })
@@ -70,6 +73,27 @@ afterEach(() => {
 })
 
 describe('the Library page', () => {
+  it('lists the videos on their way in above the library, on the unfiltered list only', async () => {
+    onTheWay = [
+      { name: 'Erin - Day 9 - Peaks', stage: 'encoding', percent: 40, download_id: null },
+      { name: 'Erin - Day 10 - Peaks', stage: 'queued', percent: null, download_id: 7 },
+    ]
+    await renderPage()
+    const list = await screen.findByRole('region', { name: 'On the way in' })
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]).toHaveTextContent('Erin - Day 9 - Peaks')
+    expect(rows[0]).toHaveTextContent('encoding')
+    expect(within(rows[0]!).getByRole('progressbar')).toBeInTheDocument()
+    expect(rows[1]).toHaveTextContent('Erin - Day 10 - Peaks')
+    expect(rows[1]).toHaveTextContent('in the download queue')
+    expect(within(rows[1]!).queryByRole('progressbar')).not.toBeInTheDocument()
+    cleanup()
+    await renderPage('/library?person=Erin')
+    await screen.findByRole('button', { name: /Clip 1/ })
+    expect(screen.queryByRole('region', { name: 'On the way in' })).not.toBeInTheDocument()
+  })
+
   it('shows its views as tabs, with no In review view, and keeps the tab in ?view=', async () => {
     const router = await renderPage()
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent)

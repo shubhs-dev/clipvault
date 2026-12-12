@@ -529,13 +529,45 @@ class DownloadManager:
         return found
 
     def active(self, url: str) -> list[dict[str, Any]]:
-        """Downloads of the same video (by url_key) still in the queue, oldest first."""
+        """Downloads of the same video (by url_key) not in the library yet, oldest first:
+        still in the queue, or downloaded and in the root waiting for the pipeline (status
+        `waiting`) or being encoded (`encoding`)."""
         key = url_key(url)
         if not url.strip():
             return []
+        found: list[dict[str, Any]] = []
         with self.lock:
-            return [{"status": d.status, "name": d.name} for d in self.items.values()
-                    if d.status in (*ACTIVE, "naming") and url_key(d.url) == key]
+            for d in self.items.values():
+                if url_key(d.url) != key:
+                    continue
+                if d.status in (*ACTIVE, "naming"):
+                    found.append({"status": d.status, "name": d.name})
+                elif d.status == "imported" and (stage := self._unsorted(d)):
+                    found.append({"status": stage, "name": d.name})
+        return found
+
+    def _unsorted(self, dl: Download) -> str | None:
+        """For an imported download: `waiting` while its file sits in the root for the
+        pipeline, `encoding` while the pipeline has it (renamed `.processing`), else None.
+        The pipeline moves `library_path` along once it files the video (video_settled)."""
+        path = dl.library_path
+        if not path or "/" in path:
+            return None
+        if (self.library / path).is_file():
+            return "waiting"
+        if (self.library / f"{path}.processing").is_file():
+            return "encoding"
+        return None
+
+    def on_the_way(self) -> list[dict[str, Any]]:
+        """Named downloads not in the library yet and not in its root: queued, downloading,
+        or downloaded elsewhere (download-only mode, a name clash) waiting to be imported."""
+        with self.lock:
+            return [{"name": d.name, "stage": d.status, "download_id": i,
+                     "percent": self.live.get(i, _Live()).percent if d.status == "downloading"
+                     else None}
+                    for i, d in self.items.items()
+                    if d.name and d.status in (*ACTIVE, "downloaded")]
 
     def clear_finished(self) -> int:
         with self.lock:

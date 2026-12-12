@@ -806,3 +806,51 @@ def test_the_auto_retry_switch_is_kept_over_the_api(serve, private_config, fake_
     config.set_auto_retry(True, private_config)
     _, again = serve()                                 # a restart reads it back
     assert again.auto_retry is True
+
+
+def test_a_video_on_its_way_in_shows_until_the_pipeline_files_it(serve, library, fake_ytdlp):
+    pipeline = PipelineStatus()
+    client, manager = serve(pipeline=pipeline)
+    _, made = client.post("/api/settings/extension/token")
+    ext = Client(client.server, logged_in=False)
+    bearer = {"Authorization": f"Bearer {made['token']}"}
+    name = "Erin - Day 9 - Peaks"
+    client.post("/api/downloads", {"url": "https://x/e", "name": name, "page_title": ""})
+    until(lambda: client.downloads()[0]["status"] == "imported")
+    # In the root for the pipeline: listed, matched by name and by link, not in the library.
+    _, data = client.get("/api/library/in-progress")
+    assert data["items"] == [{"name": name, "stage": "waiting", "percent": None,
+                              "download_id": None}]
+    _, data = client.post("/api/name/fields", {"people": "erin", "title": "day 9",
+                                               "collection": "peaks"})
+    assert data["same_as"] == [] and [i["stage"] for i in data["on_the_way"]] == ["waiting"]
+    _, data = ext.get(f"/api/check?url=https://x/e&title={name}", headers=bearer)
+    assert data["active"] == [{"status": "waiting", "name": name}]
+    assert [i["name"] for i in data["on_the_way"]] == [name]
+    # The pipeline takes it: encoding, with its percent.
+    pipeline.begin_file(f"{name}.mp4")
+    (library / f"{name}.mp4").rename(library / f"{name}.mp4.processing")
+    pipeline.progress(40.0)
+    _, data = client.get("/api/library/in-progress")
+    assert data["items"] == [{"name": name, "stage": "encoding", "percent": 40.0,
+                              "download_id": None}]
+    _, data = ext.get(f"/api/check?url=https://x/e&title={name}", headers=bearer)
+    assert data["active"] == [{"status": "encoding", "name": name}]
+    # Filed: gone from the list, and the link is in the library.
+    (library / "Peaks").mkdir(exist_ok=True)
+    (library / f"{name}.mp4.processing").rename(library / "Peaks" / f"{name}.mp4")
+    manager.video_settled(f"{name}.mp4", f"Peaks/{name}.mp4")
+    assert client.get("/api/library/in-progress")[1]["items"] == []
+    _, data = ext.get(f"/api/check?url=https://x/e&title={name}", headers=bearer)
+    assert data["active"] == [] and data["on_the_way"] == []
+
+
+def test_queued_downloads_are_on_their_way_in_too(serve, rate_ytdlp):
+    client, _ = serve()
+    # Slow: still downloading while this looks.
+    client.post("/api/downloads", {"url": "https://x/q?size=50000000&speed=100000",
+                                   "name": "Erin - Day 8 - Peaks", "page_title": ""})
+    _, data = client.get("/api/library/in-progress")
+    assert [(i["name"], i["stage"] in ("queued", "downloading")) for i in data["items"]] == [
+        ("Erin - Day 8 - Peaks", True)]
+    assert data["items"][0]["download_id"] == client.downloads()[0]["id"]

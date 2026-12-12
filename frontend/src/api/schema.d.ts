@@ -640,6 +640,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/in-progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Library In Progress
+         * @description Videos on their way in: the Library tab lists them above what the library holds.
+         */
+        get: operations["library_in_progress_api_library_in_progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library": {
         parameters: {
             query?: never;
@@ -1020,14 +1040,15 @@ export interface components {
         };
         /**
          * Active
-         * @description A download of the same video still in the queue.
+         * @description A download of the same video not in the library yet: in the queue, or downloaded and
+         *     waiting for (or in) the pipeline's encode.
          */
         Active: {
             /**
              * Status
              * @enum {string}
              */
-            status: "naming" | "queued" | "downloading";
+            status: "naming" | "queued" | "downloading" | "waiting" | "encoding";
             /** Name */
             name: string;
         } & {
@@ -1102,6 +1123,11 @@ export interface components {
             seen: components["schemas"]["Seen"][];
             /** Active */
             active: components["schemas"]["Active"][];
+            /**
+             * On The Way
+             * @default []
+             */
+            on_the_way?: components["schemas"]["InProgress"][];
         } & {
             [key: string]: unknown;
         };
@@ -1251,6 +1277,11 @@ export interface components {
             complete: boolean;
             /** Same As */
             same_as: string[];
+            /**
+             * On The Way
+             * @default []
+             */
+            on_the_way?: components["schemas"]["InProgress"][];
             /** Found */
             found: components["schemas"]["Found"][];
         } & {
@@ -1366,6 +1397,34 @@ export interface components {
             moved: number;
             /** Problems */
             problems: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * InProgress
+         * @description A video on its way into the library, not in it yet: in the download queue
+         *     (`queued`, `downloading`), downloaded elsewhere waiting to be imported (`downloaded`), or
+         *     in the library root for the pipeline (`waiting`, `encoding`).
+         */
+        InProgress: {
+            /** Name */
+            name: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "queued" | "downloading" | "downloaded" | "waiting" | "encoding";
+            /** Percent */
+            percent: number | null;
+            /** Download Id */
+            download_id: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** InProgressList */
+        InProgressList: {
+            /** Items */
+            items: components["schemas"]["InProgress"][];
         } & {
             [key: string]: unknown;
         };
@@ -1645,6 +1704,11 @@ export interface components {
             complete: boolean;
             /** Same As */
             same_as: string[];
+            /**
+             * On The Way
+             * @default []
+             */
+            on_the_way?: components["schemas"]["InProgress"][];
             /** Found */
             found: components["schemas"]["Found"][];
             /** Segments */
@@ -5300,6 +5364,89 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    library_in_progress_api_library_in_progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InProgressList"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
                 };
             };
             /** @description Internal Server Error */

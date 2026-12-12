@@ -15,6 +15,7 @@ import { LIBRARY_TAB_LABEL, LIBRARY_TABS } from '@/lib/tabs'
 import { CardGrid, type GridSize } from './card-grid'
 import { DuplicateGroups } from './duplicates'
 import { FilterBar } from './filters'
+import { InProgressList } from './in-progress'
 import { useLayout } from './layout'
 import { LayoutSwitch } from './layout-switch'
 import { LoadMore } from './load-more'
@@ -151,6 +152,8 @@ export function LibraryPage() {
                     collections={last?.collections ?? []}
                     desc={last?.desc}
                   />
+                  {/* Only on the unfiltered list: the rest are views of what's filed. */}
+                  {view === 'all' && !filtered && <InProgressList />}
                   {body}
                 </>
               )}

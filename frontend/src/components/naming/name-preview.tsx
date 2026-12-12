@@ -1,10 +1,11 @@
 import { Check, Copy, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
-import type { Draft } from '@/api/models'
+import type { Draft, InProgress } from '@/api/models'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
+import { STAGE_TEXT } from '@/lib/in-progress'
 import { cn } from '@/lib/utils'
 
 interface NamePreviewProps {
@@ -25,6 +26,7 @@ export function NamePreview({ draft, empty, ext = '', size = 'default', classNam
   const [copied, setCopied] = useState(false)
   const problems = draft?.stem ? draft.problems : []
   const sameAs = draft?.same_as ?? []
+  const onTheWay = draft?.on_the_way ?? []
   const name = draft?.stem ? `${draft.stem}${ext}` : ''
 
   const copy = async () => {
@@ -73,6 +75,19 @@ export function NamePreview({ draft, empty, ext = '', size = 'default', classNam
           </AlertDescription>
         </Alert>
       )}
+      {onTheWay.length > 0 && (
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription>
+            On its way into the library already ({onTheWay.map(describe).join('; ')}). Once both are in, clipvault
+            will keep only the better copy. If they're different videos, change the title.
+          </AlertDescription>
+        </Alert>
+      )}
     </div>
   )
+}
+
+function describe(item: InProgress): string {
+  return `${item.name}, ${STAGE_TEXT[item.stage]}`
 }

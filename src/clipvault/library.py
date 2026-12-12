@@ -101,6 +101,36 @@ class Library:
         self._thumbs = threading.BoundedSemaphore(2)   # ffmpeg runs at once, at most
         self._media = MediaCache()
 
+    # ── on their way in ──
+
+    def unsorted(self) -> list[dict[str, Any]]:
+        """Videos in the library root the pipeline hasn't filed yet: each one's name (as it
+        will be filed, without its extension), whether it's `encoding` now (renamed to
+        `.processing` while it is) or `waiting`, and the encode's percent. The root isn't in
+        the database until a video is filed, so nothing else shows these."""
+        if self.pipeline is None:
+            return []
+        current = self.pipeline.snapshot()["current"]
+        found: list[dict[str, Any]] = []
+        try:
+            entries = sorted(self.root.iterdir())
+        except OSError:
+            return []
+        for f in entries:
+            name = f.name.removesuffix(".processing")
+            if f.name.startswith(".") or Path(name).suffix.lower() not in core.VIDEO_EXTS:
+                continue
+            if not f.is_file():
+                continue
+            encoding = f.name.endswith(".processing")
+            percent = None
+            if current is not None and current.get("file") == name:
+                encoding = True
+                percent = float(current.get("percent") or 0.0)
+            found.append({"name": Path(name).stem, "download_id": None,
+                          "stage": "encoding" if encoding else "waiting", "percent": percent})
+        return found
+
     # ── browsing ──
 
     def query(self, view: str = "all", q: str = "", person: str = "", collection: str = "",
