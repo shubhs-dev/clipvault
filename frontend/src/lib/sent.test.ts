@@ -11,11 +11,20 @@ describe('parseSendHash', () => {
   it('reads the url and title', () => {
     const url = 'https://devtube.example/watch?v=1&t=2'
     const hash = `#send?url=${encodeURIComponent(url)}&title=${encodeURIComponent('Erin - Tokyo & more')}`
-    expect(parseSendHash(hash)).toEqual({ url, title: 'Erin - Tokyo & more' })
+    expect(parseSendHash(hash)).toEqual({ url, title: 'Erin - Tokyo & more', named: {} })
   })
 
   it('takes a link without a title', () => {
-    expect(parseSendHash('#send?url=https%3A%2F%2Fa.example%2F')).toEqual({ url: 'https://a.example/', title: '' })
+    expect(parseSendHash('#send?url=https%3A%2F%2Fa.example%2F')).toEqual({ url: 'https://a.example/', title: '', named: {} })
+  })
+
+  it('reads the name fields sent on their own, leaving out empty ones', () => {
+    const hash = `#send?url=https%3A%2F%2Fa.example%2F&title=T&people=${encodeURIComponent('Erin, Sam')}&video_title=Tokyo&collection=%20`
+    expect(parseSendHash(hash)).toEqual({
+      url: 'https://a.example/',
+      title: 'T',
+      named: { people: 'Erin, Sam', title: 'Tokyo' },
+    })
   })
 
   it.each(['', '#', '#send', '#send?title=x', '#send?url=%20', '#other?url=https%3A%2F%2Fa.example'])(

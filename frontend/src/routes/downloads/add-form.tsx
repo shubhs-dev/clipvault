@@ -76,7 +76,9 @@ interface AddFormProps {
  * Paste a link and its page title; the server splits the title into segments, guesses each
  * one's role and answers with the name (`/api/name`). Clicking a role asks again with the
  * roles given. Typing in People / Title / Collection takes over from the segments: the
- * fields are then sent as they are (`/api/name/fields`). The form holds no naming logic.
+ * fields are then sent as they are (`/api/name/fields`). A sent link may carry people, title or
+ * collection read off the page on their own: those win over the segments' answer for their
+ * fields until the page title or a role changes. The form holds no naming logic.
  */
 export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onViewDownloads, autoFocus = false }: AddFormProps) {
   const { control, handleSubmit, setValue, getValues } = useForm<AddValues>({
@@ -91,6 +93,10 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   const [mode, setMode] = useState<'segments' | 'fields'>('segments')
   // null until the user picks a role: the server guesses.
   const [roles, setRoles] = useState<Role[] | null>(null)
+  // Fields sent with the link, laid over the segments' answer; dropped once the user picks a
+  // role or changes the page title (they then want what the segments give).
+  const [overrides, setOverrides] = useState<Partial<NameValues>>(() => (naming || reAdd ? {} : (sent?.named ?? {})))
+  const overridden = Object.keys(overrides).length > 0
   // Submitting a duplicate asks first.
   const [confirming, setConfirming] = useState(false)
 
@@ -111,9 +117,11 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
     placeholderData: keepPreviousData,
   })
   const nameAnswer = hasTitle ? nameQuery.data : undefined
-  const fromSegments = mode === 'segments' && hasTitle
+  // With overrides the name comes from the fields, not straight from the segments' answer.
+  const fromSegments = mode === 'segments' && hasTitle && !overridden
 
-  const shown: NameValues = mode === 'segments' ? (nameAnswer ? fieldsOf(nameAnswer) : EMPTY) : typed
+  const shown: NameValues =
+    mode === 'segments' ? { ...(nameAnswer ? fieldsOf(nameAnswer) : EMPTY), ...overrides } : typed
   // Debounced as a string: a fresh object each render would never settle.
   const askedFields = JSON.parse(useDebouncedValue(JSON.stringify(shown), 150)) as NameValues
   const fieldsQuery = useQuery({
@@ -146,6 +154,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
         role,
       ),
     )
+    setOverrides({})
     setMode('segments')
     onEdit?.()
   }
@@ -215,7 +224,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   })
 
   // Nothing to name yet: no title to work from, and no name typed.
-  const nothingYet = !hasTitle && mode === 'segments'
+  const nothingYet = !hasTitle && mode === 'segments' && !overridden
 
   return (
     // overflow-visible: the action bar sticks to the bottom of the scroller, which a clipping
@@ -282,6 +291,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
                       field.onChange(e)
                       // A new title gets a fresh guess, and the segments drive the fields again.
                       setRoles(null)
+                      setOverrides({})
                       setMode('segments')
                       onEdit?.()
                     }}

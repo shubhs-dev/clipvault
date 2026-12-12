@@ -288,4 +288,36 @@ describe('AddForm', () => {
       expect(asked.added).toHaveLength(1)
     })
   })
+
+  it('lets name fields sent with a link win over the segments for theirs, until a role is picked', async () => {
+    const asked = serve()
+    const pageTitle = TEXTS.slice(0, 4).join(' - ') + ' | DevTube'
+    const sent = { seq: 1, url: 'https://devtube.example/watch/x', title: pageTitle, named: { people: 'Sam', collection: 'Trips' } }
+    const user = userEvent.setup()
+    renderWithClient(<AddForm naming={null} sent={sent} onDone={() => {}} />)
+    await screen.findByRole('list', { name: 'Segments' })
+    // Title from the segments; people and collection as sent.
+    await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('TravelChannel42 - Tokyo Alleys'))
+    expect(screen.getByLabelText('People')).toHaveValue('Sam')
+    expect(screen.getByLabelText('Collection')).toHaveValue('Trips')
+    await vi.waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent(/Sam - TravelChannel42 - Tokyo Alleys - Trips$/),
+    )
+    await user.click(screen.getByRole('button', { name: 'Add to queue' }))
+    await vi.waitFor(() => expect(asked.added).toHaveLength(1))
+    expect(asked.added[0]).toMatchObject({ name: 'Sam - TravelChannel42 - Tokyo Alleys - Trips', page_title: pageTitle })
+
+    // A role picked by hand: the segments drive every field again.
+    await user.click(screen.getByRole('button', { name: 'TravelChannel42: skip' }))
+    await vi.waitFor(() => expect(screen.getByLabelText('People')).toHaveValue('Erin'))
+    expect(screen.getByLabelText('Collection')).toHaveValue('City Walks')
+  })
+
+  it('shows sent name fields without a page title to split', async () => {
+    serve()
+    const sent = { seq: 1, url: 'https://devtube.example/watch/x', title: '', named: { title: 'Tokyo Alleys' } }
+    renderWithClient(<AddForm naming={null} sent={sent} onDone={() => {}} />)
+    expect(screen.getByLabelText('Title')).toHaveValue('Tokyo Alleys')
+    expect(screen.getByLabelText('People')).toHaveValue('')
+  })
 })

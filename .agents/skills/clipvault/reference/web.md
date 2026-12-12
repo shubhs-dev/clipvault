@@ -100,6 +100,11 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
   whichever page caught it, survives the login page, and fills an empty form; a form holding
   something not yet added asks before replacing it. Changing the format needs the extension
   changed with it.
+- The send link may also carry `people`, `video_title` and `collection` (the extension reads
+  them off the page with per-site selectors; `title` stays the page title, as older builds
+  send it). Each non-empty one wins over the split's answer for its field, and the name is then
+  asked from the fields (`/api/name/fields`); picking a role or changing the page title drops
+  them, since the owner then wants what the segments give.
 - The page runs only in watch mode (`wants_web`): not with `-W`, `-n`, `-O`, `-s`, `-I`, reports
   or queries.
 
