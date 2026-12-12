@@ -25,6 +25,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/check/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Batch
+         * @description The links of a listing page (a channel, search results) at once, one compact state
+         *     each: matched by link first, then by the name the link's text would make.
+         */
+        post: operations["check_batch_api_check_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/login": {
         parameters: {
             query?: never;
@@ -460,6 +481,26 @@ export interface paths {
          * @description Put every failed download back in the queue, their retry counts reset.
          */
         post: operations["retry_failed_api_downloads_retry_failed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/settings/disk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Disk Warn
+         * @description When the page warns about free space. Warnings only: nothing ever waits for space.
+         */
+        post: operations["set_disk_warn_api_settings_disk_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1150,6 +1191,50 @@ export interface components {
             /** Urls */
             urls: string[];
         };
+        /** CheckBatchIn */
+        CheckBatchIn: {
+            /** Items */
+            items: components["schemas"]["CheckItemIn"][];
+        };
+        /** CheckBatchOut */
+        CheckBatchOut: {
+            /** Items */
+            items: components["schemas"]["CheckItem"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CheckItem
+         * @description One link of a listing page, for the extension's badge next to it.
+         */
+        CheckItem: {
+            /** Url */
+            url: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "library" | "naming" | "queued" | "downloading" | "waiting" | "encoding" | "on_the_way" | "gone" | "new";
+            /** Detail */
+            detail: string;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CheckItemIn */
+        CheckItemIn: {
+            /**
+             * Url
+             * @default
+             */
+            url?: string;
+            /**
+             * Title
+             * @default
+             */
+            title?: string;
+        };
         /**
          * CheckOut
          * @description What clipvault knows about a page, for the browser extension (`/api/check`).
@@ -1238,6 +1323,64 @@ export interface components {
              */
             keep?: string;
         };
+        /**
+         * Disk
+         * @description A disk clipvault writes to, sampled every 30 s.
+         */
+        Disk: {
+            /** Label */
+            label: string;
+            /** Path */
+            path: string;
+            /** Total */
+            total: number;
+            /** Used */
+            used: number;
+            /** Free */
+            free: number;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "ok" | "low" | "critical";
+        } & {
+            [key: string]: unknown;
+        };
+        /** DiskState */
+        DiskState: {
+            /** Disks */
+            disks: components["schemas"]["Disk"][];
+            warn: components["schemas"]["DiskWarn"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DiskWarn
+         * @description When free space warns: `low` under either low limit, `critical` under either critical one.
+         */
+        DiskWarn: {
+            /** Low Percent */
+            low_percent: number;
+            /** Low Gb */
+            low_gb: number;
+            /** Critical Percent */
+            critical_percent: number;
+            /** Critical Gb */
+            critical_gb: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** DiskWarnIn */
+        DiskWarnIn: {
+            /** Low Percent */
+            low_percent: number;
+            /** Low Gb */
+            low_gb: number;
+            /** Critical Percent */
+            critical_percent: number;
+            /** Critical Gb */
+            critical_gb: number;
+        };
         /** DownloadIn */
         DownloadIn: {
             /**
@@ -1257,6 +1400,11 @@ export interface components {
             page_title?: string;
             /** Roles */
             roles?: string[] | null;
+            /**
+             * To Top
+             * @default false
+             */
+            to_top?: boolean;
         };
         /** DownloadRow */
         DownloadRow: {
@@ -2212,6 +2360,7 @@ export interface components {
             /** Review Count */
             review_count: number;
             index: components["schemas"]["IndexProgress"] | null;
+            disk?: components["schemas"]["DiskState"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -2396,6 +2545,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_batch_api_check_batch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckBatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckBatchOut"];
                 };
             };
             /** @description Unauthorized */
@@ -4403,6 +4596,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Retried"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    set_disk_warn_api_settings_disk_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiskWarnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiskWarn"];
                 };
             };
             /** @description Bad Request */

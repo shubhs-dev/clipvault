@@ -63,7 +63,9 @@ the project's TypeScript 6.
 - `src/components/app-shell.tsx`: shadcn's inset sidebar (`app-sidebar.tsx`, `variant="inset"`,
   `collapsible="icon"`; ⌘B / Ctrl+B collapses it to icons and its cookie keeps the choice) with the
   page in the rounded inset beside it, and the bottom nav on phones, where the sidebar is a sheet
-  opened from the page header. The sidebar: the library's name and live dot, Add, Search…, then Downloads,
+  opened from the page header. The sidebar: the library's name and live dot, the disk meter
+  (`disk-meter.tsx`: used/free per disk, amber when low, red when critical; one toast per
+  session as it gets worse; on phones the Library page shows a low disk instead), Add, Search…, then Downloads,
   Encoding (not in download-only mode), Library and Review; the first three open to list their
   tabs (`lib/tabs.ts`) as links into `?tab=` (the Library's `?view=`), with counts. The footer
   menu (`nav-user.tsx`) holds the theme (follows the device until picked) and Log out.
@@ -96,7 +98,9 @@ the project's TypeScript 6.
   Collection on the right, a hint with Name it yourself until there's a title; Clear and Add to
   queue in a bar pinned to the bottom, above the phone's bottom nav; ⌘/Ctrl+Enter adds from any
   field (`lib/shortcut.ts`, also Many links' Fetch titles), Esc clears (not while a dialog or a
-  suggestion list is open); the queued toast has View in
+  suggestion list is open); "Add to queue" is a split button whose menu has "Add to top of
+  queue", which Shift+click and Shift+⌘/Ctrl+Enter also do (not when naming a bulk-pasted
+  link); the queued toast has View in
   Downloads, and the form starts again with the cursor in Link; the naming is `useNaming`, as
   in every naming form; once the fields are edited by hand the segments dim, with "Use the
   split again"), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
@@ -134,10 +138,12 @@ the project's TypeScript 6.
   form; like the merge dialog, the body scrolls above a pinned `DialogFooter` with the file's
   actions on the left and Rename, the form's submit, on the right). Merge progress is the live state's `pipeline.merges` (`components/merge-jobs.tsx`,
   also on Encoding). `useEvents()` refetches the Library when a merge finishes, the pipeline
-  files a video or the review count changes (`refreshLibraryOnChange`). Above the unfiltered
-  All list, "On the way in" (`in-progress.tsx`, `/api/library/in-progress`) lists what isn't
-  filed yet: downloads in the queue and videos in the root waiting for or in the encode, with
-  live progress from the state stream; its query is keyed by the statuses that can change it.
+  files a video or the review count changes (`refreshLibraryOnChange`). In the page header,
+  in every view and filter, "3 on the way" (`in-progress.tsx`, `/api/library/in-progress`)
+  with a ring for the overall progress opens what isn't filed yet (a popover on desktop, a
+  bottom drawer on phones): downloads in the queue and videos in the root waiting for or in
+  the encode, with live progress from the state stream; its query is keyed by the statuses
+  that can change it. Hidden when nothing is coming; the videos always start at the top.
 - Shared, for every screen:
   - `components/naming/`: `NameFields` (People / Title / Collection with library
     autocomplete, the server's match chips (an × on each person the library doesn't know: out

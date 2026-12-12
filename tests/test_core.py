@@ -331,3 +331,23 @@ def test_moved_keeps_the_ends_and_refuses_what_isnt_there():
         core.moved(["a"], "z", "top")
     with pytest.raises(ValueError):
         core.moved(["a"], "a", "sideways")
+
+
+@pytest.mark.parametrize(("total_gb", "free_gb", "level"), [
+    (2000, 312, "ok"),
+    (2000, 199, "low"),        # under 10%
+    (2000, 99, "critical"),    # under 5%
+    (400, 45, "low"),          # 11% free, but under 50 GB
+    (300, 19, "critical"),     # 6% free, but under 20 GB
+    (100, 60, "ok"),
+    (100, 9, "critical"),      # a small disk: under 20 GB counts too
+    (0, 0, "ok"),              # unreadable: not "low"
+])
+def test_disk_level_warns_at_whichever_limit_comes_first(total_gb, free_gb, level):
+    assert core.disk_level(total_gb * core.GB, free_gb * core.GB, core.DiskWarn()) == level
+
+
+def test_disk_level_follows_the_set_limits():
+    warn = core.DiskWarn(low_percent=50, low_gb=0, critical_percent=0, critical_gb=0)
+    assert core.disk_level(100 * core.GB, 40 * core.GB, warn) == "low"
+    assert core.disk_level(100 * core.GB, 60 * core.GB, warn) == "ok"

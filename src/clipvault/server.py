@@ -35,6 +35,7 @@ import socket
 import threading
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from dataclasses import asdict
 from http import HTTPStatus
 from importlib.resources import files
 from pathlib import Path
@@ -58,15 +59,17 @@ from toolboxcli._common.console import warn
 from clipvault import config, core, naming, schemas
 from clipvault.auth import COOKIE, SESSION_TTL, Auth, LoginRefused
 from clipvault.config import LOCAL_HOSTS
-from clipvault.downloads import DownloadManager, check_limit
+from clipvault.downloads import DownloadManager, check_limit, url_key
 from clipvault.index import Indexer
 from clipvault.library import Library, LibraryError
-from clipvault.status import PipelineStatus
+from clipvault.status import DiskMeter, PipelineStatus
 from clipvault.update import current_version
 
 DEFAULT_PORT = 8642
 # The browser extension's read-only check (`Authorization: Bearer <extension token>`).
 CHECK_PATH = "/api/check"
+CHECK_BATCH_PATH = "/api/check/batch"
+CHECK_BATCH_LIMIT = 200   # links per batch: a listing page asks in pieces this size
 # How many ports from the requested one bind_server tries before giving up: enough for every
 # library on the Mac to have a clipvault running at once.
 PORT_TRIES = 20
@@ -259,14 +262,31 @@ class DownloadIn(Body):
     name: str = ""
     page_title: str = ""
     roles: list[str] | None = None
+    to_top: bool = False        # at the head of the waiting line: it starts next
 
 
 class BulkIn(Body):
     urls: list[str]
 
 
+class CheckItemIn(Body):
+    url: str = ""
+    title: str = ""        # the link's text on the listing: what the video would be named from
+
+
+class CheckBatchIn(Body):
+    items: list[CheckItemIn] = Field(max_length=CHECK_BATCH_LIMIT)
+
+
 class LimitIn(Body):
     limit_mbps: float | None = None   # MB/s; null or 0 clears the cap
+
+
+class DiskWarnIn(Body):
+    low_percent: float = Field(ge=0, le=100)
+    low_gb: float = Field(ge=0)
+    critical_percent: float = Field(ge=0, le=100)
+    critical_gb: float = Field(ge=0)
 
 
 class AutoRetryIn(Body):
@@ -368,7 +388,8 @@ class RequestChecks:
         origin = headers.get("origin")
         # The extension's check comes from its own origin (moz-extension://…): read-only, and
         # it needs the extension token, never the page's cookie.
-        extension = scope["method"] == "GET" and scope["path"] == CHECK_PATH
+        extension = ((scope["method"] == "GET" and scope["path"] == CHECK_PATH)
+                     or (scope["method"] == "POST" and scope["path"] == CHECK_BATCH_PATH))
         if origin is not None and not extension and not self.server.origin_allowed(origin, headers):
             return error(HTTPStatus.FORBIDDEN, "cross-origin requests are not allowed")
         if scope["method"] == "POST":
@@ -534,6 +555,40 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                 "on_the_way": on_the_way_as(name), "seen": mgr.seen(url),
                 "active": mgr.active(url)}
 
+    @app.post(CHECK_BATCH_PATH, response_model=schemas.CheckBatchOut,
+              dependencies=[Depends(extension)], responses=_errors(401))
+    def check_batch(body: CheckBatchIn) -> dict[str, Any]:
+        """The links of a listing page (a channel, search results) at once, one compact state
+        each: matched by link first, then by the name the link's text would make."""
+        vocab = mgr.vocabulary()
+        known = mgr.known([i.url for i in body.items])
+        coming = [(core.parse_name(i["name"]).key, i) for i in in_progress()]
+        answers: list[dict[str, Any]] = []
+        for item in body.items:
+            seen, active = known.get(url_key(item.url), ([], [])) if item.url.strip() else ([], [])
+            name = ""
+            if item.title.strip():
+                _, fields = page_fields(item.title, None, naming.PageFields("", "", ""), vocab)
+                name = naming.from_fields(*naming.fill_download(*fields), vocab).stem
+            same_as = srv.library.same_as(name) if name else []
+            key = core.parse_name(name).key if name else None
+            on_the_way = [i for k, i in coming if key is not None and k == key]
+            present = next((s for s in seen if s["present"]), None)
+            if same_as:
+                state, detail = "library", same_as[0]
+            elif present:
+                state, detail = "library", present["where"]
+            elif active:
+                state, detail = active[0]["status"], active[0]["name"]
+            elif on_the_way:
+                state, detail = "on_the_way", on_the_way[0]["name"]
+            elif seen:
+                state, detail = "gone", seen[0]["name"] or seen[0]["where"]
+            else:
+                state, detail = "new", ""
+            answers.append({"url": item.url, "state": state, "detail": detail, "name": name})
+        return {"items": answers}
+
     @app.post("/api/login", response_model=schemas.OkOut, responses=_errors(401, 429, 503))
     def login(body: LoginIn, request: Request) -> Response:
         try:
@@ -692,7 +747,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
 
     @api.post("/api/downloads", status_code=HTTPStatus.CREATED, response_model=schemas.Created)
     def add_download(body: DownloadIn) -> dict[str, Any]:
-        dl = mgr.add(body.url, body.name, body.page_title)
+        dl = mgr.add(body.url, body.name, body.page_title, body.to_top)
         learn_skips(body.page_title, body.roles)
         return {"id": dl.id}
 
@@ -728,6 +783,18 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def retry_failed(_: Empty) -> dict[str, Any]:
         """Put every failed download back in the queue, their retry counts reset."""
         return {"retried": mgr.retry_failed()}
+
+    @api.post("/api/settings/disk", response_model=schemas.DiskWarn)
+    def set_disk_warn(body: DiskWarnIn) -> dict[str, Any]:
+        """When the page warns about free space. Warnings only: nothing ever waits for space."""
+        if body.critical_percent > body.low_percent or body.critical_gb > body.low_gb:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "the critical limits must be below the low ones")
+        limits = core.DiskWarn(body.low_percent, body.low_gb, body.critical_percent,
+                               body.critical_gb)
+        config.set_disk_warn(limits, srv.auth.folder)
+        srv.disk.set_warn(limits)
+        mgr.notify()
+        return asdict(limits)
 
     @api.post("/api/downloads/auto-retry", response_model=schemas.AutoRetryOut)
     def set_auto_retry(body: AutoRetryIn) -> dict[str, Any]:
@@ -1014,6 +1081,16 @@ class ClipvaultServer:
         except config.ConfigError as exc:
             warn(f"{exc} — failed downloads won't be retried automatically")
         self.pipeline = pipeline   # None in download-only mode
+        # The library's disk, and the download folder's when it's elsewhere.
+        folders = [("Downloads", manager.target)] if manager.download_only else [
+            (manager.library.name or str(manager.library), manager.library),
+            ("Downloads", manager.target)]
+        limits: core.DiskWarn | None = None
+        try:
+            limits = config.disk_warn(self.auth.folder)
+        except config.ConfigError:
+            pass   # an unreadable config.json is reported where it matters
+        self.disk = DiskMeter(folders, limits)
         self.library = Library(manager.library, manager.db, manager.lock, pipeline)
         self.stopping = threading.Event()
         self.indexer: Indexer | None = None   # set by whoever runs one
@@ -1077,6 +1154,7 @@ class ClipvaultServer:
         state["pipeline"] = self.pipeline.snapshot() if self.pipeline is not None else None
         state["review_count"] = self.library.review_count()
         state["index"] = self.indexer.snapshot() if self.indexer is not None else None
+        state["disk"] = {"disks": self.disk.snapshot(), "warn": asdict(self.disk.warn)}
         return state
 
     async def event_stream(self) -> AsyncIterator[bytes]:

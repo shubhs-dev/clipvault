@@ -158,6 +158,29 @@ class IndexProgress(Model):
     current: str
 
 
+class Disk(Model):
+    """A disk clipvault writes to, sampled every 30 s."""
+    label: str              # the library's name, or Downloads for the download folder
+    path: str
+    total: int              # bytes
+    used: int
+    free: int
+    level: Literal["ok", "low", "critical"]
+
+
+class DiskWarn(Model):
+    """When free space warns: `low` under either low limit, `critical` under either critical one."""
+    low_percent: float
+    low_gb: float
+    critical_percent: float
+    critical_gb: float
+
+
+class DiskState(Model):
+    disks: list[Disk]       # a disk that can't be read (unplugged) isn't listed
+    warn: DiskWarn
+
+
 class State(Model):
     version: int
     mode: Literal["library", "download-only"]
@@ -171,6 +194,7 @@ class State(Model):
     pipeline: Pipeline | None
     review_count: int
     index: IndexProgress | None
+    disk: DiskState | None = None    # always sent
 
 
 # ── the login ────────────────────────────────────────────────────────
@@ -293,6 +317,22 @@ class CheckOut(Model):
     seen: list[Seen]        # earlier downloads of the link, newest first
     active: list[Active]    # downloads of the link not in the library yet
     on_the_way: list[InProgress] = []   # any video on its way in under that name's match key
+
+
+class CheckItem(Model):
+    """One link of a listing page, for the extension's badge next to it."""
+    url: str
+    # library: in it, or downloaded and still there; naming…encoding: a download of the link
+    # on its way in; on_the_way: another video with the name's match key is; gone: downloaded
+    # before, no longer where it was put; new: nothing known.
+    state: Literal["library", "naming", "queued", "downloading", "waiting", "encoding",
+                   "on_the_way", "gone", "new"]
+    detail: str     # library: a path; on its way: its name; gone: its name or where it went
+    name: str       # the name the link's text would make; '' without one
+
+
+class CheckBatchOut(Model):
+    items: list[CheckItem]     # in the order asked
 
 
 class ExtensionToken(Model):

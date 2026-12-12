@@ -5,6 +5,7 @@ import type { State } from '@/api/models'
 import { useConnected, useLiveSelect, useReviewCount } from '@/api/queries'
 import { ClearFinishedButton } from '@/components/clear-finished'
 import { CommandMenuSidebarButton } from '@/components/command-menu'
+import { DiskMeter } from '@/components/disk-meter'
 import { Hint } from '@/components/hint'
 import { NavUser } from '@/components/nav-user'
 import { DownloadsSummary, EncodingSummary } from '@/components/nav-activity'
@@ -50,6 +51,7 @@ export function AppSidebar() {
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader>
         <LibraryStatus />
+        <DiskMeter className="px-1.5 group-data-[collapsible=icon]:hidden" />
       </SidebarHeader>
       <SidebarContent>
         <NavMain />

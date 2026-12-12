@@ -49,6 +49,8 @@ export const endpoints = {
   about: () => unwrap(client.GET('/api/about')),
   /** The browser extension's token: when it was made (null: none), a new one (shown once), revoke. */
   extensionToken: () => unwrap(client.GET('/api/settings/extension')),
+  setDiskWarn: (body: { low_percent: number; low_gb: number; critical_percent: number; critical_gb: number }) =>
+    unwrap(client.POST('/api/settings/disk', { body })),
   newExtensionToken: () => unwrap(client.POST('/api/settings/extension/token', empty)),
   revokeExtensionToken: () => unwrap(client.POST('/api/settings/extension/revoke', empty)),
   suggest: (kind: 'people' | 'collections', q: string) =>
@@ -57,7 +59,7 @@ export const endpoints = {
   downloads: {
     seen: (url: string) =>
       unwrap(client.GET('/api/downloads/seen', { params: { query: { url } } })).then((r) => r.seen),
-    add: (body: { url: string; name: string; page_title: string; roles: Role[] | null }) =>
+    add: (body: { url: string; name: string; page_title: string; roles: Role[] | null; to_top?: boolean }) =>
       unwrap(client.POST('/api/downloads', { body })),
     bulk: (urls: string[]) => unwrap(client.POST('/api/downloads/bulk', { body: { urls } })),
     name: (id: number, body: { name: string; page_title: string; roles: Role[] | null }) =>

@@ -26,12 +26,11 @@ any route, static files included):
 |Check|Stops|
 |---|---|
 |Host header must be `127.0.0.1:<port>`/`localhost:<port>`, or a configured name (any port)|DNS rebinding|
-|A request with an Origin must carry this server's own: `http://` + Host on the Mac, `https://` + Host under a configured name; the one exception is `GET /api/check` (`CHECK_PATH`), which needs the extension token instead (below)|Cross-site requests|
+|A request with an Origin must carry this server's own: `http://` + Host on the Mac, `https://` + Host under a configured name; the exceptions are `GET /api/check` (`CHECK_PATH`) and `POST /api/check/batch` (`CHECK_BATCH_PATH`), which need the extension token instead (below)|Cross-site requests|
 |Every POST takes a JSON body (`application/json`, ≤ `MAX_BODY`: the Content-Length here, a chunked body by FastAPI's `max_body_size`)|Cross-site form posts: a cross-site JSON POST needs a CORS preflight nothing answers; an unauthenticated memory hog|
 |No `Tailscale-Funnel-Request` header (Funnel sets it; `tailscale serve` strips a client's own)|The page reaching the internet if Funnel is turned on by mistake|
 
-Don't loosen any of them. ⚠️ The `/api/check` exception is safe only while that route stays a
-GET that changes nothing and answers only to `Authorization: Bearer <extension token>` (never
+Don't loosen any of them. ⚠️ The extension's exceptions are safe only while those two routes change nothing and answers only to `Authorization: Bearer <extension token>` (never
 the session cookie, which a cross-site page's request would carry); give the extension nothing
 else this way. ⚠️ Testing off-the-Mac behaviour with a plain-http stand-in name
 (`mac.localhost`) works only for GETs: its POSTs carry an `http://` Origin and
@@ -52,6 +51,16 @@ keeps (`extension_token`; random, so no slow hash), compared with `hmac.compare_
 makes one (shown once), replaces it or revokes it (`/api/settings/extension*`, session-guarded,
 so from the extension's origin they're refused like any other route).
 
+`POST /api/check/batch` takes a listing page's links at once (`{"items": [{url, title}]}`, at
+most `CHECK_BATCH_LIMIT` = 200; the extension sends bigger pages in pieces) and answers one
+compact `state` per link, in order: `library` (`same_as` for the name the link's text makes,
+or an earlier download still where it was put), a download's status (`naming` … `encoding`)
+when the link itself is on its way in, `on_the_way` (another video with the name's match key
+is), `gone` (downloaded before, no longer there) or `new`; the same precedence as the toolbar
+badge. It is a POST only because 200 links don't fit a URL. Links match by `url_key` first,
+then by name; `DownloadManager.known` does every link's `seen`/`active` in one pass over the
+downloads, and the root is listed once per batch, not per link.
+
 ## Videos on their way in
 
 A video is in the library database (and so the Library tab, `same_as` and duplicate
@@ -66,6 +75,30 @@ that gap from what it can see: `/api/library/in-progress` lists the queue's name
 download whose file is still in the root (`waiting`/`encoding`), with `on_the_way` for the same
 name from another link. ⚠️ Nothing here is stored: it's worked out from the queue and the root
 on each request, so it can't drift from the disk.
+
+The app shows them behind a button in the Library's header ("3 on the way", a ring for the
+overall percent, a queued or waiting video counting as 0; hidden when nothing is coming), in
+every view and filter: a popover on desktop, a bottom drawer on phones, with the same
+collapsible list and links to Downloads and Encoding (`routes/library/in-progress.tsx`). Never
+inline above the videos: they always start at the top of the page.
+
+## Free disk space
+
+`State.disk` holds `disks` (`{label, path, total, used, free, level}`, bytes) and `warn`, the
+limits. `status.DiskMeter` measures the library's folder and the download target
+(`shutil.disk_usage`), one entry per device (`st_dev`), so a target on the library's disk
+shows once and download-only mode shows only the target. It samples at most every
+`DISK_SAMPLE_EVERY` (30 s), however often the state is asked. A folder it can't read (an
+unplugged disk) is left out: that's the pipeline's `disk_missing`, never "low".
+`core.disk_level` (strict, no I/O) is `low` under `low_percent` or `low_gb` free, whichever comes
+first, and `critical` likewise under the critical limits (10% / 50 GB and 5% / 20 GB, decimal GB
+as Finder counts). The limits are `"disk_warn"` in `config.json`, set from Settings
+(`POST /api/settings/disk`; critical must not exceed low); a stray value falls back to the
+default. ⚠️ Warn only: nothing in clipvault waits or refuses for lack of space. The app shows a
+bar under the library's name in the sidebar (amber `--warning` at low, `--destructive` at
+critical), on phones the low or critical disks at the top of the Library page, the meter and the
+limits in Settings, and one toast per browser session per disk as it gets worse
+(`components/disk-meter.tsx`; sessionStorage).
 
 ## The login (`auth.py`)
 
@@ -109,7 +142,8 @@ and pass `RequestChecks`; the Vite dev proxy has to fake both (`frontend/vite.co
 library disk: logging in must work while the disk is unplugged, and the library's files
 shouldn't hold credentials. `config.json` holds `"password"`, `"hosts"` and
 `"download_limit_mbps"` (the Downloads page's speed cap) and `"download_auto_retry"` (its Auto
-retry switch; anything but `true` is off), both in `downloads.md`. `config.json` is written
+retry switch; anything but `true` is off), both in `downloads.md`, and `"disk_warn"` (when free
+space warns, above). `config.json` is written
 atomically and `0600`, the folder `0700`. ⚠️ Tests never touch the real folder: an autouse
 fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir. Tests that
 start the page through `clipvault` take the `web_password` fixture; tests driving a
@@ -139,7 +173,8 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
   skipped name is left out of the people, a skipped collection isn't taken. Picking a role or
   changing the page title drops them, since the owner then wants what the segments give.
 - `/settings`: what naming remembers (accepted spellings, skipped segments; each forgettable:
-  `/api/settings/naming*`), the remembered Replace/Keep answer, and `/api/about` (version,
+  `/api/settings/naming*`), the remembered Replace/Keep answer, the extension token, the disk
+  meter and its warning limits, and `/api/about` (version,
   library, config folder). The download speed cap and auto retry stay on Downloads.
 - The page runs only in watch mode (`wants_web`): not with `-W`, `-n`, `-O`, `-s`, `-I`, reports
   or queries.

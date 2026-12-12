@@ -120,7 +120,7 @@ no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
 ```
 src/clipvault/
 ├── cli.py         # argparse, the pipeline loop, queries; main() is the entry point
-├── core.py        # filename parsing, tags, encoder choice, duplicate verdicts (strict, no I/O)
+├── core.py        # filename parsing, tags, encoder choice, duplicate verdicts, disk levels (strict, no I/O)
 ├── db.py          # .clipvault.db, schema migrations
 ├── naming.py      # page title → People - Title - Collection (strict)
 ├── parts.py       # finding videos that are parts of one (strict)
@@ -134,7 +134,7 @@ src/clipvault/
 ├── config.py      # the config folder (~/Library/Application Support/clipvault): password hash, hosts, speed cap
 ├── auth.py        # the web page's login: sessions, the wait after wrong passwords
 ├── update.py      # -u/--update: install a release's wheel with uv
-├── status.py      # PipelineStatus, KeepAwake, merge queue
+├── status.py      # PipelineStatus, KeepAwake, merge queue, DiskMeter
 ├── instance.py    # LibraryLock
 └── data/app/      # the built web app (npm run build; git-ignored, in the wheel; package data)
 ```

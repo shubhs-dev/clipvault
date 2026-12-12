@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { History } from 'lucide-react'
+import { ChevronDown, History } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { DownloadRow, Seen } from '@/api/models'
+import { Hint } from '@/components/hint'
 import { NamePreview } from '@/components/naming/name-preview'
 import { NamingSection } from '@/components/naming/naming-section'
 import { rememberNames } from '@/components/naming/recent'
@@ -25,6 +26,8 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -83,6 +86,9 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   })
   // Submitting a duplicate asks first.
   const [confirming, setConfirming] = useState(false)
+  // Whether the add (once confirmed) goes to the top of the waiting line: the split button's
+  // menu item, Shift+click, or Shift+⌘/Ctrl+Enter.
+  const [toTop, setToTop] = useState(false)
 
   const [url, pageTitle] = useWatch({ control, name: ['url', 'pageTitle'] })
   const name = useNaming({
@@ -100,7 +106,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   })
 
   const save = useMutation({
-    mutationFn: (): Promise<unknown> => {
+    mutationFn: (top: boolean): Promise<unknown> => {
       const values = getValues()
       const body = {
         name: draft?.stem ?? '',
@@ -108,11 +114,13 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
         // The roles go along so the server can remember what was skipped.
         roles: name.roles,
       }
-      return naming ? endpoints.downloads.name(naming.id, body) : endpoints.downloads.add({ url: values.url, ...body })
+      return naming
+        ? endpoints.downloads.name(naming.id, body)
+        : endpoints.downloads.add({ url: values.url, ...body, to_top: top })
     },
-    onSuccess: async () => {
+    onSuccess: async (_, top) => {
       toast.success(
-        `Queued ${draft?.stem || 'the video'}`,
+        `Queued ${draft?.stem || 'the video'}${top ? ' at the top' : ''}`,
         onViewDownloads ? { action: { label: 'View in Downloads', onClick: onViewDownloads } } : undefined,
       )
       if (draft?.stem) rememberNames(draft)
@@ -137,11 +145,15 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   const seenNow = seenUrl === url.trim() ? seen : []
   const sameAs = draft?.same_as ?? []
   const duplicate = sameAs.length > 0 || seenNow.length > 0
-  const submit = (anyway: boolean) =>
+  // Adding to the top is for a new link: a bulk-pasted one being named keeps its place.
+  const canTop = naming === null
+  const submit = (anyway: boolean, top = false) =>
     handleSubmit(() => {
       if (!((ready || anyway) && hasUrl)) return
+      const atTop = top && canTop
+      setToTop(atTop)
       if (duplicate) setConfirming(true)
-      else save.mutate()
+      else save.mutate(atTop)
     })
 
   // Ctrl/⌘+Enter works anywhere on the page, not only inside the form, and Esc clears it (as
@@ -159,7 +171,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
       }
       if (!isSubmitShortcut(e)) return
       e.preventDefault()
-      void submit(false)()
+      void submit(false, e.shiftKey)()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
@@ -299,7 +311,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
               <AlertDialogAction
                 onClick={() => {
                   setConfirming(false)
-                  save.mutate()
+                  save.mutate(toTop)
                 }}
               >
                 Add anyway
@@ -329,9 +341,39 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
             <Kbd>{MOD_KEY}</Kbd>
             <Kbd>Enter</Kbd>
           </KbdGroup>
-          <Button type="submit" form="add-form" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!ready || save.isPending}>
-            {naming ? 'Save and queue' : 'Add to queue'}
-          </Button>
+          {canTop ? (
+            <ButtonGroup>
+              <Hint label={`Shift+click or Shift+${MOD_KEY}+Enter: add to the top of the queue`}>
+                <Button
+                  type="submit"
+                  form="add-form"
+                  aria-keyshortcuts="Control+Enter Meta+Enter Shift+Control+Enter Shift+Meta+Enter"
+                  disabled={!ready || save.isPending}
+                  onClick={(e) => {
+                    if (!e.shiftKey) return
+                    e.preventDefault()
+                    void submit(false, true)()
+                  }}
+                >
+                  Add to queue
+                </Button>
+              </Hint>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={<Button size="icon" aria-label="More ways to add" disabled={!ready || save.isPending} />}
+                >
+                  <ChevronDown />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" align="end" className="w-48">
+                  <DropdownMenuItem onClick={() => void submit(false, true)()}>Add to top of queue</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </ButtonGroup>
+          ) : (
+            <Button type="submit" form="add-form" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!ready || save.isPending}>
+              Save and queue
+            </Button>
+          )}
         </div>
       </CardFooter>
     </Card>

@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import shutil
 import sys
 import threading
 import time
@@ -19,7 +20,7 @@ from clipvault import config
 from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager, move_file
 from clipvault.server import ClipvaultServer
-from clipvault.status import PipelineStatus
+from clipvault.status import DiskMeter, PipelineStatus
 
 FAKE_YTDLP = """\
 #!{python}
@@ -282,6 +283,41 @@ def test_the_extension_checks_a_page_with_its_token_only(serve, fake_ytdlp):
     client.post("/api/settings/extension/revoke")
     assert ext.get(path, headers=newer_bearer)[0] == 401
     assert client.get("/api/settings/extension")[1] == {"created": None}
+
+
+def test_the_extension_checks_a_listing_pages_links_in_one_batch(serve, fake_ytdlp):
+    client, _ = serve()
+    ext = Client(client.server, logged_in=False)
+    origin = {"Origin": "moz-extension://5d2c-uuid"}
+    batch = {"items": [
+        # In the library by name, the link unknown.
+        {"url": "https://devtube.example/watch/a",
+         "title": "DougDoug & Atrioc - Old - Lemonade Stand"},
+        # In the queue by link (youtu.be and youtube.com are one video).
+        {"url": "https://youtu.be/abcdefghijk", "title": ""},
+        {"url": "https://devtube.example/watch/new", "title": "Nobody - Nothing - Here"},
+        {"url": "", "title": ""},
+    ]}
+    assert ext.post("/api/check/batch", batch, headers=origin)[0] == 401
+    assert client.post("/api/check/batch", batch)[0] == 401     # the page's cookie isn't enough
+    _, made = client.post("/api/settings/extension/token")
+    bearer = {**origin, "Authorization": f"Bearer {made['token']}"}
+    client.post("/api/downloads/bulk", {"urls": ["https://www.youtube.com/watch?v=abcdefghijk"]})
+
+    status, data = ext.post("/api/check/batch", batch, headers=bearer)
+    assert status == 200
+    assert [(i["url"], i["state"]) for i in data["items"]] == [
+        ("https://devtube.example/watch/a", "library"),
+        ("https://youtu.be/abcdefghijk", "naming"),
+        ("https://devtube.example/watch/new", "new"),
+        ("", "new")]
+    assert data["items"][0]["detail"] == "Lemonade Stand/DougDoug, Atrioc - Old - Lemonade Stand.mp4"
+    assert data["items"][2]["name"] == "Nobody - Nothing - Here"
+    # At most CHECK_BATCH_LIMIT links a request.
+    too_many = {"items": [{"url": f"https://x/{n}"} for n in range(201)]}
+    assert ext.post("/api/check/batch", too_many, headers=bearer)[0] == 400
+    # Only this route and the single check are open to the extension's origin.
+    assert ext.post("/api/downloads/bulk", {"urls": []}, headers=bearer)[0] == 403
 
 
 def test_remembered_skips_come_out_of_titles_and_offer_a_pill_in_a_typed_one(serve):
@@ -881,6 +917,12 @@ def test_a_waiting_download_moves_in_the_queue_and_keeps_its_place(serve, librar
     client.post(f"/api/downloads/{ids['A - Day 3 - C']}/move", {"to": "bottom"})
     assert line() == ["2", "4", "3"]
 
+    # Added to the top: at the head of the line, without a move.
+    client.post("/api/downloads", {"url": _slow(5), "name": "A - Day 5 - C", "to_top": True})
+    assert line() == ["5", "2", "4", "3"]
+    client.post(f"/api/downloads/{client.downloads()[-1]['id']}/move", {"to": "bottom"})
+    assert line() == ["2", "4", "3", "5"]
+
     running = client.post(f"/api/downloads/{ids['A - Day 0 - C']}/move", {"to": "top"})
     assert running[0] == 409 and "waiting" in running[1]["error"]
     assert client.post("/api/downloads/999/move", {"to": "top"})[0] == 404
@@ -894,4 +936,46 @@ def test_a_waiting_download_moves_in_the_queue_and_keeps_its_place(serve, librar
     client, _ = serve()
     until(lambda: len(fake_starts(rate_ytdlp)) == 5)   # the two interrupted ones resume first
     assert sorted(s["url"] for s in fake_starts(rate_ytdlp)[3:]) == [_slow(1), _slow(2)]
-    assert line() == ["4", "3"]
+    assert line() == ["4", "3", "5"]
+
+
+def test_the_state_reports_free_disk_space_and_the_warning_limits_are_settings(serve, library):
+    client, _ = serve()
+    disk = client.state()["disk"]
+    # The download folder is on the library's disk: one entry.
+    assert [d["path"] for d in disk["disks"]] == [str(library)]
+    d = disk["disks"][0]
+    assert d["total"] > 0 and d["used"] + d["free"] == d["total"] and d["level"] in ("ok", "low", "critical")
+    assert disk["warn"] == {"low_percent": 10.0, "low_gb": 50.0, "critical_percent": 5.0,
+                            "critical_gb": 20.0}
+    # Every disk is low at 100%; the level follows at once, and the limits are kept.
+    limits = {"low_percent": 100, "low_gb": 0, "critical_percent": 0, "critical_gb": 0}
+    assert client.post("/api/settings/disk", limits)[0] == 200
+    assert client.state()["disk"]["disks"][0]["level"] == "low"
+    assert config.disk_warn(client.server.auth.folder).low_percent == 100
+    bad = {**limits, "critical_percent": 100, "low_percent": 10}
+    assert client.post("/api/settings/disk", bad)[0] == 400
+    assert client.post("/api/settings/disk", {**limits, "low_percent": 101})[0] == 400
+    again, _ = serve()
+    assert again.server.disk.warn.low_percent == 100   # a restart reads it back
+
+
+def test_the_disk_meter_samples_at_most_every_30_seconds_and_skips_a_missing_disk(tmp_path, monkeypatch):
+    now = [0.0]
+    calls = []
+    real = shutil.disk_usage
+
+    def counted(path):
+        calls.append(path)
+        return real(path)
+
+    monkeypatch.setattr(shutil, "disk_usage", counted)
+    meter = DiskMeter([("Lib", tmp_path), ("Gone", tmp_path / "unplugged")], clock=lambda: now[0])
+    assert [d["label"] for d in meter.snapshot()] == ["Lib"]
+    meter.snapshot()
+    now[0] = 29.0
+    meter.snapshot()
+    assert len(calls) == 1
+    now[0] = 30.0
+    meter.snapshot()
+    assert len(calls) == 2

@@ -11,7 +11,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from datetime import datetime, time as dtime, timedelta
-from typing import TypeVar
+from typing import Literal, TypeVar
 
 # ── Resolution ────────────────────────────────────────────────────────
 
@@ -676,3 +676,36 @@ def moved(line: list[_T], item: _T, to: str) -> list[_T]:
     at = {"top": 0, "up": max(0, i - 1), "down": i + 1, "bottom": len(rest)}[to]
     rest.insert(min(at, len(rest)), item)
     return rest
+
+
+# ── free disk space ──
+
+DiskLevel = Literal["ok", "low", "critical"]
+
+
+@dataclass(frozen=True)
+class DiskWarn:
+    """When a disk's free space is worth a warning: `low` under either low limit,
+    `critical` under either critical limit (whichever comes first, so a small disk warns by
+    its percent and a big one by its gigabytes)."""
+
+    low_percent: float = 10.0
+    low_gb: float = 50.0
+    critical_percent: float = 5.0
+    critical_gb: float = 20.0
+
+
+GB = 1_000_000_000   # decimal, as Finder counts
+
+
+def disk_level(total: int, free: int, warn: DiskWarn) -> DiskLevel:
+    """How worrying *free* bytes out of *total* are. An empty or unreadable size is `ok`: a
+    missing disk is the pipeline's `disk_missing`, never "low"."""
+    if total <= 0:
+        return "ok"
+    percent = free * 100 / total
+    if percent < warn.critical_percent or free < warn.critical_gb * GB:
+        return "critical"
+    if percent < warn.low_percent or free < warn.low_gb * GB:
+        return "low"
+    return "ok"
