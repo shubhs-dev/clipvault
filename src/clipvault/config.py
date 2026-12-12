@@ -4,8 +4,9 @@ hold anything about who may open the page.
 
 The folder is `CLIPVAULT_CONFIG_DIR` when set, else `~/Library/Application Support/clipvault`
 on macOS (`$XDG_CONFIG_HOME/clipvault` elsewhere). It
-holds `config.json` (the web page's password hash, extra host names, the download speed
-limit and whether failed downloads are retried automatically) and `sessions.json`
+holds `config.json` (the web page's password hash, the browser extension's token hash, extra
+host names, the download speed limit and whether failed downloads are retried automatically)
+and `sessions.json`
 (`auth.py`), both written only by clipvault and readable only by its owner.
 """
 
@@ -19,6 +20,7 @@ import os
 import secrets
 import sys
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -181,6 +183,48 @@ def verify_password(password: str, stored: str) -> bool:
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(got, expected)
+
+
+# The browser extension's token (video-helper's checks, `/api/check`): random, so a plain
+# SHA-256 of it is enough to store (no guessing to slow down, unlike a password).
+EXTENSION_KEY = "extension_token"
+
+
+def _token_digest(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def new_extension_token(folder: Path | None = None) -> str:
+    """A fresh token, replacing any earlier one; only its hash is kept."""
+    token = secrets.token_urlsafe(32)
+    data = load(folder)
+    data[EXTENSION_KEY] = {"sha256": _token_digest(token),
+                           "created": datetime.now(UTC).isoformat(timespec="seconds")}
+    save(data, folder)
+    return token
+
+
+def extension_token_created(folder: Path | None = None) -> str | None:
+    """When the current token was made, or None when there's none."""
+    stored: Any = load(folder).get(EXTENSION_KEY)
+    if not isinstance(stored, dict):
+        return None
+    created: Any = stored.get("created")
+    return created if isinstance(created, str) else ""
+
+
+def revoke_extension_token(folder: Path | None = None) -> None:
+    data = load(folder)
+    if data.pop(EXTENSION_KEY, None) is not None:
+        save(data, folder)
+
+
+def extension_token_valid(token: str, folder: Path | None = None) -> bool:
+    stored: Any = load(folder).get(EXTENSION_KEY)
+    if not token or not isinstance(stored, dict):
+        return False
+    digest: Any = stored.get("sha256")
+    return isinstance(digest, str) and hmac.compare_digest(digest, _token_digest(token))
 
 
 def password_hash(folder: Path | None = None) -> str | None:

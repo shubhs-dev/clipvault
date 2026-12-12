@@ -26,16 +26,31 @@ any route, static files included):
 |Check|Stops|
 |---|---|
 |Host header must be `127.0.0.1:<port>`/`localhost:<port>`, or a configured name (any port)|DNS rebinding|
-|A request with an Origin must carry this server's own: `http://` + Host on the Mac, `https://` + Host under a configured name|Cross-site requests|
+|A request with an Origin must carry this server's own: `http://` + Host on the Mac, `https://` + Host under a configured name; the one exception is `GET /api/check` (`CHECK_PATH`), which needs the extension token instead (below)|Cross-site requests|
 |Every POST takes a JSON body (`application/json`, ≤ `MAX_BODY`: the Content-Length here, a chunked body by FastAPI's `max_body_size`)|Cross-site form posts: a cross-site JSON POST needs a CORS preflight nothing answers; an unauthenticated memory hog|
 |No `Tailscale-Funnel-Request` header (Funnel sets it; `tailscale serve` strips a client's own)|The page reaching the internet if Funnel is turned on by mistake|
 
-Don't loosen any of them. ⚠️ Testing off-the-Mac behaviour with a plain-http stand-in name
+Don't loosen any of them. ⚠️ The `/api/check` exception is safe only while that route stays a
+GET that changes nothing and answers only to `Authorization: Bearer <extension token>` (never
+the session cookie, which a cross-site page's request would carry); give the extension nothing
+else this way. ⚠️ Testing off-the-Mac behaviour with a plain-http stand-in name
 (`mac.localhost`) works only for GETs: its POSTs carry an `http://` Origin and
 are refused, as they should be. Configured names come from `-E/--host` → `CLIPVAULT_HOSTS` →
 `"hosts"` in `config.json` (`config.allowed_hosts`); `localhost` and `127.0.0.1` are always
 allowed. The middleware also adds `Cache-Control: no-store`, `nosniff` and
 `X-Frame-Options: DENY` to every answer.
+
+## The browser extension's check (`/api/check`)
+
+video-helper asks what clipvault knows about the page it's on: `GET /api/check?url=&title=&people=&video_title=&collection=`
+answers `name` (the page's title split, the fields laid over it as a send would be, blanks
+filled as a download's: `with_named`, `fill_download`), `same_as` for that name, `seen` (earlier
+downloads of the link) and `active` (downloads of it still in the queue). It runs on `app`, not
+the session-guarded `api` router, behind the `extension` dependency: a random token
+(`config.new_extension_token`, `secrets.token_urlsafe(32)`) whose SHA-256 is all `config.json`
+keeps (`extension_token`; random, so no slow hash), compared with `hmac.compare_digest`. Settings
+makes one (shown once), replaces it or revokes it (`/api/settings/extension*`, session-guarded,
+so from the extension's origin they're refused like any other route).
 
 ## The login (`auth.py`)
 

@@ -238,6 +238,50 @@ def test_a_person_ignored_from_the_add_form_is_left_out_of_people_from_then_on(s
     assert [p["text"] for p in data["people"]] == ["TrailTV"]
 
 
+def test_the_extension_checks_a_page_with_its_token_only(serve, fake_ytdlp):
+    client, manager = serve()
+    ext = Client(client.server, logged_in=False)
+    origin = {"Origin": "moz-extension://5d2c-uuid"}
+    path = ("/api/check?url=https://devtube.example/watch/a"
+            "&title=DougDoug %26 Atrioc - Old - Lemonade Stand | DevTube")
+    # No token yet: refused, as is the page's cookie in its place.
+    assert client.get("/api/settings/extension")[1] == {"created": None}
+    assert ext.get(path, headers=origin)[0] == 401
+    assert client.get(path)[0] == 401
+
+    _, made = client.post("/api/settings/extension/token")
+    bearer = {**origin, "Authorization": f"Bearer {made['token']}"}
+    assert client.get("/api/settings/extension")[1]["created"]
+    status, data = ext.get(path, headers=bearer)
+    assert status == 200
+    assert data["name"] == "DougDoug, Atrioc - Old - Lemonade Stand"
+    assert data["same_as"] == ["Lemonade Stand/DougDoug, Atrioc - Old - Lemonade Stand.mp4"]
+    assert data["seen"] == [] and data["active"] == []
+    # Fields read off the page count, as when sending; blanks are filled as a download would be.
+    _, data = ext.get("/api/check?url=https://x/b&title=Whatever&people=Erin&video_title=Day 1",
+                      headers=bearer)
+    assert data["name"] == "Erin - Day 1 - Clips"
+    _, data = ext.get("/api/check?url=https://x/b", headers=bearer)
+    assert data["name"] == "" and data["same_as"] == []
+
+    # A queued download of the link shows.
+    client.post("/api/downloads/bulk", {"urls": ["https://devtube.example/watch/a"]})
+    _, data = ext.get(path, headers=bearer)
+    assert data["active"] == [{"status": "naming", "name": ""}]
+
+    # The extension's origin gets nothing else, token or not.
+    assert ext.get("/api/state", headers=bearer)[0] == 403
+    assert client.post("/api/settings/extension/token", headers=origin)[0] == 403
+    # A new token replaces the old one; revoking ends it.
+    _, newer = client.post("/api/settings/extension/token")
+    assert ext.get(path, headers=bearer)[0] == 401
+    newer_bearer = {"Authorization": f"Bearer {newer['token']}"}
+    assert ext.get(path, headers=newer_bearer)[0] == 200
+    client.post("/api/settings/extension/revoke")
+    assert ext.get(path, headers=newer_bearer)[0] == 401
+    assert client.get("/api/settings/extension")[1] == {"created": None}
+
+
 def test_about(serve):
     client, _ = serve()
     _, data = client.get("/api/about")

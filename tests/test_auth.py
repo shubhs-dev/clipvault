@@ -242,6 +242,8 @@ def test_a_garbled_sessions_file_logs_everyone_out_but_works(private_config):
 # ── what needs a session ───────────────────────────────────────────────
 
 PUBLIC = {"/api/login", "/api/logout", "/api/me", "/openapi.json"}
+# Routes guarded by the browser extension's token instead of a session.
+EXTENSION = {"/api/check"}
 
 
 def test_every_other_route_needs_a_session(server):
@@ -255,7 +257,10 @@ def test_every_other_route_needs_a_session(server):
             method = method.upper()
             res = c.request(method, path, json={} if method == "POST" else None)
             assert res.status_code == 401, f"{method} {route}: {res.status_code}"
-            assert res.json() == {"error": "log in first"}
+            # The extension's check takes its token, never the session (test_web).
+            expected = ("the extension's token is missing or revoked" if route in EXTENSION
+                        else "log in first")
+            assert res.json() == {"error": expected}
             checked += 1
     assert checked > 30
 

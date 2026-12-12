@@ -528,6 +528,15 @@ class DownloadManager:
                               "where": where, "present": present})
         return found
 
+    def active(self, url: str) -> list[dict[str, Any]]:
+        """Downloads of the same video (by url_key) still in the queue, oldest first."""
+        key = url_key(url)
+        if not url.strip():
+            return []
+        with self.lock:
+            return [{"status": d.status, "name": d.name} for d in self.items.values()
+                    if d.status in (*ACTIVE, "naming") and url_key(d.url) == key]
+
     def clear_finished(self) -> int:
         with self.lock:
             done = [i for i, d in self.items.items() if d.status in FINISHED]

@@ -249,6 +249,28 @@ class Seen(Model):
     present: bool
 
 
+class Active(Model):
+    """A download of the same video still in the queue."""
+    status: Literal["naming", "queued", "downloading"]
+    name: str
+
+
+class CheckOut(Model):
+    """What clipvault knows about a page, for the browser extension (`/api/check`)."""
+    name: str               # the name the page's title (and fields) would make; '' for none
+    same_as: list[str]      # library videos with that name's match key
+    seen: list[Seen]        # earlier downloads of the link, newest first
+    active: list[Active]    # downloads of the link still in the queue
+
+
+class ExtensionToken(Model):
+    created: str | None     # when the current token was made; None when there's none
+
+
+class NewToken(Model):
+    token: str              # shown once; only its hash is kept
+
+
 class SeenOut(Model):
     seen: list[Seen]
 

@@ -22,4 +22,5 @@ export const keys = {
   // Under `name`: accepting a suggestion invalidates every naming answer, and this list.
   remembered: ['name', 'remembered'] as const,
   about: ['about'] as const,
+  extensionToken: ['settings', 'extension'] as const,
 }

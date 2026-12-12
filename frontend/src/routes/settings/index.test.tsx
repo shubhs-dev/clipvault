@@ -13,6 +13,7 @@ afterEach(() => {
 
 function serve(start: Remembered) {
   resetPosted()
+  const token: { created: string | null } = { created: null }
   const remembered = { spellings: [...start.spellings], skips: [...start.skips] }
   stubApi({
     'GET /api/settings/naming': () => json(200, remembered),
@@ -24,6 +25,15 @@ function serve(start: Remembered) {
       remembered.skips.shift()
       return json(200, { ok: true })
     }),
+    'GET /api/settings/extension': () => json(200, { created: token.created }),
+    'POST /api/settings/extension/token': () => {
+      token.created = '2026-12-12T05:00:00+00:00'
+      return json(200, { token: 'tok-123' })
+    },
+    'POST /api/settings/extension/revoke': () => {
+      token.created = null
+      return json(200, { ok: true })
+    },
     'GET /api/about': () => json(200, { version: '0.5.5', library: '/Volumes/Videos', config_dir: '/Users/me/cfg' }),
   })
 }
@@ -54,6 +64,19 @@ describe('the Settings page', () => {
     await user.click(select)
     await user.click(await screen.findByRole('option', { name: 'Ask each time' }))
     expect(getReplaceChoice()).toBe('ask')
+  })
+
+  it("makes the extension's token, shows it once, and revokes it", async () => {
+    serve({ spellings: [], skips: [] })
+    const user = userEvent.setup()
+    renderWithRouter(<SettingsPage />)
+    expect(await screen.findByText('No token: the extension can only send links.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Make a token' }))
+    expect(await screen.findByLabelText('New token')).toHaveValue('tok-123')
+    expect(await screen.findByText(/A token is set, made/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Revoke' }))
+    expect(await screen.findByText('No token: the extension can only send links.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('New token')).not.toBeInTheDocument()
   })
 
   it('says which clipvault this is', async () => {

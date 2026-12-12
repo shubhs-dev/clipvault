@@ -39,6 +39,10 @@ export const endpoints = {
   rememberSkip: (text: string) => unwrap(client.POST('/api/settings/naming/skip', { body: { text } })),
   forgetSkip: (text: string) => unwrap(client.POST('/api/settings/naming/forget-skip', { body: { text } })),
   about: () => unwrap(client.GET('/api/about')),
+  /** The browser extension's token: when it was made (null: none), a new one (shown once), revoke. */
+  extensionToken: () => unwrap(client.GET('/api/settings/extension')),
+  newExtensionToken: () => unwrap(client.POST('/api/settings/extension/token', empty)),
+  revokeExtensionToken: () => unwrap(client.POST('/api/settings/extension/revoke', empty)),
   suggest: (kind: 'people' | 'collections', q: string) =>
     unwrap(client.GET('/api/suggest', { params: { query: { kind, q } } })).then((r) => r.suggestions),
 

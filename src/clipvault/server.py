@@ -43,7 +43,7 @@ from urllib.parse import urlsplit
 
 import anyio
 import uvicorn
-from fastapi import APIRouter, Depends, FastAPI, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.routing import APIRoute
@@ -65,6 +65,8 @@ from clipvault.status import PipelineStatus
 from clipvault.update import current_version
 
 DEFAULT_PORT = 8642
+# The browser extension's read-only check (`Authorization: Bearer <extension token>`).
+CHECK_PATH = "/api/check"
 # How many ports from the requested one bind_server tries before giving up: enough for every
 # library on the Mac to have a clipvault running at once.
 PORT_TRIES = 20
@@ -334,7 +336,10 @@ class RequestChecks:
         if not self.server.host_allowed(host):
             return error(HTTPStatus.FORBIDDEN, "unexpected Host header")
         origin = headers.get("origin")
-        if origin is not None and not self.server.origin_allowed(origin, headers):
+        # The extension's check comes from its own origin (moz-extension://…): read-only, and
+        # it needs the extension token, never the page's cookie.
+        extension = scope["method"] == "GET" and scope["path"] == CHECK_PATH
+        if origin is not None and not extension and not self.server.origin_allowed(origin, headers):
             return error(HTTPStatus.FORBIDDEN, "cross-origin requests are not allowed")
         if scope["method"] == "POST":
             message = email.message.Message()
@@ -465,6 +470,30 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         if not logged_in(request, response, token):
             raise ApiError(HTTPStatus.UNAUTHORIZED, "log in first")
 
+    def extension(authorization: Annotated[str | None, Header()] = None) -> None:
+        scheme, _, token = (authorization or "").partition(" ")
+        if scheme.lower() != "bearer" or not config.extension_token_valid(token.strip(),
+                                                                          srv.auth.folder):
+            raise ApiError(HTTPStatus.UNAUTHORIZED, "the extension's token is missing or revoked")
+
+    @app.get(CHECK_PATH, response_model=schemas.CheckOut, dependencies=[Depends(extension)],
+             responses=_errors(401))
+    def check(url: str = "", title: str = "", people: str = "", video_title: str = "",
+              collection: str = "") -> dict[str, Any]:
+        """What clipvault knows about a page: the name its title (and the fields read off it)
+        would make, and what in the library, the downloads and the queue matches."""
+        name = ""
+        if title.strip() or people.strip() or video_title.strip() or collection.strip():
+            vocab = mgr.vocabulary()
+            data = name_from_title(title, None, vocab)
+            fields = naming.with_named(
+                ", ".join(p["text"] for p in data["people"]), data["title"],
+                data["collection"]["text"] if data["collection"] else "",
+                people, video_title, collection, vocab)
+            name = naming.from_fields(*naming.fill_download(*fields), vocab).stem
+        return {"name": name, "same_as": srv.library.same_as(name) if name else [],
+                "seen": mgr.seen(url), "active": mgr.active(url)}
+
     @app.post("/api/login", response_model=schemas.OkOut, responses=_errors(401, 429, 503))
     def login(body: LoginIn, request: Request) -> Response:
         try:
@@ -590,7 +619,21 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     @api.get("/api/about", response_model=schemas.About)
     def about() -> dict[str, Any]:
         return {"version": current_version(), "library": str(mgr.library),
-                "config_dir": str(config.config_dir())}
+                "config_dir": str(srv.auth.folder)}
+
+    @api.get("/api/settings/extension", response_model=schemas.ExtensionToken)
+    def extension_token() -> dict[str, Any]:
+        return {"created": config.extension_token_created(srv.auth.folder)}
+
+    @api.post("/api/settings/extension/token", response_model=schemas.NewToken)
+    def new_extension_token(_: Empty) -> dict[str, Any]:
+        """A fresh token for the browser extension; the one before stops working."""
+        return {"token": config.new_extension_token(srv.auth.folder)}
+
+    @api.post("/api/settings/extension/revoke", response_model=schemas.OkOut)
+    def revoke_extension_token(_: Empty) -> dict[str, Any]:
+        config.revoke_extension_token(srv.auth.folder)
+        return {"ok": True}
 
     # ── downloads ──
 
