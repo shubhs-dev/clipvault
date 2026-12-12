@@ -119,6 +119,21 @@ def test_a_new_downloads_blanks_are_unknown_and_clips_when_it_has_a_title():
     assert naming.fill_download("Alice", " ", "") == ("Alice", " ", "")
 
 
+def test_remembered_skips_come_out_of_title_segments_but_not_known_people():
+    vocab = Vocabulary.from_spellings(["Bob"], [], skipped=["TrailTV", "Official Video", "Bob"])
+    assert naming.without_skips("Night Market ft. TrailTV", vocab) == "Night Market"
+    assert naming.without_skips("Lakes Tour (Official Video)", vocab) == "Lakes Tour"
+    assert naming.without_skips("Day 1 with Bob", vocab) == "Day 1 with Bob"    # Bob is known
+    assert naming.without_skips("TrailTV", vocab) == "TrailTV"     # all skip: given a role by hand
+    found = naming.find_in_title("Ski with TrailTV", vocab)
+    assert [(f.kind, f.name, f.title_without) for f in found] == [("skip", "TrailTV", "Ski")]
+
+
+def test_a_name_comes_out_of_a_title_tidied():
+    assert naming.remove_from_title("Ski with Erin - Alps", "erin") == "Ski - Alps"
+    assert naming.remove_from_title("Ski - Alps", "Erin") == "Ski - Alps"
+
+
 def test_named_fields_win_over_the_split_less_remembered_skips():
     vocab = Vocabulary.from_spellings([], [], skipped=["TravelChannel42", "Official Channel"])
     split = ("Erin", "Tokyo Alleys", "City Walks")

@@ -15,8 +15,14 @@ export const endpoints = {
 
   /** `named`: fields read off the page on their own (video-helper), laid over the split's,
    * less remembered skips. */
-  name: (title: string, roles: Role[] | null, named?: { people?: string; title?: string; collection?: string } | null) =>
-    unwrap(client.POST('/api/name', { body: { title, roles, named: named ?? null } })),
+  /** `fill_download`: the name (not `fields`) has a blank People as "Unknown" and a blank
+   * Collection as "Clips", as for a new download. */
+  name: (
+    title: string,
+    roles: Role[] | null,
+    named?: { people?: string; title?: string; collection?: string } | null,
+    fill_download = false,
+  ) => unwrap(client.POST('/api/name', { body: { title, roles, named: named ?? null, fill_download } })),
   /** `fill_unknown`: blanks become "Unknown" (a rename); `fill_download`: no people is
    * "Unknown" and no collection "Clips" (a new download, with a title); `path`: the video being
    * renamed, so it isn't reported as a duplicate of itself. */
@@ -36,7 +42,9 @@ export const endpoints = {
   forgetSpelling: (kind: 'people' | 'collection', text: string) =>
     unwrap(client.POST('/api/settings/naming/forget-spelling', { body: { kind, text } })),
   /** Skip `text` from now on (the add form's × on a person). */
-  rememberSkip: (text: string) => unwrap(client.POST('/api/settings/naming/skip', { body: { text } })),
+  /** With `title`, the answer's `title` is it without `text`, tidied. */
+  rememberSkip: (text: string, title?: string) =>
+    unwrap(client.POST('/api/settings/naming/skip', { body: { text, title: title ?? null } })),
   forgetSkip: (text: string) => unwrap(client.POST('/api/settings/naming/forget-skip', { body: { text } })),
   about: () => unwrap(client.GET('/api/about')),
   /** The browser extension's token: when it was made (null: none), a new one (shown once), revoke. */

@@ -233,7 +233,8 @@ export interface paths {
         put?: never;
         /**
          * Remember Skip
-         * @description A person the add form's × took out: skipped from now on.
+         * @description A person the add form's × took out: skipped from now on. Given the form's title,
+         *     answers it without that name too, tidied as marking a person does.
          */
         post: operations["remember_skip_api_settings_naming_skip_post"];
         delete?: never;
@@ -1281,6 +1282,17 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** Fields */
+        Fields: {
+            /** People */
+            people: string;
+            /** Title */
+            title: string;
+            /** Collection */
+            collection: string;
+        } & {
+            [key: string]: unknown;
+        };
         /** FieldsIn */
         FieldsIn: {
             /**
@@ -1330,7 +1342,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "people" | "collection";
+            kind: "people" | "collection" | "skip";
             /** Name */
             name: string;
             /** Title Without */
@@ -1600,6 +1612,11 @@ export interface components {
             /** Roles */
             roles?: string[] | null;
             named?: components["schemas"]["Named"] | null;
+            /**
+             * Fill Download
+             * @default false
+             */
+            fill_download?: boolean;
         };
         /** NameItemIn */
         NameItemIn: {
@@ -1632,6 +1649,7 @@ export interface components {
             found: components["schemas"]["Found"][];
             /** Segments */
             segments: components["schemas"]["Segment"][];
+            fields: components["schemas"]["Fields"];
         } & {
             [key: string]: unknown;
         };
@@ -2018,6 +2036,25 @@ export interface components {
              * @enum {string}
              */
             role: "people" | "title" | "collection" | "skip";
+        } & {
+            [key: string]: unknown;
+        };
+        /** SkipIn */
+        SkipIn: {
+            /**
+             * Text
+             * @default
+             */
+            text?: string;
+            /** Title */
+            title?: string | null;
+        };
+        /** SkipOut */
+        SkipOut: {
+            /** Ok */
+            ok: boolean;
+            /** Title */
+            title: string | null;
         } & {
             [key: string]: unknown;
         };
@@ -3101,7 +3138,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ForgetIn"];
+                "application/json": components["schemas"]["SkipIn"];
             };
         };
         responses: {
@@ -3111,7 +3148,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkOut"];
+                    "application/json": components["schemas"]["SkipOut"];
                 };
             };
             /** @description Bad Request */

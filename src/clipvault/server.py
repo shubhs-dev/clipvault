@@ -201,6 +201,13 @@ class NameIn(Body):
     title: str = ""
     roles: list[str] | None = None
     named: Named | None = None
+    # The add form: a new download's blanks filled (Unknown, Clips) in the name answered.
+    fill_download: bool = False
+
+
+class SkipIn(Body):
+    text: str = ""
+    title: str | None = None
 
 
 class ForgetIn(Body):
@@ -550,13 +557,16 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def name(body: NameIn) -> dict[str, Any]:
         vocab = mgr.vocabulary()
         data = name_from_title(body.title, body.roles, vocab)
+        fields = (", ".join(p["text"] for p in data["people"]), data["title"],
+                  data["collection"]["text"] if data["collection"] else "")
         if body.named:
             n = body.named
-            people = ", ".join(p["text"] for p in data["people"])
-            collection = data["collection"]["text"] if data["collection"] else ""
-            fields = naming.with_named(people, data["title"], collection,
-                                       n.people, n.title, n.collection, vocab)
-            data.update(draft_json(naming.from_fields(*fields, vocab)))
+            fields = naming.with_named(*fields, n.people, n.title, n.collection, vocab)
+        data["fields"] = dict(zip(("people", "title", "collection"), fields, strict=True))
+        # One answer for the whole form: what it shows (fields) and the name it saves.
+        filled = naming.fill_download(*fields) if body.fill_download else fields
+        if body.named or filled != fields:
+            data.update(draft_json(naming.from_fields(*filled, vocab)))
         data["same_as"] = lib.same_as(data["stem"])
         data["found"] = _found(data["title"], vocab, [p["text"] for p in data["people"]],
                                data["collection"]["text"] if data["collection"] else "")
@@ -601,14 +611,16 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         mgr.forget_spelling(body.kind, body.text)
         return {"ok": True}
 
-    @api.post("/api/settings/naming/skip", response_model=schemas.OkOut, responses=_errors(400))
-    def remember_skip(body: ForgetIn) -> dict[str, Any]:
-        """A person the add form's × took out: skipped from now on."""
+    @api.post("/api/settings/naming/skip", response_model=schemas.SkipOut, responses=_errors(400))
+    def remember_skip(body: SkipIn) -> dict[str, Any]:
+        """A person the add form's × took out: skipped from now on. Given the form's title,
+        answers it without that name too, tidied as marking a person does."""
         try:
             mgr.remember_skip(body.text)
         except ValueError as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
-        return {"ok": True}
+        title = naming.remove_from_title(body.title, body.text) if body.title is not None else None
+        return {"ok": True, "title": title}
 
     @api.post("/api/settings/naming/forget-skip", response_model=schemas.OkOut)
     def forget_skip(body: ForgetIn) -> dict[str, Any]:

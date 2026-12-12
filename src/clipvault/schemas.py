@@ -208,7 +208,7 @@ class NamedPart(Model):
 
 
 class Found(Model):
-    kind: Literal["people", "collection"]
+    kind: Literal["people", "collection", "skip"]
     name: str
     title_without: str
 
@@ -230,8 +230,22 @@ class Segment(Model):
     role: Literal["people", "title", "collection", "skip"]
 
 
+class Fields(Model):
+    people: str
+    title: str
+    collection: str
+
+
 class NameOut(Draft):
     segments: list[Segment]
+    # The fields as the segments (and any named fields) give them, before `fill_download`
+    # fills blanks: what the add form shows, while the rest is the name it will save.
+    fields: Fields
+
+
+class SkipOut(Model):
+    ok: bool
+    title: str | None    # the title asked about, without the skipped name; None if none asked
 
 
 class Suggestions(Model):

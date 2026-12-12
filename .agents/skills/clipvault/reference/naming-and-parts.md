@@ -40,9 +40,12 @@ not by choice. A skipped name is also left out of people (`Vocabulary.ignored`):
 names in a people segment (`compose`; a segment that is the name alone, given people by hand,
 keeps it) and in the people video-helper reads off the page on their own (`with_named`, which
 also won't take a skipped collection), but never a person the library knows (a creator's name
-once skipped as a channel name is still their name). The add form's × on a person the
-library doesn't know takes them out and remembers the skip (`/api/settings/naming/skip`). Settings lists them and forgets one (`forget-skip`), as it does an
-accepted spelling (`forget-spelling`).
+once skipped as a channel name is still their name). Inside a title segment a remembered skip
+comes out too, with the gap tidied as a pill's (`without_skips`, in `compose`; a segment that
+would be left empty keeps it). The add form's × on a person the library doesn't know takes them
+out, remembers the skip and takes the name out of the Title (`/api/settings/naming/skip` with
+`title` answers it without the name: `remove_from_title`). Settings lists them and forgets one
+(`forget-skip`), as it does an accepted spelling (`forget-spelling`).
 
 ### The page's forms
 
@@ -51,16 +54,20 @@ accepted spelling (`forget-spelling`).
 - **Pills** (`find_in_title`): whole-word runs of the title that are a known person or collection
   (exact or loose), longest first; the *first* mention of a person and the *last* of a
   collection, each with the title it leaves (`_without` tidies the gap: a dangling
-  `&`/`and`/`with`/`ft.` goes, a field separator on either side survives once).
+  `&`/`and`/`with`/`ft.` goes, a field separator on either side survives once). Then
+  remembered skips a typed Title still holds (kind `skip`, a "− name" pill that only takes it
+  out), never a known person.
 - ⚠️ The page applies `title_without` only from an answer for the title as it is *now*: a pill
-  click clears every pill until the fresh answer arrives, or a quick second click would put the
-  first name back.
+  click disables every pill (in place, so the rows don't jump) until the fresh answer arrives,
+  or a quick second click would put the first name back.
 - "Unknown" (any field) and "Clips" (collection) are fixed fill-ins in the page. Renaming
   fills every blank field with "Unknown" (`naming.fill_unknown`, in `Library.rename` and the
   rename preview via `fill_unknown: true`). The add form fills a blank People with "Unknown" and
   a blank Collection with "Clips" (`naming.fill_download`, via `fill_download: true`), only with
   a title: without one the video keeps its own title. Its fields stay blank, with the fill-ins
-  as placeholders, and the preview shows the filled name.
+  as placeholders, and the preview shows the filled name. `/api/name` takes `fill_download` too
+  and answers `fields` (unfilled, what the form shows) beside the filled name, so a segment
+  click is one answer: the form never swaps between two queries mid-click.
 - Both naming answers carry `same_as`: library videos with the same match key, i.e. what
   duplicate detection would replace or park.
 

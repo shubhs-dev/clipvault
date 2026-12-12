@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
-import type { DownloadRow, NameOut, Role, Seen } from '@/api/models'
+import type { DownloadRow, Role, Seen } from '@/api/models'
 import { NameFields, type NameValues } from '@/components/naming/name-fields'
 import { NamePreview } from '@/components/naming/name-preview'
 import { rememberNames } from '@/components/naming/recent'
@@ -47,14 +47,6 @@ type AddValues = z.infer<typeof schema>
 const EMPTY: NameValues = { people: '', title: '', collection: '' }
 // What the server makes of a blank field for a new download (`fill_download`), as placeholders.
 const BLANK_AS = { people: 'Unknown', collection: 'Clips' }
-
-function fieldsOf(answer: NameOut): NameValues {
-  return {
-    people: answer.people.map((p) => p.text).join(', '),
-    title: answer.title,
-    collection: answer.collection?.text ?? '',
-  }
-}
 
 interface AddFormProps {
   /** A bulk-pasted download waiting for its name, or null for a new link. */
@@ -120,17 +112,14 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   const asksName = hasTitle || overridden
   const nameQuery = useQuery({
     queryKey: ['name', askedTitle, roles, named],
-    queryFn: () => endpoints.name(askedTitle, roles, named),
+    // One answer per change: the fields to show and the name, blanks filled as for a download.
+    queryFn: () => endpoints.name(askedTitle, roles, named, true),
     enabled: asksName,
     placeholderData: keepPreviousData,
   })
   const nameAnswer = asksName ? nameQuery.data : undefined
-  const shown: NameValues = mode === 'segments' ? (nameAnswer ? fieldsOf(nameAnswer) : EMPTY) : typed
-  // A blank People or Collection is filled in by the server (Unknown, Clips) when there's a
-  // title, which only the fields answer does.
-  const blanks = shown.title.trim() !== '' && (shown.people.trim() === '' || shown.collection.trim() === '')
-  // With blanks the name comes from the fields, not straight from the segments' answer.
-  const fromSegments = mode === 'segments' && asksName && !blanks
+  const shown: NameValues = mode === 'segments' ? (nameAnswer?.fields ?? EMPTY) : typed
+  const fromSegments = mode === 'segments' && asksName
 
   // Debounced as a string: a fresh object each render would never settle.
   const askedFields = JSON.parse(useDebouncedValue(JSON.stringify(shown), 150)) as NameValues
@@ -143,9 +132,17 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
     enabled: !fromSegments,
     placeholderData: keepPreviousData,
   })
-  const draft = fromSegments ? nameAnswer : fieldsQuery.data?.draft
-  // The title the answer's pills were worked out on.
-  const basis = fromSegments ? nameAnswer?.title : fieldsQuery.data?.asked.title
+  // The answer to show, once it is the one for what's in the fields. Until then the last one
+  // shown stays: no blank preview, nor an older answer coming back, between a click and its
+  // answer.
+  const settled = fromSegments
+    ? nameAnswer && { draft: nameAnswer, basis: nameAnswer.fields.title }
+    : fieldsQuery.data && !fieldsQuery.isPlaceholderData
+      ? { draft: fieldsQuery.data.draft, basis: fieldsQuery.data.asked.title }
+      : undefined
+  const [last, setLast] = useState(settled)
+  if (settled && (settled.draft !== last?.draft || settled.basis !== last?.basis)) setLast(settled)
+  const { draft, basis } = settled ?? last ?? { draft: undefined, basis: undefined }
 
   const editFields = (patch: Partial<NameValues>) => {
     const next = { ...shown, ...patch }
@@ -161,8 +158,13 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
   const ignorePerson = (name: string) => {
     const left = (draft?.people ?? []).map((p) => p.text).filter((p) => p !== name)
     editFields({ people: left.join(', ') })
-    endpoints.rememberSkip(name).then(
-      () => queryClient.invalidateQueries({ queryKey: ['name'] }),
+    // The name comes out of the Title too, unless it was edited meanwhile.
+    const asked = shown.title
+    endpoints.rememberSkip(name, asked).then(
+      (answer) => {
+        if (answer.title !== null && getValues('title') === asked) setValue('title', answer.title)
+        return queryClient.invalidateQueries({ queryKey: ['name'] })
+      },
       () => toast.error(`Couldn't remember to skip ${name}; it's out of this name only.`),
     )
   }

@@ -39,7 +39,8 @@ interface NameFieldsProps {
   /** The server's answer for these fields (or the page title they came from). */
   draft: Draft | undefined
   /** The title the answer's `found` was worked out on: its pills apply only while the Title
-   * field still says that (a click on one clears them all until the fresh answer). */
+   * field still says that (until the fresh answer they stay in place, disabled, so a click
+   * doesn't make the rows jump). */
   basis: string | undefined
   /** Tighter spacing, for a form with room for little else (the add page's side column). */
   compact?: boolean
@@ -77,7 +78,8 @@ export function NameFields({
       () => toast.error(`Couldn't remember ${spelling} for ${text}; it's used this time only.`),
     )
   }
-  const found = fresh ? draft.found : []
+  const found = draft?.found ?? []
+  const stale = !fresh
 
   // A fill-in is for a field still to be named: beside one that holds a name it's noise, so it
   // shows only while the field is empty or holds a fill-in (which then shows pressed).
@@ -119,6 +121,7 @@ export function NameFields({
         key={`found-${f.name}`}
         kind="found"
         role="people"
+        disabled={stale}
         onClick={() => {
           const now = values.people.trim()
           onEdit({
@@ -138,9 +141,26 @@ export function NameFields({
         key={`found-${f.name}`}
         kind="found"
         role="collection"
+        disabled={stale}
         onClick={() => onEdit({ collection: f.name, title: f.title_without })}
       >
         <span aria-hidden>+ </span>
+        {f.name}
+      </Pill>
+    ))
+
+  // Names skipped before that a typed Title still holds: a click takes one out.
+  const skipPills = found
+    .filter((f) => f.kind === 'skip')
+    .map((f) => (
+      <Pill
+        key={`skip-${f.name}`}
+        kind="skip"
+        label={`Take out ${f.name}`}
+        disabled={stale}
+        onClick={() => onEdit({ title: f.title_without })}
+      >
+        <span aria-hidden>− </span>
         {f.name}
       </Pill>
     ))
@@ -230,7 +250,10 @@ export function NameFields({
           Title
         </FieldLabel>
         <Input id={`${idPrefix}-title`} value={values.title} onChange={(e) => onEdit({ title: e.target.value })} />
-        <Pills label="Title fill-ins">{fillIns('title')}</Pills>
+        <Pills label="Title suggestions">
+          {skipPills}
+          {fillIns('title')}
+        </Pills>
       </Field>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-collection`} className="items-center">
@@ -349,20 +372,31 @@ function Pill({
   onClick,
   kind,
   role,
+  disabled = false,
+  label,
 }: {
   children: ReactNode
   onClick: () => void
-  /** found: a name in the title; recent: one saved lately. */
-  kind: 'found' | 'recent'
+  /** found: a name in the title; skip: a skipped name in the title; recent: one saved lately. */
+  kind: 'found' | 'skip' | 'recent'
   /** For a found name: the role whose colour it wears. */
   role?: 'people' | 'collection'
+  disabled?: boolean
+  /** The accessible name, when the text alone doesn't say what a click does. */
+  label?: string
 }) {
   return (
     <Button
       type="button"
       size="sm"
       variant="outline"
-      className={cn('rounded-full', kind === 'found' && role && FOUND[role])}
+      className={cn(
+        'rounded-full',
+        kind === 'found' && role && FOUND[role],
+        kind === 'skip' && 'border-dashed text-muted-foreground',
+      )}
+      disabled={disabled}
+      aria-label={label}
       onClick={onClick}
     >
       {children}

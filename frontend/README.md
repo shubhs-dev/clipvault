@@ -99,7 +99,8 @@ the project's TypeScript 6.
   suggestion list is open); the queued toast has View in
   Downloads, and the form starts again with the cursor in Link; answers from `/api/name` and
   `/api/name/fields` are queries keyed by what was asked, so a superseded answer is never shown
-  as current), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
+  as current; until the answer for what's in the fields arrives, the last one shown stays, so
+  a click never blanks the preview or brings an older answer back), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
   its own cache entry, so its buttons stay the same elements across updates; a right-click or
   long press offers the row's action and its ⋯ menu's), `state.ts`
   (grouping, and `paceLine`), `speed-limit.tsx` (the cap on total download speed: a select of No limit / 1 / 2 / 5 / 10 MB/s / Custom, and the "3 at once · auto · 18.2 MB/s total" line; a choice only calls `POST /api/downloads/limit`, the page shows the `pace` the state stream reports).
@@ -136,8 +137,10 @@ the project's TypeScript 6.
   files a video or the review count changes (`refreshLibraryOnChange`).
 - Shared, for every screen:
   - `components/naming/`: `NameFields` (People / Title / Collection with library
-    autocomplete, the server's match chips (on the add form, an × on each person the library doesn't know: out, and skipped from then on), known-name pills applied only while the title is
-    the one they were worked out on, the last five people and collections saved in this
+    autocomplete, the server's match chips (on the add form, an × on each person the library doesn't know: out of People and
+    the Title, and skipped from then on), known-name pills applied only while the title is
+    the one they were worked out on (disabled in place until then), "− name" pills for
+    remembered skips a typed Title holds, the last five people and collections saved in this
     browser (`recent.ts`, localStorage; recorded from the server's verdict on each save:
     add, rename, merge, Keep both), fill-ins (Unknown, Clips; only beside a field that is empty or holds one); each label has a dot in its
     segment chip's colour), `NamePreview` (the "Will be saved as" block:

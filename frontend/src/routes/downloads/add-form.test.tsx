@@ -17,22 +17,27 @@ type Named = { people?: string; title?: string; collection?: string }
 // Names the stand-in server has seen skipped before: left out of fields sent with a link.
 const SKIPPED = ['TravelChannel42']
 
-function nameAnswer(roles: Role[] | null, named: Named | null = null): NameOut {
+function nameAnswer(roles: Role[] | null, named: Named | null = null, fill = false): NameOut {
   const r = roles ?? GUESS
   const of = (role: Role) => TEXTS.filter((_, i) => r[i] === role)
   const sentPeople = (named?.people ?? '').split(', ').filter((p) => p && !SKIPPED.includes(p))
   // Names sent with the link are new to the stand-in library.
-  const people = sentPeople.length
+  const people: NameOut['people'] = sentPeople.length
     ? sentPeople.map((text) => ({ text, match: 'new' as const, suggestion: '' }))
     : of('people').map((text) => ({ text, match: 'exact' as const, suggestion: '' }))
   const title = named?.title || of('title').join(' - ')
   const coll = named?.collection && !SKIPPED.includes(named.collection) ? named.collection : of('collection')[0]
-  const stem = [people.map((p) => p.text).join(', '), title, coll].join(' - ')
+  const fields = { people: people.map((p) => p.text).join(', '), title, collection: coll ?? '' }
+  // The server's fill_download, for the name only: the fields stay as they are.
+  if (fill && title && !people.length) people.push({ text: 'Unknown', match: 'exact', suggestion: '' })
+  const filledColl = coll || (fill && title ? 'Clips' : undefined)
+  const stem = [people.map((p) => p.text).join(', '), title, filledColl].join(' - ')
   return {
+    fields,
     segments: TEXTS.map((text, i) => ({ text, site: i === 4, role: r[i]! })),
     people,
     title,
-    collection: coll ? { text: coll, match: 'exact', suggestion: '' } : null,
+    collection: filledColl ? { text: filledColl, match: 'exact', suggestion: '' } : null,
     stem,
     problems: [],
     complete: true,
@@ -61,7 +66,15 @@ function fieldsAnswer(asked: { people: string; title: string; collection: string
     problems: [],
     complete: Boolean(body.people && body.title && body.collection),
     same_as: [],
-    found: dave ? [{ kind: 'people', name: 'Dave', title_without: body.title.replace(' with Dave', '') }] : [],
+    found: [
+      ...(dave ? [{ kind: 'people' as const, name: 'Dave', title_without: body.title.replace(' with Dave', '') }] : []),
+      // Skipped names a typed title still holds.
+      ...SKIPPED.filter((name) => body.title.endsWith(` with ${name}`)).map((name) => ({
+        kind: 'skip' as const,
+        name,
+        title_without: body.title.replace(` with ${name}`, ''),
+      })),
+    ],
   }
 }
 
@@ -78,15 +91,21 @@ function serve({
   }
   stubApi({
     'POST /api/name': async (req) => {
-      const { roles, named } = (await req.json()) as { roles: Role[] | null; named: Named | null }
+      const { roles, named, fill_download } = (await req.json()) as {
+        roles: Role[] | null
+        named: Named | null
+        fill_download: boolean
+      }
       asked.name.push(roles)
-      return json(200, nameAnswer(roles, named))
+      return json(200, nameAnswer(roles, named, fill_download))
     },
     'POST /api/name/fields': async (req) => json(200, fieldsAnswer(await req.json())),
     'GET /api/suggest': () => json(200, { suggestions }),
     'POST /api/settings/naming/skip': async (req) => {
-      asked.skipped.push(((await req.json()) as { text: string }).text)
-      return json(200, { ok: true })
+      const { text, title } = (await req.json()) as { text: string; title: string | null }
+      asked.skipped.push(text)
+      // The server's title without the name, tidied (here: only a trailing " with NAME").
+      return json(200, { ok: true, title: title === null ? null : title.replace(` with ${text}`, '') })
     },
     'GET /api/downloads/seen': () => json(200, { seen }),
     'POST /api/downloads': async (req) => {
@@ -127,7 +146,7 @@ describe('AddForm', () => {
     await userEvent.click(within(empty).getByRole('button', { name: 'Name it yourself' }))
     expect(screen.getByLabelText('People')).toBeInTheDocument()
     // No title, no name yet: Unknown is offered beside each empty field.
-    expect(within(screen.getByRole('group', { name: 'Title fill-ins' })).getByRole('button', { name: 'Unknown' })).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Title suggestions' })).getByRole('button', { name: 'Unknown' })).toBeInTheDocument()
   })
 
   it("lists the server's segments people → title → collection → skipped, and fills the fields from its answer", async () => {
@@ -236,8 +255,22 @@ describe('AddForm', () => {
     await user.click(await within(people).findByRole('button', { name: 'Dave' }))
     expect(screen.getByLabelText('People')).toHaveValue('Erin, Dave')
     expect(title).toHaveValue('TravelChannel42 - Tokyo Alleys')
-    // The title changed, so the pill is gone at once: a second click can't put the name back.
-    expect(within(people).queryByRole('button', { name: 'Dave' })).not.toBeInTheDocument()
+    // The title changed, so the pill is disabled at once (a second click can't put the name
+    // back) and stays in place until the fresh answer, which has no Dave.
+    expect(within(people).getByRole('button', { name: 'Dave' })).toBeDisabled()
+    await vi.waitFor(() => expect(within(people).queryByRole('button', { name: 'Dave' })).not.toBeInTheDocument())
+  })
+
+  it('takes a skipped name out of a typed title with its pill', async () => {
+    serve()
+    renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    const user = await typeTitle()
+    const title = screen.getByLabelText('Title')
+    await user.click(title)
+    await user.keyboard('{End} with TravelChannel42')
+    const pills = await screen.findByRole('group', { name: 'Title suggestions' })
+    await user.click(await within(pills).findByRole('button', { name: 'Take out TravelChannel42' }))
+    expect(title).toHaveValue('TravelChannel42 - Tokyo Alleys')
   })
 
   it('colours each segment row by its role', async () => {
@@ -373,6 +406,23 @@ describe('AddForm', () => {
     await user.click(await screen.findByRole('button', { name: 'Ignore Sam' }))
     expect(screen.getByLabelText('People')).toHaveValue('Dee')
     await vi.waitFor(() => expect(asked.skipped).toEqual(['Sam']))
+  })
+
+  it("takes an ignored person out of the Title too", async () => {
+    const asked = serve()
+    const user = userEvent.setup()
+    const sent = {
+      seq: 1,
+      url: 'https://devtube.example/watch/x',
+      title: '',
+      named: { people: 'Sam, Dee', title: 'Hike with Sam', collection: 'Trails' },
+    }
+    renderWithClient(<AddForm naming={null} sent={sent} onDone={() => {}} />)
+    await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Hike with Sam'))
+    await user.click(await screen.findByRole('button', { name: 'Ignore Sam' }))
+    await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Hike'))
+    expect(screen.getByLabelText('People')).toHaveValue('Dee')
+    expect(asked.skipped).toEqual(['Sam'])
   })
 
   it('shows sent name fields without a page title to split', async () => {

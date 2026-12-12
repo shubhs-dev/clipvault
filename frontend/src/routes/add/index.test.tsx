@@ -23,7 +23,7 @@ const STATE: State = {
 
 const NAME: NameOut = {
   segments: [], people: [], title: '', collection: null, stem: '', problems: [], complete: false,
-  same_as: [], found: [],
+  same_as: [], found: [], fields: { people: '', title: '', collection: '' },
 }
 
 beforeEach(() => {

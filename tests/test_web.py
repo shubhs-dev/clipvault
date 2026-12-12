@@ -228,7 +228,9 @@ def test_named_fields_from_the_extension_skip_what_was_skipped_before(serve, fak
 def test_a_person_ignored_from_the_add_form_is_left_out_of_people_from_then_on(serve):
     client, _ = serve()
     assert client.post("/api/settings/naming/skip", {"text": " "})[0] == 400
-    assert client.post("/api/settings/naming/skip", {"text": "TrailTV"}) == (200, {"ok": True})
+    # Given the form's title, the answer has it without the name, tidied.
+    assert client.post("/api/settings/naming/skip", {"text": "TrailTV", "title": "Ski with TrailTV - Alps"}) == (
+        200, {"ok": True, "title": "Ski - Alps"})
     assert client.get("/api/settings/naming")[1]["skips"] == ["TrailTV"]
     _, data = client.post("/api/name", {"title": "Dan & TrailTV - Ski - Alps"})
     assert [p["text"] for p in data["people"]] == ["Dan"]
@@ -280,6 +282,28 @@ def test_the_extension_checks_a_page_with_its_token_only(serve, fake_ytdlp):
     client.post("/api/settings/extension/revoke")
     assert ext.get(path, headers=newer_bearer)[0] == 401
     assert client.get("/api/settings/extension")[1] == {"created": None}
+
+
+def test_remembered_skips_come_out_of_titles_and_offer_a_pill_in_a_typed_one(serve):
+    client, _ = serve()
+    client.post("/api/settings/naming/skip", {"text": "TrailTV"})
+    # The split: out of the title segment, the gap tidied.
+    _, data = client.post("/api/name", {"title": "Dan - Ski ft. TrailTV - Alps"})
+    assert data["title"] == "Ski" and data["fields"]["title"] == "Ski"
+    # A title typed by hand keeps it, with a pill that takes it out.
+    _, data = client.post("/api/name/fields", {"people": "Dan", "title": "Ski ft. TrailTV",
+                                               "collection": "Alps"})
+    assert data["title"] == "Ski ft. TrailTV"
+    assert {"kind": "skip", "name": "TrailTV", "title_without": "Ski"} in data["found"]
+
+
+def test_the_name_answer_fills_blanks_for_a_download_but_its_fields_stay_blank(serve):
+    client, _ = serve()
+    _, data = client.post("/api/name", {"title": "Day 1", "roles": ["title"], "fill_download": True})
+    assert data["fields"] == {"people": "", "title": "Day 1", "collection": ""}
+    assert data["stem"] == "Unknown - Day 1 - Clips" and data["complete"]
+    _, data = client.post("/api/name", {"title": "Day 1", "roles": ["title"]})
+    assert data["stem"] != "Unknown - Day 1 - Clips"
 
 
 def test_about(serve):

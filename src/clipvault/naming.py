@@ -372,7 +372,8 @@ def compose(segments: list[Segment], roles: list[Role],
             kept = [n for n in names if not vocab.ignored(n)]
             people.extend(kept if kept else names)
         elif role == "title":
-            titles.append(seg.text)
+            # Remembered skips inside a title segment go, as a skipped segment does.
+            titles.append(without_skips(seg.text, vocab))
         elif role == "collection":
             collection = seg.text   # set_role keeps it to one; the last wins regardless
     return Draft(
@@ -453,10 +454,11 @@ _MAX_NAME_WORDS = 6
 
 @dataclass(frozen=True)
 class Found:
-    """A known person or collection spotted in a title, and the title without it."""
+    """A known person or collection spotted in a title, or a remembered skip ("TrailTV"),
+    and the title without it."""
 
-    kind: Literal["people", "collection"]
-    name: str            # the library's spelling
+    kind: Literal["people", "collection", "skip"]
+    name: str            # the library's spelling; for a skip, as the title has it
     title_without: str
 
 
@@ -521,5 +523,44 @@ def find_in_title(title: str, vocab: Vocabulary, have_people: list[str] | None =
             seen.add(key)
             results.append(Found("people" if kind == "people" else "collection", spelling,
                                  clean_title(_without(title, start, end))))
-    return sorted(results, key=lambda f: (f.kind != "people", title.casefold().find(
+    for start, end, text in _spans(title, _skip_lookup(vocab)):
+        if ("skip", normalize(text)) not in seen:
+            seen.add(("skip", normalize(text)))
+            results.append(Found("skip", text, clean_title(_without(title, start, end))))
+    order = {"people": 0, "collection": 1, "skip": 2}
+    return sorted(results, key=lambda f: (order[f.kind], title.casefold().find(
         f.name.casefold())))
+
+
+def _skip_lookup(vocab: Vocabulary) -> Callable[[str], Match]:
+    """For `_spans`: a run of words that is a remembered skip (`Vocabulary.ignored`)."""
+    def lookup(text: str) -> Match:
+        return Match("exact", text) if vocab.ignored(text) else Match("new")
+    return lookup
+
+
+def without_skips(text: str, vocab: Vocabulary) -> str:
+    """*text* with every remembered skip in it taken out ("Night Market ft. TrailTV" →
+    "Night Market"), the gaps tidied as a name taken out of a title is. A text that is only
+    skips stays as it is: given a role by hand, it's wanted."""
+    out = text
+    while True:
+        spans = _spans(out, _skip_lookup(vocab))
+        if not spans:
+            break
+        start, end, _ = spans[0]
+        out = _without(out, start, end)
+    return out if out.strip() else text
+
+
+def remove_from_title(title: str, name: str) -> str:
+    """*title* without the first whole-word mention of *name* (as a person's × takes them out
+    of the people), tidied; unchanged when it isn't there."""
+    key = loose_key(name)
+    def lookup(text: str) -> Match:
+        return Match("exact", text) if key and loose_key(text) == key else Match("new")
+    spans = _spans(title, lookup)
+    if not spans:
+        return title
+    start, end, _ = min(spans)
+    return clean_title(_without(title, start, end))
