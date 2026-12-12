@@ -4,7 +4,8 @@ import { keys } from '@/api/keys'
 import type { InProgress, State } from '@/api/models'
 import { useLiveState } from '@/api/queries'
 import { Badge } from '@/components/ui/badge'
-import { Item, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
+import { CollapsibleList } from '@/components/collapsible-list'
+import { Item, ItemContent, ItemTitle } from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
 import { STAGE_TEXT } from '@/lib/in-progress'
 
@@ -46,8 +47,11 @@ export function InProgressList() {
       <h2 id="in-progress-heading" className="text-muted-foreground text-sm font-medium">
         On the way in
       </h2>
-      <ItemGroup className="gap-2" role="list">
-        {items.map((item) => {
+      <CollapsibleList
+        items={items}
+        label="On the way in"
+        filterText={(item) => item.name}
+        render={(item) => {
           const percent = percentOf(item, state)
           return (
             <Item key={`${item.download_id ?? 'root'}-${item.name}`} variant="outline" size="sm" role="listitem">
@@ -60,8 +64,8 @@ export function InProgressList() {
               </ItemContent>
             </Item>
           )
-        })}
-      </ItemGroup>
+        }}
+      />
     </section>
   )
 }

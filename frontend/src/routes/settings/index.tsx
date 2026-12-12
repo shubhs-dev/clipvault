@@ -6,13 +6,14 @@ import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { AcceptedSpelling } from '@/api/models'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { CollapsibleList } from '@/components/collapsible-list'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { shortDate } from '@/lib/format'
-import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from '@/components/ui/item'
+import { Item, ItemActions, ItemContent, ItemTitle } from '@/components/ui/item'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { setReplaceChoice, useReplaceChoice, type ReplaceChoice } from '@/lib/replace-choice'
@@ -78,8 +79,11 @@ function NamingCard() {
               {data.spellings.length === 0 ? (
                 <p className="text-muted-foreground text-sm italic">None yet.</p>
               ) : (
-                <ItemGroup role="list" aria-label="Spellings" className="gap-2">
-                  {data.spellings.map((s) => (
+                <CollapsibleList
+                  items={data.spellings}
+                  label="Spellings"
+                  filterText={(s) => `${s.text} ${s.spelling}`}
+                  render={(s) => (
                     <Item key={`${s.kind}:${s.text}`} variant="outline" size="sm" role="listitem">
                       <ItemContent>
                         <ItemTitle className="flex-wrap">
@@ -101,8 +105,8 @@ function NamingCard() {
                         </Button>
                       </ItemActions>
                     </Item>
-                  ))}
-                </ItemGroup>
+                  )}
+                />
               )}
             </section>
             <section aria-labelledby="skips-title" className="flex flex-col gap-2">
@@ -116,8 +120,11 @@ function NamingCard() {
               {data.skips.length === 0 ? (
                 <p className="text-muted-foreground text-sm italic">None yet.</p>
               ) : (
-                <ItemGroup role="list" aria-label="Skipped parts of titles" className="gap-2">
-                  {data.skips.map((text) => (
+                <CollapsibleList
+                  items={data.skips}
+                  label="Skipped parts of titles"
+                  filterText={(text) => text}
+                  render={(text) => (
                     <Item key={text} variant="outline" size="sm" role="listitem">
                       <ItemContent>
                         <ItemTitle>{text}</ItemTitle>
@@ -134,8 +141,8 @@ function NamingCard() {
                         </Button>
                       </ItemActions>
                     </Item>
-                  ))}
-                </ItemGroup>
+                  )}
+                />
               )}
             </section>
           </>

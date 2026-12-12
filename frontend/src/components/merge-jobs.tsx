@@ -6,7 +6,8 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
+import { CollapsibleList } from '@/components/collapsible-list'
+import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from '@/components/ui/item'
 
 const MERGE_TEXT: Record<MergeJob['state'], string> = {
   queued: 'waiting',
@@ -24,11 +25,12 @@ const MERGE_TEXT: Record<MergeJob['state'], string> = {
 export function MergeJobs({ merges }: { merges: MergeJob[] }) {
   if (merges.length === 0) return null
   return (
-    <ItemGroup className="gap-2" aria-label="Merges">
-      {merges.map((m) => (
-        <MergeRow key={m.id} merge={m} />
-      ))}
-    </ItemGroup>
+    <CollapsibleList
+      items={merges}
+      label="Merges"
+      filterText={(m) => m.name}
+      render={(m) => <MergeRow key={m.id} merge={m} />}
+    />
   )
 }
 
