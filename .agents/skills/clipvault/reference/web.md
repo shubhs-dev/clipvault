@@ -26,12 +26,11 @@ any route, static files included):
 |Check|Stops|
 |---|---|
 |Host header must be `127.0.0.1:<port>`/`localhost:<port>`, or a configured name (any port)|DNS rebinding|
-|A request with an Origin must carry this server's own: `http://` + Host on the Mac, `https://` + Host under a configured name; the one exception is `GET /api/check` (`CHECK_PATH`), which needs the extension token instead (below)|Cross-site requests|
+|A request with an Origin must carry this server's own: `http://` + Host on the Mac, `https://` + Host under a configured name; the exceptions are `GET /api/check` (`CHECK_PATH`) and `POST /api/check/batch` (`CHECK_BATCH_PATH`), which need the extension token instead (below)|Cross-site requests|
 |Every POST takes a JSON body (`application/json`, ≤ `MAX_BODY`: the Content-Length here, a chunked body by FastAPI's `max_body_size`)|Cross-site form posts: a cross-site JSON POST needs a CORS preflight nothing answers; an unauthenticated memory hog|
 |No `Tailscale-Funnel-Request` header (Funnel sets it; `tailscale serve` strips a client's own)|The page reaching the internet if Funnel is turned on by mistake|
 
-Don't loosen any of them. ⚠️ The `/api/check` exception is safe only while that route stays a
-GET that changes nothing and answers only to `Authorization: Bearer <extension token>` (never
+Don't loosen any of them. ⚠️ The extension's exceptions are safe only while those two routes change nothing and answers only to `Authorization: Bearer <extension token>` (never
 the session cookie, which a cross-site page's request would carry); give the extension nothing
 else this way. ⚠️ Testing off-the-Mac behaviour with a plain-http stand-in name
 (`mac.localhost`) works only for GETs: its POSTs carry an `http://` Origin and
@@ -51,6 +50,16 @@ the session-guarded `api` router, behind the `extension` dependency: a random to
 keeps (`extension_token`; random, so no slow hash), compared with `hmac.compare_digest`. Settings
 makes one (shown once), replaces it or revokes it (`/api/settings/extension*`, session-guarded,
 so from the extension's origin they're refused like any other route).
+
+`POST /api/check/batch` takes a listing page's links at once (`{"items": [{url, title}]}`, at
+most `CHECK_BATCH_LIMIT` = 200; the extension sends bigger pages in pieces) and answers one
+compact `state` per link, in order: `library` (`same_as` for the name the link's text makes,
+or an earlier download still where it was put), a download's status (`naming` … `encoding`)
+when the link itself is on its way in, `on_the_way` (another video with the name's match key
+is), `gone` (downloaded before, no longer there) or `new`; the same precedence as the toolbar
+badge. It is a POST only because 200 links don't fit a URL. Links match by `url_key` first,
+then by name; `DownloadManager.known` does every link's `seen`/`active` in one pass over the
+downloads, and the root is listed once per batch, not per link.
 
 ## Videos on their way in
 

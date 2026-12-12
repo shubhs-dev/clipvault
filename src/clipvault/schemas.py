@@ -295,6 +295,22 @@ class CheckOut(Model):
     on_the_way: list[InProgress] = []   # any video on its way in under that name's match key
 
 
+class CheckItem(Model):
+    """One link of a listing page, for the extension's badge next to it."""
+    url: str
+    # library: in it, or downloaded and still there; naming…encoding: a download of the link
+    # on its way in; on_the_way: another video with the name's match key is; gone: downloaded
+    # before, no longer where it was put; new: nothing known.
+    state: Literal["library", "naming", "queued", "downloading", "waiting", "encoding",
+                   "on_the_way", "gone", "new"]
+    detail: str     # library: a path; on its way: its name; gone: its name or where it went
+    name: str       # the name the link's text would make; '' without one
+
+
+class CheckBatchOut(Model):
+    items: list[CheckItem]     # in the order asked
+
+
 class ExtensionToken(Model):
     created: str | None     # when the current token was made; None when there's none
 

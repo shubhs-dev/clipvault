@@ -532,13 +532,27 @@ class DownloadManager:
     def seen(self, url: str) -> list[dict[str, Any]]:
         """Earlier downloads of the same video (by url_key), newest first, each with where
         it is now and whether it's still there."""
-        key = url_key(url)
         if not url.strip():
             return []
-        found: list[dict[str, Any]] = []
+        return self.known([url])[url_key(url)][0]
+
+    def active(self, url: str) -> list[dict[str, Any]]:
+        """Downloads of the same video (by url_key) not in the library yet, oldest first:
+        still in the queue, or downloaded and in the root waiting for the pipeline (status
+        `waiting`) or being encoded (`encoding`)."""
+        if not url.strip():
+            return []
+        return self.known([url])[url_key(url)][1]
+
+    def known(self, urls: list[str]) -> dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]]]]:
+        """`seen` and `active` for many links at once, keyed by each one's url_key: one
+        pass over the downloads, for the extension's check of a whole listing page."""
+        found: dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {
+            url_key(u): ([], []) for u in urls if u.strip()}
         with self.lock:
             for dl in reversed(self.db.downloads(include_cleared=True)):
-                if dl.status not in ("downloaded", "imported") or url_key(dl.url) != key:
+                hit = found.get(url_key(dl.url)) if dl.status in ("downloaded", "imported") else None
+                if hit is None:
                     continue
                 if dl.status == "imported":
                     row = self.db.get(dl.library_path) if dl.library_path else None
@@ -548,26 +562,16 @@ class DownloadManager:
                 else:
                     where = dl.file
                     present = bool(dl.file) and Path(dl.file).is_file()
-                found.append({"added_at": dl.added_at, "name": dl.name, "status": dl.status,
-                              "where": where, "present": present})
-        return found
-
-    def active(self, url: str) -> list[dict[str, Any]]:
-        """Downloads of the same video (by url_key) not in the library yet, oldest first:
-        still in the queue, or downloaded and in the root waiting for the pipeline (status
-        `waiting`) or being encoded (`encoding`)."""
-        key = url_key(url)
-        if not url.strip():
-            return []
-        found: list[dict[str, Any]] = []
-        with self.lock:
+                hit[0].append({"added_at": dl.added_at, "name": dl.name, "status": dl.status,
+                               "where": where, "present": present})
             for d in self.items.values():
-                if url_key(d.url) != key:
+                hit = found.get(url_key(d.url))
+                if hit is None:
                     continue
                 if d.status in (*ACTIVE, "naming"):
-                    found.append({"status": d.status, "name": d.name})
+                    hit[1].append({"status": d.status, "name": d.name})
                 elif d.status == "imported" and (stage := self._unsorted(d)):
-                    found.append({"status": stage, "name": d.name})
+                    hit[1].append({"status": stage, "name": d.name})
         return found
 
     def _unsorted(self, dl: Download) -> str | None:

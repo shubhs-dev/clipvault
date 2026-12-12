@@ -284,6 +284,41 @@ def test_the_extension_checks_a_page_with_its_token_only(serve, fake_ytdlp):
     assert client.get("/api/settings/extension")[1] == {"created": None}
 
 
+def test_the_extension_checks_a_listing_pages_links_in_one_batch(serve, fake_ytdlp):
+    client, _ = serve()
+    ext = Client(client.server, logged_in=False)
+    origin = {"Origin": "moz-extension://5d2c-uuid"}
+    batch = {"items": [
+        # In the library by name, the link unknown.
+        {"url": "https://devtube.example/watch/a",
+         "title": "DougDoug & Atrioc - Old - Lemonade Stand"},
+        # In the queue by link (youtu.be and youtube.com are one video).
+        {"url": "https://youtu.be/abcdefghijk", "title": ""},
+        {"url": "https://devtube.example/watch/new", "title": "Nobody - Nothing - Here"},
+        {"url": "", "title": ""},
+    ]}
+    assert ext.post("/api/check/batch", batch, headers=origin)[0] == 401
+    assert client.post("/api/check/batch", batch)[0] == 401     # the page's cookie isn't enough
+    _, made = client.post("/api/settings/extension/token")
+    bearer = {**origin, "Authorization": f"Bearer {made['token']}"}
+    client.post("/api/downloads/bulk", {"urls": ["https://www.youtube.com/watch?v=abcdefghijk"]})
+
+    status, data = ext.post("/api/check/batch", batch, headers=bearer)
+    assert status == 200
+    assert [(i["url"], i["state"]) for i in data["items"]] == [
+        ("https://devtube.example/watch/a", "library"),
+        ("https://youtu.be/abcdefghijk", "naming"),
+        ("https://devtube.example/watch/new", "new"),
+        ("", "new")]
+    assert data["items"][0]["detail"] == "Lemonade Stand/DougDoug, Atrioc - Old - Lemonade Stand.mp4"
+    assert data["items"][2]["name"] == "Nobody - Nothing - Here"
+    # At most CHECK_BATCH_LIMIT links a request.
+    too_many = {"items": [{"url": f"https://x/{n}"} for n in range(201)]}
+    assert ext.post("/api/check/batch", too_many, headers=bearer)[0] == 400
+    # Only this route and the single check are open to the extension's origin.
+    assert ext.post("/api/downloads/bulk", {"urls": []}, headers=bearer)[0] == 403
+
+
 def test_remembered_skips_come_out_of_titles_and_offer_a_pill_in_a_typed_one(serve):
     client, _ = serve()
     client.post("/api/settings/naming/skip", {"text": "TrailTV"})

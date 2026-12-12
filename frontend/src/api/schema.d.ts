@@ -25,6 +25,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/check/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Batch
+         * @description The links of a listing page (a channel, search results) at once, one compact state
+         *     each: matched by link first, then by the name the link's text would make.
+         */
+        post: operations["check_batch_api_check_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/login": {
         parameters: {
             query?: never;
@@ -1149,6 +1170,50 @@ export interface components {
         BulkIn: {
             /** Urls */
             urls: string[];
+        };
+        /** CheckBatchIn */
+        CheckBatchIn: {
+            /** Items */
+            items: components["schemas"]["CheckItemIn"][];
+        };
+        /** CheckBatchOut */
+        CheckBatchOut: {
+            /** Items */
+            items: components["schemas"]["CheckItem"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CheckItem
+         * @description One link of a listing page, for the extension's badge next to it.
+         */
+        CheckItem: {
+            /** Url */
+            url: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "library" | "naming" | "queued" | "downloading" | "waiting" | "encoding" | "on_the_way" | "gone" | "new";
+            /** Detail */
+            detail: string;
+            /** Name */
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** CheckItemIn */
+        CheckItemIn: {
+            /**
+             * Url
+             * @default
+             */
+            url?: string;
+            /**
+             * Title
+             * @default
+             */
+            title?: string;
         };
         /**
          * CheckOut
@@ -2396,6 +2461,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CheckOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    check_batch_api_check_batch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckBatchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckBatchOut"];
                 };
             };
             /** @description Unauthorized */

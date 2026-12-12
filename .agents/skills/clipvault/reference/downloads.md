@@ -59,7 +59,8 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   at …" when the same video's link is pasted again: a warning, never a block.
 - **Links are compared by `url_key`:** YouTube by video id across hosts and parameters,
   anything else without its fragment and trailing slash. The in-queue duplicate check uses it
-  too.
+  too. `seen()` and `active()` are one link's slice of `known(urls)`, which answers many links
+  in one pass over the downloads (the extension's listing-page check, `web.md`).
 - An imported download follows its video: `video_settled` gets the final path from the
   pipeline (`pipeline.md`, `PipelineStatus`).
 - **Retrying.** `retry` (one row, failed or cancelled) and `retry_failed` (every failed row,
