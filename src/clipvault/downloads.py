@@ -27,6 +27,10 @@ With `auto_retry` on, a download that fails (not one the user cancels) waits RET
 seconds, still `queued` but outside the engine, then joins the back of the queue; after
 MAX_RETRIES of those it's `failed` for real. Its `retries` is kept in the database, so a
 restart doesn't start the count again; retrying by hand does.
+
+Pausing a download takes it out of the engine (a running one is stopped) and keeps its
+partial files; it stays `paused`, across restarts too, until resumed, when it rejoins its
+site's line at the place it had and yt-dlp carries on from the partial files.
 """
 
 from __future__ import annotations
@@ -48,6 +52,8 @@ from clipvault.db import INCOMING_DIR, Download, LibraryDB
 
 # The statuses where a download is waiting on, or running in, the engine.
 ACTIVE = ("queued", "downloading")
+# Still on its way: in the engine, or paused by the user (out of it, partial files kept).
+PENDING = (*ACTIVE, "paused")
 # Finished one way or another: what "clear finished" removes.
 FINISHED = ("imported", "cancelled")
 # Automatic retries (auto_retry): how many, and how long a failed download waits before each.
@@ -151,6 +157,8 @@ class DownloadManager:
         self.live: dict[int, _Live] = {}
         self.jobs: dict[int, fetcher.Job] = {}
         self.fetching: set[int] = set()
+        # Running downloads asked to pause: their job's end makes them `paused`, not cancelled.
+        self.pausing: set[int] = set()
         # Failed downloads waiting out retry_delay before they rejoin the queue.
         self.retry_timers: dict[int, threading.Timer] = {}
         self.limit_mbps = check_limit(self.limit_mbps)
@@ -218,6 +226,10 @@ class DownloadManager:
             for timer in self.retry_timers.values():
                 timer.cancel()   # the row stays `queued`, so start() queues it next time
             self.retry_timers.clear()
+            for download_id in self.pausing:   # stopping anyway: paused, not resumed next time
+                self.items[download_id].status = "paused"
+                self.db.save_download(self.items[download_id])
+            self.pausing.clear()
         return self.engine.stop(grace)
 
     @property
@@ -435,7 +447,7 @@ class DownloadManager:
             raise ValueError("a URL is needed")
         with self.lock:
             key = url_key(url)
-            if any(url_key(d.url) == key and d.status in (*ACTIVE, "naming")
+            if any(url_key(d.url) == key and d.status in (*PENDING, "naming")
                    for d in self.items.values()):
                 raise ValueError("that URL is already in the queue")
             dl = self.db.save_download(Download(url=url, name=name.strip(),
@@ -506,8 +518,7 @@ class DownloadManager:
                 if item.position != place:
                     item.position = place
                     self.db.save_download(item)
-            line.sort(key=lambda d: (d.position, d.id or 0))
-            self.engine.reorder([self.jobs[d.id] for d in line if d.id is not None])
+            self._reorder()
             self._bump()
 
     def _waiting_line(self) -> list[Download]:
@@ -584,14 +595,92 @@ class DownloadManager:
                 self.db.save_download(dl)
                 self._bump()
                 return
+            if dl.status == "paused":
+                dl.status = "cancelled"
+                self.db.save_download(dl)
+                self._bump()
+                return
             job = self.jobs.get(download_id)
             if job is None:
                 raise ValueError("that download isn't running")
+            self.pausing.discard(download_id)
             self.engine.cancel(job)
             if dl.status == "queued":   # never started: its job ends without running
                 dl.status = "cancelled"
                 self.db.save_download(dl)
                 self._bump()
+
+    def pause(self, download_id: int) -> None:
+        """Take a queued or running download out of the engine until resume(): a running
+        one is stopped (it becomes `paused` once its yt-dlp has ended), and its partial files
+        stay for yt-dlp to carry on from."""
+        with self.lock:
+            dl = self.items[download_id]
+            if dl.status not in ACTIVE:
+                raise ValueError("only a queued or running download can be paused")
+            self._pause(dl)
+            self._bump()
+
+    def _pause(self, dl: Download) -> None:
+        assert dl.id is not None
+        timer = self.retry_timers.pop(dl.id, None)
+        if timer is not None:   # waiting out an automatic retry's delay: not in the engine
+            timer.cancel()
+        else:
+            job = self.jobs.get(dl.id)
+            if job is None:
+                return
+            if dl.status == "downloading":
+                self.pausing.add(dl.id)   # _on_done makes it `paused`
+                self.engine.cancel(job)
+                return
+            # Waiting for a slot: it never starts, and its job's end is old news.
+            del self.jobs[dl.id]
+            self.engine.cancel(job)
+        dl.status = "paused"
+        self.db.save_download(dl)
+
+    def pause_all(self) -> int:
+        """Pause every queued and running download. Returns how many."""
+        with self.lock:
+            line = [d for d in self.items.values()
+                    if d.status in ACTIVE and d.id not in self.pausing]
+            for dl in line:
+                self._pause(dl)
+            if line:
+                self._bump()
+            return len(line)
+
+    def resume(self, download_id: int) -> None:
+        """A paused download back in its site's line, at the place it had."""
+        with self.lock:
+            dl = self.items[download_id]
+            if dl.status != "paused":
+                raise ValueError("that download isn't paused")
+            self._resume(dl)
+            self._reorder()
+            self._bump()
+
+    def resume_all(self) -> int:
+        """Resume every paused download, in the queue's order. Returns how many."""
+        with self.lock:
+            paused = sorted((d for d in self.items.values() if d.status == "paused"),
+                            key=lambda d: (d.position, d.id or 0))
+            for dl in paused:
+                self._resume(dl)
+            if paused:
+                self._reorder()
+                self._bump()
+            return len(paused)
+
+    def _resume(self, dl: Download) -> None:
+        dl.status, dl.error = "queued", ""
+        self.db.save_download(dl)
+        self._submit(dl, keep_place=True)
+
+    def _reorder(self) -> None:
+        """The engine's waiting line in `position` order (after a download rejoined it)."""
+        self.engine.reorder([self.jobs[d.id] for d in self._waiting_line() if d.id is not None])
 
     def remove(self, download_id: int) -> None:
         """Forget a download that isn't running. Its files, wherever they are, stay put."""
@@ -653,7 +742,7 @@ class DownloadManager:
                 hit = found.get(url_key(d.url))
                 if hit is None:
                     continue
-                if d.status in (*ACTIVE, "naming"):
+                if d.status in (*PENDING, "naming"):
                     hit[1].append({"status": d.status, "name": d.name})
                 elif d.status == "imported" and (stage := self._unsorted(d)):
                     hit[1].append({"status": stage, "name": d.name})
@@ -680,7 +769,7 @@ class DownloadManager:
                      "percent": self.live.get(i, _Live()).percent if d.status == "downloading"
                      else None}
                     for i, d in self.items.items()
-                    if d.name and d.status in (*ACTIVE, "downloaded")]
+                    if d.name and d.status in (*PENDING, "downloaded")]
 
     def clear_finished(self) -> int:
         with self.lock:
@@ -818,7 +907,8 @@ class DownloadManager:
             self.engine.slots = self.pacer.count
             self._replan()
             if job.cancelled:
-                dl.status = "cancelled"
+                dl.status = "paused" if dl.id in self.pausing else "cancelled"
+                self.pausing.discard(dl.id)
             elif job.returncode != 0:
                 dl.status = "failed"
                 dl.error = job.tail[-1] if job.tail else f"yt-dlp exited {job.returncode}"
@@ -861,6 +951,7 @@ class DownloadManager:
                     "status": dl.status, "error": dl.error, "file": dl.file,
                     "library_path": dl.library_path, "added_at": dl.added_at,
                     "fetching": i in self.fetching,
+                    "pausing": i in self.pausing,
                     "retries": dl.retries, "retry_waiting": i in self.retry_timers,
                     "position": dl.position,
                     "percent": 100.0 if dl.status in ("downloaded", "imported") else live.percent,
@@ -899,13 +990,14 @@ def _limit_bytes(mbps: float | None) -> float | None:
 def _overall(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """The batch's progress: what's queued, running or finished since it was last cleared,
     counting a running download by its percentage. Failed and cancelled ones don't count."""
-    counted = [r for r in rows if r["status"] in (*ACTIVE, "downloaded", "imported")]
+    counted = [r for r in rows if r["status"] in (*PENDING, "downloaded", "imported")]
     done = sum(1 for r in counted if r["status"] in ("downloaded", "imported"))
     running = [r for r in counted if r["status"] == "downloading"]
     progress = done + sum(r["percent"] / 100 for r in running)
     return {
         "total": len(counted), "done": done, "running": len(running),
         "queued": sum(1 for r in counted if r["status"] == "queued"),
+        "paused": sum(1 for r in counted if r["status"] == "paused"),
         "failed": sum(1 for r in rows if r["status"] == "failed"),
         "naming": sum(1 for r in rows if r["status"] == "naming"),
         "percent": round(100 * progress / len(counted), 1) if counted else 0.0,

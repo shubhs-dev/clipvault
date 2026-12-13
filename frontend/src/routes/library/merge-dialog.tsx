@@ -22,6 +22,7 @@ import {
 import { Thumbnail } from '@/components/thumbnail'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -229,7 +230,11 @@ function MergeForm({
           Cancel
         </Button>
         <ConfirmDialog
-          trigger={<Button type="button" disabled={!ready}>{`Merge ${ids.length} videos…`}</Button>}
+          trigger={
+            <Button type="button" disabled={!ready} {...PRIMARY_ACTION}>
+              {`Merge ${ids.length} videos…`}
+            </Button>
+          }
           title="Queue this merge?"
           description="The join runs between encodes. Once its length checks out the parts move to the Trash; if it doesn't, the join waits on the Downloads page for you to discard."
           confirmLabel="Queue merge"

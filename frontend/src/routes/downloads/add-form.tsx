@@ -37,6 +37,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { shortDate } from '@/lib/format'
 import { isSubmitShortcut, MOD_KEY } from '@/lib/shortcut'
 import type { Sent } from '@/lib/sent'
+import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
 
 const schema = z.object({
   url: z.union([z.literal(''), z.url('Paste a whole link, starting https://')]),
@@ -309,6 +310,7 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
               <AlertDialogAction
+                {...PRIMARY_ACTION}
                 onClick={() => {
                   setConfirming(false)
                   save.mutate(toTop)

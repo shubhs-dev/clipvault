@@ -12,6 +12,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { FieldError } from '@/components/ui/field'
+import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
 
 interface ConfirmDialogProps {
   /** The button that opens it (rendered through Base UI's `render`). Absent when something
@@ -78,6 +79,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={action.isPending}>Cancel</AlertDialogCancel>
           <AlertDialogAction
+            {...PRIMARY_ACTION}
             variant={destructive ? 'destructive' : 'default'}
             disabled={action.isPending}
             onClick={() => action.mutate()}

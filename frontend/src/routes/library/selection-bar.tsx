@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { GitMerge, Trash2, X } from 'lucide-react'
+import { Columns2, GitMerge, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
@@ -13,15 +13,17 @@ interface SelectionBarProps {
   /** The ticked videos, by id, in the order picked. */
   picked: Map<number, Video>
   onMerge: () => void
+  /** Exactly two ticked: open them side by side. */
+  onCompare: () => void
   /** Untick these (all of them when absent). */
   onClear: (ids?: number[]) => void
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
-/** What to do with the ticked videos: Merge selected…, Move selected to Trash… (confirmed,
- * listing every file) and Clear. Sticks to the bottom of the page while anything is ticked. */
-export function SelectionBar({ picked, onMerge, onClear }: SelectionBarProps) {
+/** What to do with the ticked videos: Compare (two), Merge selected…, Move selected to Trash…
+ * (confirmed, listing every file) and Clear. Sticks to the bottom of the page while anything is ticked. */
+export function SelectionBar({ picked, onMerge, onCompare, onClear }: SelectionBarProps) {
   const queryClient = useQueryClient()
   const videos = [...picked.values()]
 
@@ -75,6 +77,10 @@ export function SelectionBar({ picked, onMerge, onClear }: SelectionBarProps) {
             </ItemGroup>
           </ConfirmDialog>
         </ButtonGroup>
+        <Button type="button" variant="outline" size="sm" disabled={picked.size !== 2} onClick={onCompare}>
+          <Columns2 data-icon="inline-start" />
+          Compare
+        </Button>
         <Button type="button" size="sm" disabled={picked.size < 2} onClick={onMerge}>
           <GitMerge data-icon="inline-start" />
           Merge selected…

@@ -24,7 +24,11 @@ export interface LibrarySearch {
   view?: LibraryScreen
   q?: string
   person?: string
+  /** Any person whose name contains this: typed in the Person filter, not picked. */
+  person_has?: string
   collection?: string
+  /** Any collection whose name contains this. */
+  collection_has?: string
   tag?: string
   resolution?: string
   sort?: Sort
@@ -45,7 +49,9 @@ export function parseSearch(search: Record<string, unknown>): LibrarySearch {
     view: view === 'all' ? undefined : view,
     q: text(search.q),
     person: text(search.person),
+    person_has: text(search.person_has),
     collection: text(search.collection),
+    collection_has: text(search.collection_has),
     tag: text(search.tag),
     resolution: text(search.resolution),
     sort: SORTS.find((s) => s === search.sort),
@@ -65,7 +71,9 @@ export function toQuery(search: LibrarySearch): LibraryQuery {
     view: search.view === 'parts' ? undefined : (search.view ?? 'all'),
     q: search.q,
     person: search.person,
+    person_has: search.person_has,
     collection: search.collection,
+    collection_has: search.collection_has,
     tag: search.tag,
     resolution: search.resolution,
     sort: grouped ? undefined : search.sort,
@@ -79,5 +87,11 @@ export const takesSearch = (view: LibraryScreen | undefined) => view !== 'parts'
 
 /** How many of the filters behind the "Filters" button are set. */
 export function activeFilters(search: LibrarySearch): number {
-  return [search.person, search.collection, search.resolution, search.tag, search.sort].filter(Boolean).length
+  return [
+    search.person || search.person_has,
+    search.collection || search.collection_has,
+    search.resolution,
+    search.tag,
+    search.sort,
+  ].filter(Boolean).length
 }

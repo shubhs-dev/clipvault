@@ -136,7 +136,8 @@ class Library:
     def query(self, view: str = "all", q: str = "", person: str = "", collection: str = "",
               resolution: str = "", tag: str = "", offset: int = 0,
               limit: int = PAGE_SIZE, sort: str = "name",
-              desc: bool | None = None) -> dict[str, Any]:
+              desc: bool | None = None, person_has: str = "",
+              collection_has: str = "") -> dict[str, Any]:
         if view not in VIEWS:
             raise LibraryError(f"view is one of {', '.join(VIEWS)}")
         with self.lock:
@@ -147,11 +148,16 @@ class Library:
                 why_of = {v.path: why for why, g in sets for v in g}
                 members_of = {v.path: [m.path for m in g] for _why, g in sets for v in g}
             else:
-                # The page's person and collection come from its lists: exactly that one,
-                # not every name containing it. The search box (`q`) is the partial match.
-                videos = self.db.search(person=person or None, collection=collection or None,
-                                        resolution=resolution or None, tag=tag or None,
-                                        unnamed=view == "unnamed", exact=True)
+                # A person or collection picked from the page's lists is exactly that one,
+                # not every name containing it ("Ali" mustn't show Alice); one typed and
+                # searched for as it stands (`*_has`) matches part of a name. A picked one
+                # wins when both are given.
+                videos = self.db.search(
+                    person=person or person_has or None,
+                    collection=collection or collection_has or None,
+                    resolution=resolution or None, tag=tag or None,
+                    unnamed=view == "unnamed", exact_person=bool(person) or not person_has,
+                    exact_collection=bool(collection) or not collection_has)
                 group_of, why_of, members_of = {}, {}, {}
             facets = self._facets()
         if view in ("all", "unnamed"):
@@ -623,6 +629,21 @@ class Library:
         if draft.problems():
             raise LibraryError(draft.problems()[0])
         return draft
+
+    def compare(self, path_a: str, path_b: str) -> dict[str, Any]:
+        """Two library videos side by side, as Review shows a parked file against its
+        copy (ffprobe facts included), for the user to judge a pair the pipeline didn't
+        catch: and whether their pictures match (`core.same_content`; None: can't tell)."""
+        if path_a == path_b:
+            raise LibraryError("pick two different videos to compare")
+        row_a, _ = self._known(path_a)
+        row_b, _ = self._known(path_b)
+        same = (core.same_content(row_a.fingerprint, row_a.duration,
+                                  row_b.fingerprint, row_b.duration)
+                if row_a.fingerprint and row_b.fingerprint else None)
+        return {"videos": [self._with_media(row_a, self._id(row_a.path)),
+                           self._with_media(row_b, self._id(row_b.path))],
+                "same_picture": same}
 
     def video(self, path: str) -> dict[str, Any]:
         row, _ = self._known(path)

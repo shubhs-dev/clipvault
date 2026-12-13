@@ -246,6 +246,22 @@ describe('AddForm', () => {
     success.mockRestore()
   })
 
+  it('queues with Ctrl+Enter from the Collection field while its suggestions are open', async () => {
+    const asked = serve({ suggestions: ['City Walks Abroad'] })
+    renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+    const user = await typeTitle()
+    await user.click(screen.getByLabelText('Collection'))
+    await user.keyboard('{End} A')
+    await screen.findByRole('option', { name: 'City Walks Abroad' })
+    await vi.waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent(/City Walks A$/),
+    )
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await vi.waitFor(() => expect(asked.added).toHaveLength(1))
+    // What was typed, not the highlighted suggestion.
+    expect(asked.added[0]).toMatchObject({ name: 'Erin - TravelChannel42 - Tokyo Alleys - City Walks A' })
+  })
+
   it('queues with Ctrl+Enter from outside the form, once, and not while a dialog is open', async () => {
     const asked = serve()
     renderWithClient(<AddForm naming={null} onDone={() => {}} />)
@@ -351,16 +367,16 @@ describe('AddForm', () => {
       expect(within(dialog).getByText(/You already downloaded this link/)).toBeInTheDocument()
       expect(asked.added).toEqual([])
 
-      // The shortcut does nothing while the dialog is open.
-      await user.keyboard('{Control>}{Enter}{/Control}')
-      await new Promise((r) => setTimeout(r, 50))
+      // Esc is Cancel.
+      await user.keyboard('{Escape}')
+      await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
       expect(asked.added).toEqual([])
+      expect(onDone).not.toHaveBeenCalled()
 
-      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-      expect(asked.added).toEqual([])
-
+      // In the dialog, the shortcut is its main button, Add anyway (once, not the form's too).
       await user.click(screen.getByRole('button', { name: 'Add to queue' }))
-      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Add anyway' }))
+      await screen.findByRole('alertdialog')
+      await user.keyboard('{Control>}{Enter}{/Control}')
       await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
       expect(asked.added).toHaveLength(1)
     })

@@ -98,6 +98,13 @@ def test_browsing_and_filtering(client):
     # A picked person or collection is that one only; partial matching is the search box's.
     assert client("GET", "/api/library?person=car")[1]["videos"] == []
     assert client("GET", "/api/library?collection=lake")[1]["videos"] == []
+    # … unless searched for as typed: then any name containing it.
+    assert _names(client("GET", "/api/library?person_has=car")[1]) == [
+        "Carol - Summit - Peaks [720p Restored].mp4"]
+    assert len(client("GET", "/api/library?collection_has=ake")[1]["videos"]) == 2
+    assert client("GET", "/api/library?collection_has=nowhere")[1]["videos"] == []
+    # A picked one wins over a typed one.
+    assert len(client("GET", "/api/library?collection=Peaks&collection_has=ake")[1]["videos"]) == 1
     assert _names(client("GET", "/api/library?q=summit")[1]) == [
         "Carol - Summit - Peaks [720p Restored].mp4"]
     assert _names(client("GET", "/api/library?view=unnamed")[1]) == ["Odd name.mp4"]
@@ -640,3 +647,18 @@ def test_the_api_schema_is_typed(client):
     assert rename["409"]["content"]["application/json"]["schema"]["$ref"].endswith("/ErrorOut")
     assert {"Video", "LibraryPage", "Pipeline", "MergePlan", "Me"} <= set(
         schema["components"]["schemas"])
+
+
+def test_any_two_library_videos_can_be_compared(client, library):
+    ids = _ids(client)
+    a, b = (ids["Lakes/Alice, Bob - Day 1 - Lakes [1080p].mp4"],
+            ids["Peaks/Carol - Summit - Peaks [720p Restored].mp4"])
+    status, data = client("GET", f"/api/library/compare?a={a}&b={b}")
+    assert status == 200
+    assert [v["id"] for v in data["videos"]] == [a, b]
+    # The files are junk ffprobe can't read, and neither has a fingerprint: no error.
+    assert [v["media"] for v in data["videos"]] == [None, None]
+    assert data["same_picture"] is None
+    assert client("GET", f"/api/library/compare?a={a}&b={a}")[0] == 409
+    assert client("GET", f"/api/library/compare?a={a}&b=99999")[0] == 409
+    assert client("GET", f"/api/library/compare?a={a}")[0] == 400

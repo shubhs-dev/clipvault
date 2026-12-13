@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { CheckCheck, ChevronRight, Download, EllipsisVertical, FolderInput, PenLine, RotateCcw, TriangleAlert } from 'lucide-react'
+import { CheckCheck, ChevronRight, Download, EllipsisVertical, FolderInput, Pause, PenLine, Play, RotateCcw, TriangleAlert } from 'lucide-react'
 import { memo, useState } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
@@ -17,6 +17,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
@@ -28,6 +29,7 @@ import { autoRetryOf, groupDownloads, maxRetriesOf, retryText, siteLine, type Si
 const STATUS_TEXT: Record<DownloadStatus, string> = {
   naming: 'needs a name',
   queued: 'queued',
+  paused: 'paused',
   downloading: 'downloading',
   downloaded: 'downloaded',
   imported: 'in library',
@@ -63,11 +65,13 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
   })
   const clear = useMutation({ mutationFn: endpoints.downloads.clear })
   const retryAll = useMutation({ mutationFn: endpoints.downloads.retryFailed })
+  const pauseAll = useMutation({ mutationFn: endpoints.downloads.pauseAll })
+  const resumeAll = useMutation({ mutationFn: endpoints.downloads.resumeAll })
 
   if (groups === undefined) {
     return (
       <div className="flex flex-col gap-4">
-        <SpeedLimit />
+        <DownloadSettings />
         <Skeleton className="h-32 w-full" />
       </div>
     )
@@ -89,8 +93,21 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
         <FolderInput data-icon="inline-start" />
         Move {groups.waiting.length} into library
       </Button>
-    ) : open === 'active' ? (
-      <AutoRetrySwitch />
+    ) : open === 'active' && groups.active.length > 0 ? (
+      <div className="flex flex-wrap gap-2">
+        {groups.active.length > groups.paused.length && (
+          <Button size="sm" variant="outline" disabled={pauseAll.isPending} onClick={() => pauseAll.mutate()}>
+            <Pause data-icon="inline-start" />
+            Pause all
+          </Button>
+        )}
+        {groups.paused.length > 0 && (
+          <Button size="sm" variant="outline" disabled={resumeAll.isPending} onClick={() => resumeAll.mutate()}>
+            <Play data-icon="inline-start" />
+            Resume all
+          </Button>
+        )}
+      </div>
     ) : open === 'failed' && groups.failed.length > 0 ? (
       <Button size="sm" variant="outline" disabled={retryAll.isPending} onClick={() => retryAll.mutate()}>
         <RotateCcw data-icon="inline-start" />
@@ -105,7 +122,7 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <SpeedLimit />
+      <DownloadSettings />
       <PageTabs tabs={tabs} value={open} actions={toolbar}>
         {DOWNLOAD_TABS.map((value) => (
           <TabsContent key={value} value={value} className="mt-4 flex flex-col gap-3">
@@ -159,6 +176,7 @@ function SiteGroupList({ group, onName, onReAdd }: { group: SiteGroup } & QueueP
             <Badge variant="outline">held back by the site</Badge>
           </Hint>
         )}
+        {group.site && pace && <SiteMaxSelect site={group.site} pace={pace} />}
       </div>
       <CollapsibleContent>
         <ItemGroup className="gap-2" aria-label={`${label}: ${DOWNLOAD_TAB_LABEL.active}`}>
@@ -177,6 +195,52 @@ function SiteGroupList({ group, onName, onReAdd }: { group: SiteGroup } & QueueP
         </ItemGroup>
       </CollapsibleContent>
     </Collapsible>
+  )
+}
+
+/** The settings that apply to every download, above the tabs: the speed limit and auto retry. */
+function DownloadSettings() {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-x-6">
+      <SpeedLimit />
+      <div className="sm:pt-1.5">
+        <AutoRetrySwitch />
+      </div>
+    </div>
+  )
+}
+
+const DEFAULT = 'default'
+const COUNTS = Array.from({ length: 10 }, (_, i) => String(i + 1))
+
+/** How many of one site's downloads run at once, beside its group: the default (Settings) or
+ * this site's own. Kept on the server, as in Settings' exceptions list. */
+function SiteMaxSelect({ site, pace }: { site: string; pace: State['pace'] }) {
+  const set = useMutation({ mutationFn: endpoints.setSiteMax })
+  const own = pace.site_maxes?.[site]
+  const fallback = pace.site_max ?? 3
+  const items = [
+    { value: DEFAULT, label: `${fallback} at once (default)` },
+    ...COUNTS.map((n) => ({ value: n, label: `${n} at once` })),
+  ]
+  return (
+    <Select
+      items={items}
+      value={own === undefined ? DEFAULT : String(own)}
+      disabled={set.isPending}
+      onValueChange={(v) => v && set.mutate({ site, max: v === DEFAULT ? null : Number(v) })}
+    >
+      <SelectTrigger size="sm" className="ml-auto shrink-0" aria-label={`At once from ${site}`}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="end">
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   )
 }
 
@@ -229,6 +293,9 @@ export const DownloadItem = memo(function DownloadItem({
         ? row.file
         : row.url
   const active = row.status === 'downloading' || row.status === 'queued'
+  const paused = row.status === 'paused'
+  // Still in the queue one way or another: it can be cancelled, not removed.
+  const pending = active || paused
   const retry = active ? retryText(row, maxRetries) : ''
   const stats =
     row.status === 'downloading'
@@ -240,10 +307,37 @@ export const DownloadItem = memo(function DownloadItem({
       <Button size="sm" onClick={() => onName(row)}>
         Name
       </Button>
-    ) : active ? (
-      <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.cancel(id))}>
-        Cancel
-      </Button>
+    ) : pending ? (
+      <>
+        {paused ? (
+          <Hint label="Resume: it carries on from where it stopped">
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label="Resume"
+              disabled={act.isPending}
+              onClick={() => act.mutate(() => endpoints.downloads.resume(id))}
+            >
+              <Play />
+            </Button>
+          </Hint>
+        ) : (
+          <Hint label="Pause: its partial file is kept">
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label="Pause"
+              disabled={act.isPending || row.pausing}
+              onClick={() => act.mutate(() => endpoints.downloads.pause(id))}
+            >
+              <Pause />
+            </Button>
+          </Hint>
+        )}
+        <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.cancel(id))}>
+          Cancel
+        </Button>
+      </>
     ) : row.status === 'failed' || row.status === 'cancelled' ? (
       <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.retry(id))}>
         Retry
@@ -272,10 +366,10 @@ export const DownloadItem = memo(function DownloadItem({
         <ItemActions className="max-sm:w-full max-sm:justify-end">
           {retry && <Badge variant="outline">{retry}</Badge>}
           <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>
-            {row.retry_waiting ? 'waiting to retry' : STATUS_TEXT[row.status]}
+            {row.pausing ? 'pausing' : row.retry_waiting ? 'waiting to retry' : STATUS_TEXT[row.status]}
           </Badge>
           {main}
-          {(!active || movable) && (
+          {(!pending || movable) && (
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button size="icon-sm" variant="ghost" aria-label="More actions" />}>
                 <EllipsisVertical />
@@ -283,7 +377,7 @@ export const DownloadItem = memo(function DownloadItem({
               <DropdownMenuContent align="end" className="w-44">
                 {movable && <DropdownMoveItems place={place} onMove={move} disabled={act.isPending} />}
                 {canReAdd && <DropdownMenuItem onClick={() => onReAdd(row)}>Edit and re-add</DropdownMenuItem>}
-                {!active && (
+                {!pending && (
                   <DropdownMenuItem variant="destructive" disabled={act.isPending} onClick={remove}>
                     Remove
                   </DropdownMenuItem>
@@ -292,9 +386,9 @@ export const DownloadItem = memo(function DownloadItem({
             </DropdownMenu>
           )}
         </ItemActions>
-        {(active || stats || row.error) && (
+        {(pending || stats || row.error) && (
           <ItemFooter className="flex-col items-stretch gap-1.5">
-            {active && <Progress value={row.percent} aria-label={`${name}: downloaded`} />}
+            {pending && <Progress value={row.percent} aria-label={`${name}: downloaded`} />}
             {stats && <div className="text-muted-foreground text-xs tabular-nums">{stats}</div>}
             {row.error && <div className="text-destructive text-xs break-words">{row.error}</div>}
           </ItemFooter>
@@ -303,6 +397,16 @@ export const DownloadItem = memo(function DownloadItem({
       <ContextMenuContent className="w-48">
         {row.status === 'naming' && <ContextMenuItem onClick={() => onName(row)}>Name</ContextMenuItem>}
         {active && (
+          <ContextMenuItem disabled={act.isPending || row.pausing} onClick={() => act.mutate(() => endpoints.downloads.pause(id))}>
+            Pause
+          </ContextMenuItem>
+        )}
+        {paused && (
+          <ContextMenuItem disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.resume(id))}>
+            Resume
+          </ContextMenuItem>
+        )}
+        {pending && (
           <ContextMenuItem disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.cancel(id))}>
             Cancel
           </ContextMenuItem>
@@ -321,7 +425,7 @@ export const DownloadItem = memo(function DownloadItem({
             <ContextMenuItem onClick={() => onReAdd(row)}>Edit and re-add</ContextMenuItem>
           </>
         )}
-        {!active && (
+        {!pending && (
           <>
             {(row.status === 'naming' || canReAdd) && <ContextMenuSeparator />}
             <ContextMenuItem variant="destructive" disabled={act.isPending} onClick={remove}>

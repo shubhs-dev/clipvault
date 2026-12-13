@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { setReplaceChoice, useReplaceChoice } from '@/lib/replace-choice'
 import { clearSent, getSent, subscribeSent, type Sent } from '@/lib/sent'
 import { ADD_TAB_LABEL, ADD_TABS } from '@/lib/tabs'
+import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
 import { AddForm } from '@/routes/downloads/add-form'
 import { BulkPaste } from '@/routes/downloads/bulk-paste'
 import { clearHandoff, getHandoff, stillApplies, subscribeHandoff, type Handoff } from './handoff'
@@ -135,7 +136,10 @@ function ReplaceDialog({ sent, onReplace, onKeep }: { sent: Sent; onReplace: () 
     <AlertDialog
       open
       onOpenChange={(open) => {
-        if (!open) onKeep()
+        // Keep the form (and Esc, which is the same answer).
+        if (open) return
+        if (remember) setReplaceChoice('keep')
+        onKeep()
       }}
     >
       <AlertDialogContent>
@@ -156,14 +160,9 @@ function ReplaceDialog({ sent, onReplace, onKeep }: { sent: Sent; onReplace: () 
           </FieldLabel>
         </Field>
         <AlertDialogFooter>
-          <AlertDialogCancel
-            onClick={() => {
-              if (remember) setReplaceChoice('keep')
-            }}
-          >
-            Keep the form
-          </AlertDialogCancel>
+          <AlertDialogCancel>Keep the form</AlertDialogCancel>
           <AlertDialogAction
+            {...PRIMARY_ACTION}
             onClick={() => {
               if (remember) setReplaceChoice('replace')
               onReplace()

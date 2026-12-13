@@ -41,7 +41,8 @@ export function SiteMaxCard() {
         <CardTitle>Downloads per site</CardTitle>
         <CardDescription>
           Each site's downloads wait in a line of their own, so a slow site never holds up a fast one. A site that holds
-          each download back gets slots beside the others.
+          each download back gets slots beside the others. A site's own count can also be set beside its downloads, on
+          the Downloads page.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">

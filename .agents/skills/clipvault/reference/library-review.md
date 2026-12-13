@@ -16,9 +16,12 @@
   file with HTTP Range (`FileResponse`, `inline`), so a browser plays what it can and seeks;
   HEVC in MKV mostly won't play, and is saved instead. The page learns which from `/api/me`'s
   `local` and hides Show in Finder off the Mac. This only *chooses*; it's behind the login.
-- **Filters:** person and collection match *exactly* (`db.search(exact=True)`): the page only
-  sends values picked from its lists, and picking "Ali" mustn't show Alice. The search box (`q`)
-  and the CLI's `-a`/`-c` stay partial.
+- **Filters:** a person or collection picked from the page's lists matches *exactly*
+  (`person`, `collection`; `db.search` with `exact_person`/`exact_collection`): picking "Ali"
+  mustn't show Alice. Typed and searched for as it stands (the combobox's first item, "Any
+  containing …"), it's `person_has`/`collection_has`: every name containing it, for a partial
+  name shared by several collections or one the list doesn't have. A picked one wins when both
+  are sent. The search box (`q`) and the CLI's `-a`/`-c` are partial.
 - **Sorting** (`SORTS`, `sort_videos`) is server-side, after filtering, before paging. Each order
   has its own starting direction (size, length, resolution, date added: largest/newest first;
   name, people, collection: A–Z), reported back so the page's direction button shows the truth.
@@ -38,6 +41,15 @@
   followed by a delete. Review items are refused: they go through Review's `decide`.
 - **Views** (`VIEWS`): all, duplicates, unnamed. Review items are on the Review page only.
 - It shares the download manager's connection and lock.
+
+## Compare (`Library.compare`)
+
+`GET /api/library/compare?a=ID&b=ID`: any two library videos side by side, for a pair the
+pipeline didn't catch (Library's selection bar, Compare, with exactly two ticked). Both get
+the ffprobe facts as Review items do (`_with_media`), plus `same_picture` from
+`core.same_content` (None when either has no fingerprint, or it can't tell). The page shows
+Review's sides (`Side`, `facts`) and offers keep one, trash the other through the ordinary
+`/api/library/trash`, each confirmed; nothing is parked or recorded.
 
 ## Review tab (`Library.decide`)
 

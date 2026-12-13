@@ -28,12 +28,13 @@ export function downloadActivity(state: State): DownloadActivity | null {
   const line = [
     o.running > 0 && `${o.running} downloading`,
     o.queued > 0 && `${o.queued} queued`,
+    !!o.paused && `${o.paused} paused`,
     o.running > 0 && humanRate(o.speed),
   ]
     .filter(Boolean)
     .join(' · ')
   const hint = [o.naming > 0 && `${o.naming} to name`, o.failed > 0 && `${o.failed} failed`].filter(Boolean).join(' · ')
-  if (!active && !hint) return null
+  if (!active && !hint && !o.paused) return null
   return { percent: active ? Math.round(o.percent) : null, line, hint }
 }
 

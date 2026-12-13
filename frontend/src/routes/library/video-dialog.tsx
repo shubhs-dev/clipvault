@@ -23,6 +23,7 @@ import {
 import { Thumbnail } from "@/components/thumbnail";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PRIMARY_ACTION } from "@/lib/dialog-shortcuts";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
@@ -291,6 +292,7 @@ function VideoDetails({
           )}
         </div>
         <Button
+          {...PRIMARY_ACTION}
           type="submit"
           form="video-rename"
           disabled={

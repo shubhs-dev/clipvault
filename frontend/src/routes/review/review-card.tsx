@@ -104,7 +104,7 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
 }
 
 /** What a decision keeps and what it sends to the Trash, by file name. */
-function Preview({ keep, trash }: { keep: Video; trash: Video | null }) {
+export function Preview({ keep, trash }: { keep: Video; trash: Video | null }) {
   return (
     <ItemGroup className="gap-2">
       <PreviewItem icon={Check} label="Keeps" video={keep} />
@@ -174,7 +174,7 @@ function KeepBoth({ item, copy, decide }: { item: ReviewItem; copy: Video; decid
   )
 }
 
-function Side({ label, video, other, link = false }: { label: string; video: Video | null; other: Video | null; link?: boolean }) {
+export function Side({ label, video, other, link = false }: { label: string; video: Video | null; other: Video | null; link?: boolean }) {
   if (!video) {
     return (
       <section aria-label={label} className="flex flex-col gap-2">

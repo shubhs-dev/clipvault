@@ -84,6 +84,10 @@ the project's TypeScript 6.
   `page-tabs.tsx` (`PageTabs`: a page's tabs with counts, the open one in the URL),
   `empty-state.tsx` (`EmptyState`, over shadcn `Empty`, for every "nothing here") and `hint.tsx`
   (`Hint`, shadcn's `Tooltip` around one element, for what a `title` attribute would say).
+  Every dialog answers ⌘/Ctrl+Enter with its main button and Esc with its way out (Cancel,
+  Close): `lib/dialog-shortcuts.ts` is one listener for the app (`useDialogShortcuts`, in the
+  shell and `test/shell.tsx`) that presses the top dialog's button marked `PRIMARY_ACTION`.
+  `ConfirmDialog` marks its confirm; a dialog of its own marks its main button.
   `responsive-dialog.tsx`: the video and merge forms are a `Dialog` on desktop and a bottom
   `Drawer` on phones (`hooks/use-phone.ts` reads the breakpoint on the first render, so a
   dialog never opens and then turns into a drawer); the Library's phone filters are a drawer too. Tests render
@@ -106,26 +110,31 @@ the project's TypeScript 6.
   split again"), `bulk-paste.tsx`, `queue.tsx` (groups by id from the live state; each row reads
   its own cache entry, so its buttons stay the same elements across updates; a right-click or
   long press offers the row's action and its ⋯ menu's; In progress is grouped by site, one
-  collapsible group each with "site · 2 running · 3 waiting · 4.1 MB/s each" and a "held back by
-  the site" badge for a site-limited lane, and a queued row's menus move it within its site's
-  line, `components/move-items.tsx`), `state.ts`
+  collapsible group each with "site · 2 running · 3 waiting · 4.1 MB/s each", a "held back by
+  the site" badge for a site-limited lane and the site's at-once select, and a queued row's
+  menus move it within its site's line, `components/move-items.tsx`; a queued or running row
+  pauses, a paused one (listed last in its site) resumes, and the tab has Pause all / Resume
+  all; the speed limit and the Auto retry switch sit above the tabs), `state.ts`
   (grouping, the waiting line in `position` order, and `paceLine`), `speed-limit.tsx` (the cap on total download speed: a select of No limit / 1 / 2 / 5 / 10 MB/s / Custom, and the "3 at once · auto · 18.2 MB/s total" line; a choice only calls `POST /api/downloads/limit`, the page shows the `pace` the state stream reports).
 - `src/routes/encoding/`: the Encoding screen, in tabs: Now (current file, Up next with Move to
   top / up / down / bottom on each file, Pause / Stop now / Resume; `pipeline-panel.tsx`), Merges, and Results (a table with each file's size
   before and after and the saving, from `original_size` / `compressed_size`), with Clear. The
   pipeline's state is a badge in the page header.
 - `src/routes/library/`: the Library screen. Its whole state is the URL (`search.ts`: `view`,
-  `q`, `person`, `collection`, `resolution`, `tag`, `sort`, `order`, and `video` for the open
+  `q`, `person`, `person_has`, `collection`, `collection_has`, `resolution`, `tag`, `sort`,
+  `order`, and `video` for the open
   dialog), so a view is bookmarkable and Back steps through filters. The views (All /
   Duplicates / Badly named / Parts, `LIBRARY_TABS`) are `PageTabs` with `param="view"`.
   The layout (List, or a Small / Medium / Large grid: `layout.ts`, `layout-switch.tsx` in the
   tab toolbar) is this browser's choice, kept in `localStorage`, not the URL; `video-table.tsx`
   is the list (its headers set the server's `sort` / `order`; the video's `added` is the file's
   mtime, what the "added" sort uses), `card-grid.tsx` the grids. `filters.tsx` (search box that reaches the URL after a pause, person/collection comboboxes that pick from the
-  library's lists so the server matches exactly, resolution, sort with the direction the server
+  library's lists so the server matches exactly, or offer "Any containing …" for what was
+  typed, resolution, sort with the direction the server
   reported; in a bottom drawer behind a Filters button on a phone), `index.tsx` (the list as an infinite query, a
   page at a time by the API's `offset`, a "Show more" button that presses itself when scrolled
-  into view; selection), `selection-bar.tsx` (Merge selected…, Move selected to Trash… through
+  into view; selection), `selection-bar.tsx` (Compare with two ticked, which opens
+  `compare-dialog.tsx`: Review's sides for the pair and keep one, trash the other; Merge selected…, Move selected to Trash… through
   `POST /api/library/trash-many` with a confirm listing every file, Clear), `video-card.tsx` (a
   click on the card opens the video, its button is the thumbnail and name; each person, the
   collection and the resolution are buttons (`facet-button.tsx`) that set their filter and

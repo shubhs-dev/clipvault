@@ -80,6 +80,13 @@ export const endpoints = {
     importWaiting: () => unwrap(client.POST('/api/downloads/import', empty)),
     /** Put every failed download back in the queue. */
     retryFailed: () => unwrap(client.POST('/api/downloads/retry-failed', empty)),
+    /** Stop a queued or running download, keeping its partial files, until resumed. */
+    pause: (id: number) =>
+      unwrap(client.POST('/api/downloads/{download_id}/pause', { params: { path: { download_id: id } }, ...empty })),
+    resume: (id: number) =>
+      unwrap(client.POST('/api/downloads/{download_id}/resume', { params: { path: { download_id: id } }, ...empty })),
+    pauseAll: () => unwrap(client.POST('/api/downloads/pause-all', empty)),
+    resumeAll: () => unwrap(client.POST('/api/downloads/resume-all', empty)),
     /** Turn automatic retries of failed downloads on or off (kept server-side). */
     setAutoRetry: (on: boolean) => unwrap(client.POST('/api/downloads/auto-retry', { body: { on } })),
   },
@@ -106,6 +113,8 @@ export const endpoints = {
   inProgress: () => unwrap(client.GET('/api/library/in-progress')).then((r) => r.items),
   video: (id: number) => unwrap(client.GET('/api/library/video', { params: { query: { id } } })),
   parts: () => unwrap(client.GET('/api/library/parts')).then((r) => r.groups),
+  /** Two library videos side by side, with what ffprobe reads from each. */
+  compare: (a: number, b: number) => unwrap(client.GET('/api/library/compare', { params: { query: { a, b } } })),
   dismissDuplicates: (ids: number[]) => unwrap(client.POST('/api/library/duplicates/dismiss', { body: { ids } })),
   dismissParts: (ids: number[]) => unwrap(client.POST('/api/library/parts/dismiss', { body: { ids } })),
   mergePlan: (ids: number[]) => unwrap(client.POST('/api/library/merge/plan', { body: { ids } })),
