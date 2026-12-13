@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "clipvault"
-version = "0.8.0"
+version = "0.9.0"
 description = "A video library: download, optimise, tag, sort and browse videos"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,13 +33,16 @@ dev = [
     "httpx>=0.29.0",
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17",
 ]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]   # so test modules can `from conftest import ...`
-addopts = ["-ra"]
+# -n auto: one worker per core (pytest-xdist); the suite is mostly waiting on subprocesses and
+# timers, so it scales well. `-n 0` runs in this process, e.g. to use a debugger.
+addopts = ["-ra", "-n", "auto"]
 # FastAPI's TestClient runs on httpx; Starlette's move to httpx2 isn't a reason to switch yet.
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]
 

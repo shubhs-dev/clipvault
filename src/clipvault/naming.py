@@ -586,6 +586,28 @@ def find_in_title(title: str, vocab: Vocabulary, have_people: list[str] | None =
         f.name.casefold())))
 
 
+def tidied(people: str, title: str, collection: str,
+           vocab: Vocabulary) -> tuple[str, str, str]:
+    """The fields as they'd be with every suggestion `find_in_title` makes taken: known
+    people moved from the title into People, a known collection out of it (into Collection
+    when that's blank), remembered skips, names already given and dates taken out. The name
+    the user usually ends up with, so duplicates are checked against it too (a library video
+    is named after the tidying; a new page title isn't yet)."""
+    names = split_names(people)
+    for _ in range(20):   # each step takes one thing out of the title; a guard, not a limit
+        step = next((f for f in find_in_title(title, vocab, names, collection)
+                     if f.title_without.strip()
+                     and (f.kind != "collection" or not collection.strip())), None)
+        if step is None:
+            break
+        if step.kind == "people":
+            names.append(step.name)
+        elif step.kind == "collection":
+            collection = step.name
+        title = step.title_without
+    return ", ".join(names), title, collection
+
+
 def _skip_lookup(vocab: Vocabulary) -> Callable[[str], Match]:
     """For `_spans`: a run of words that is a remembered skip (`Vocabulary.ignored`)."""
     def lookup(text: str) -> Match:

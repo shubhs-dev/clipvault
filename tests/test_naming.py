@@ -276,3 +276,22 @@ def test_skip_changes_remembers_choices_and_forgets_reversals():
     remember, forget = naming.skip_changes(segments, guessed, chosen)
     assert remember == ["Hike"]
     assert forget == ["Official Video"]
+
+
+TIDY_VOCAB = Vocabulary.from_spellings(["Alice", "Bob"], ["Lakes", "Peaks"], skipped=["TrailTV"])
+
+
+@pytest.mark.parametrize("fields, expected", [
+    # Known people out of the title into People; a date and a remembered skip out of it.
+    (("Alice", "Sunset Paddle with Bob 12.05.2024 TrailTV", "Lakes"),
+     ("Alice, Bob", "Sunset Paddle", "Lakes")),
+    # A known collection out of the title into a blank Collection; a repeated name out.
+    (("Alice", "Alice - Day 1 - Peaks", ""), ("Alice", "Day 1", "Peaks")),
+    # A collection already given stays; another known one in the title is left there.
+    (("Alice", "Day 1 at Peaks", "Lakes"), ("Alice", "Day 1 at Peaks", "Lakes")),
+    # Nothing to take: as it was. Nothing is taken that would leave no title.
+    (("Alice", "Sunset", "Lakes"), ("Alice", "Sunset", "Lakes")),
+    (("", "Bob", "Lakes"), ("", "Bob", "Lakes")),
+])
+def test_tidied_takes_every_suggestion(fields, expected):
+    assert naming.tidied(*fields, TIDY_VOCAB) == expected

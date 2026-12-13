@@ -536,13 +536,29 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         """Videos on their way into the library: the queue's, then the root's."""
         return [*mgr.on_the_way(), *lib.unsorted()]
 
-    def on_the_way_as(stem: str) -> list[dict[str, Any]]:
-        """Those that are the same video as *stem* (its match key, as duplicate detection
-        will judge once both are in the library)."""
-        key = core.parse_name(stem).key if stem else None
-        if key is None:
+    def on_the_way_as(*stems: str) -> list[dict[str, Any]]:
+        """Those that are the same video as any of *stems* (its match key, as duplicate
+        detection will judge once both are in the library)."""
+        keys = {k for k in (core.parse_name(s).key for s in stems if s) if k is not None}
+        if not keys:
             return []
-        return [i for i in in_progress() if core.parse_name(i["name"]).key == key]
+        return [i for i in in_progress() if core.parse_name(i["name"]).key in keys]
+
+    def stems(fields: tuple[str, str, str], vocab: naming.Vocabulary,
+              fill: Callable[[str, str, str], tuple[str, str, str]] | None = None) -> list[str]:
+        """The name *fields* make, and the one they'd make tidied (`naming.tidied`: people
+        and collection out of the title, skips and dates gone), when that differs: a library
+        video is usually named the tidied way, so both are checked for duplicates."""
+        def stem(f: tuple[str, str, str]) -> str:
+            return naming.from_fields(*(fill(*f) if fill else f), vocab).stem
+        names = [stem(fields), stem(naming.tidied(*fields, vocab))]
+        return [n for i, n in enumerate(names) if n and n not in names[:i]]
+
+    def same_as_any(names: list[str], exclude: str | None = None) -> list[str]:
+        found: list[str] = []
+        for n in names:
+            found += [p for p in lib.same_as(n, exclude) if p not in found]
+        return found
 
     @app.get(CHECK_PATH, response_model=schemas.CheckOut, dependencies=[Depends(extension)],
              responses=_errors(401))
@@ -551,13 +567,17 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         """What clipvault knows about a page: the name its title (and the fields read off it)
         would make, and what in the library, the downloads and the queue matches."""
         name = ""
+        names: list[str]
         if title.strip() or people.strip() or video_title.strip() or collection.strip():
             vocab = mgr.vocabulary()
             _, fields = page_fields(title, None, naming.PageFields(people, video_title, collection),
                                     vocab)
-            name = naming.from_fields(*naming.fill_download(*fields), vocab).stem
-        return {"name": name, "same_as": srv.library.same_as(name) if name else [],
-                "on_the_way": on_the_way_as(name), "seen": mgr.seen(url),
+            names = stems(fields, vocab, naming.fill_download)
+            name = names[0] if names else ""
+        else:
+            names = []
+        return {"name": name, "same_as": same_as_any(names),
+                "on_the_way": on_the_way_as(*names), "seen": mgr.seen(url),
                 "active": mgr.active(url)}
 
     @app.post(CHECK_BATCH_PATH, response_model=schemas.CheckBatchOut,
@@ -571,13 +591,14 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         answers: list[dict[str, Any]] = []
         for item in body.items:
             seen, active = known.get(url_key(item.url), ([], [])) if item.url.strip() else ([], [])
-            name = ""
+            names: list[str] = []
             if item.title.strip():
                 _, fields = page_fields(item.title, None, naming.PageFields("", "", ""), vocab)
-                name = naming.from_fields(*naming.fill_download(*fields), vocab).stem
-            same_as = srv.library.same_as(name) if name else []
-            key = core.parse_name(name).key if name else None
-            on_the_way = [i for k, i in coming if key is not None and k == key]
+                names = stems(fields, vocab, naming.fill_download)
+            name = names[0] if names else ""
+            same_as = same_as_any(names)
+            keys = {k for k in (core.parse_name(n).key for n in names) if k is not None}
+            on_the_way = [i for k, i in coming if k in keys]
             present = next((s for s in seen if s["present"]), None)
             if same_as:
                 state, detail = "library", same_as[0]
@@ -656,8 +677,11 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         # One answer for the whole form: what it shows (fields) and the name it saves.
         filled = naming.fill_download(*fields) if body.fill_download else fields
         data.update(draft_json(naming.from_fields(*filled, vocab)))
-        data["same_as"] = lib.same_as(data["stem"])
-        data["on_the_way"] = on_the_way_as(data["stem"])
+        # A download is also checked tidied (`stems`): there a match only warns.
+        names = (stems(fields, vocab, naming.fill_download) if body.fill_download
+                 else [data["stem"]])
+        data["same_as"] = same_as_any(names)
+        data["on_the_way"] = on_the_way_as(*names)
         # The pills are for the Title field, as it shows.
         data["found"] = _found(fields[1], vocab, naming.split_names(fields[0]), fields[2])
         return data
@@ -665,19 +689,21 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     @api.post("/api/name/fields", response_model=schemas.Draft)
     def name_fields(body: FieldsIn) -> dict[str, Any]:
         vocab = mgr.vocabulary()
-        fields = (body.people, body.title, body.collection)
+        typed = (body.people, body.title, body.collection)
         # The rename form previews what a rename will do, blanks filled with "Unknown".
-        if body.fill_unknown:
-            fields = naming.fill_unknown(*fields)
-        elif body.fill_download:
-            fields = naming.fill_download(*fields)
+        fill = (naming.fill_unknown if body.fill_unknown
+                else naming.fill_download if body.fill_download else None)
+        fields = fill(*typed) if fill else typed
         draft = naming.from_fields(*fields, vocab)
         data = draft_json(draft)
         # Known people and collections sitting in the title: the rename form offers them.
         data["found"] = _found(fields[1], vocab, [p.text for p in draft.people],
                                draft.collection.text if draft.collection else "")
-        data["same_as"] = lib.same_as(draft.stem, body.path)
-        data["on_the_way"] = on_the_way_as(draft.stem)
+        # Only a download is also checked tidied: a rename or Keep both may differ from a
+        # library video by just a date, and there a match refuses.
+        names = stems(typed, vocab, fill) if body.fill_download else [draft.stem]
+        data["same_as"] = same_as_any(names, body.path)
+        data["on_the_way"] = on_the_way_as(*names)
         return data
 
     @api.post("/api/name/accept", response_model=schemas.OkOut, responses=_errors(400))

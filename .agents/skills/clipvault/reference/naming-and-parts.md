@@ -84,7 +84,12 @@ out, remembers the skip and takes the name out of the Title (`/api/settings/nami
   and answers `fields` (unfilled, what the form shows) beside the filled name, so a segment
   click is one answer: the form never swaps between two queries mid-click.
 - Both naming answers carry `same_as`: library videos with the same match key, i.e. what
-  duplicate detection would replace or park.
+  duplicate detection would replace or park. For a download (`fill_download`, `/api/check`,
+  `/api/check/batch`) `same_as` and `on_the_way` cover the tidied name too
+  (`naming.tidied`: every `find_in_title` suggestion taken, so people out of the title, dates,
+  remembered skips and repeats gone; `server.stems`), since that is the name the owner would
+  end up with. A rename or Keep both checks only the name typed: there a match refuses, and a
+  date may be all that tells two videos apart.
 
 ## Parts (`parts.py`)
 

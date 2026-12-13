@@ -1,9 +1,10 @@
 name: CI
 
+# main only: changes merge once the checks pass locally, without waiting for CI (AGENTS.md),
+# so a PR run would only be the same run twice.
 on:
   push:
     branches: [main]
-  pull_request:
 
 permissions:
   contents: read
