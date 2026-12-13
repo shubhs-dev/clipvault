@@ -4,6 +4,7 @@ import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox'
 import { useDebouncedValue } from '@/hooks/use-debounced-value'
+import { isSubmitShortcut } from '@/lib/shortcut'
 
 // Where one person's name ends in a People field: the separators the server splits on.
 const PEOPLE_SEP = /(\s*(?:,|&|\+|\band\b|\bx\b|×)\s*)/i
@@ -68,6 +69,13 @@ export function SuggestInput({ kind, value, onChange, onKeyDown, ...inputProps }
         className="w-full"
         {...inputProps}
         onKeyDown={(event) => {
+          // ⌘/Ctrl+Enter is the form's shortcut (the page listens for it), whatever the list
+          // shows: the combobox mustn't take it to pick the highlighted suggestion.
+          if (isSubmitShortcut(event)) {
+            event.preventBaseUIHandler()
+            onKeyDown?.(event)
+            return
+          }
           // Enter picks a suggestion while the list is open; it mustn't also submit the form.
           if (event.key === 'Enter' && open && items.length > 0) event.preventDefault()
           // Tab completes the name (the cursor stays, for the next person); once nothing is

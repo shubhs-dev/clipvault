@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Search, SlidersHorizontal, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
 import {
   Combobox,
   ComboboxContent,
@@ -19,7 +20,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer'
-import { Field, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useIsPhone } from '@/hooks/use-phone'
@@ -52,8 +53,9 @@ interface FilterBarProps {
 /**
  * The Library's filters, all reading and writing the URL's search params (the views are the
  * page's tabs): a search box, and (in a bottom drawer behind a "Filters" button on a phone,
- * always shown from `md`) person, collection, resolution and sort. Person and collection are picked from the library's own lists, so the
- * server matches exactly what was picked.
+ * always shown from `md`) person, collection, resolution and sort. Person and collection are
+ * picked from the library's own lists, so the server matches exactly what was picked; or
+ * searched for as typed ("Any containing …"), matching every name that contains it.
  */
 export function FilterBar({ search, onChange, people, collections, desc }: FilterBarProps) {
   const [open, setOpen] = useState(false)
@@ -91,7 +93,17 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
           onOpenChange={setOpen}
           onClear={
             active > 0
-              ? () => onChange({ person: undefined, collection: undefined, resolution: undefined, tag: undefined, sort: undefined, order: undefined })
+              ? () =>
+                  onChange({
+                    person: undefined,
+                    person_has: undefined,
+                    collection: undefined,
+                    collection_has: undefined,
+                    resolution: undefined,
+                    tag: undefined,
+                    sort: undefined,
+                    order: undefined,
+                  })
               : undefined
           }
         >
@@ -101,14 +113,16 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
               allLabel="Everyone"
               facets={people}
               value={search.person}
-              onPick={(person) => onChange({ person })}
+              has={search.person_has}
+              onPick={(person, has) => onChange({ person, person_has: has })}
             />
             <PickFilter
               label="Collection"
               allLabel="All collections"
               facets={collections}
               value={search.collection}
-              onPick={(collection) => onChange({ collection })}
+              has={search.collection_has}
+              onPick={(collection, has) => onChange({ collection, collection_has: has })}
             />
             <Field>
               <FieldLabel htmlFor="library-resolution">Resolution</FieldLabel>
@@ -194,7 +208,7 @@ function PhoneDrawer({
         </DrawerHeader>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
         <DrawerFooter className="rounded-b-[inherit] border-t bg-muted/50 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-          <DrawerClose render={<Button type="button" />}>Done</DrawerClose>
+          <DrawerClose render={<Button type="button" {...PRIMARY_ACTION} />}>Done</DrawerClose>
           {onClear && (
             <Button type="button" variant="outline" onClick={onClear}>
               Clear filters
@@ -249,44 +263,77 @@ function SearchBox({ q, onSearch }: { q: string | undefined; onSearch: (q: strin
   )
 }
 
-/** A person or collection chosen from the library's list, by exactly that name. Typing only
- * narrows the list; clearing it (or "x") means everyone. */
+// An item standing for "any name containing what was typed", as opposed to a name picked.
+const CONTAINS = '\u0000'
+const isContains = (item: string) => item.startsWith(CONTAINS)
+const textOf = (item: string) => (isContains(item) ? item.slice(CONTAINS.length) : item)
+
+/** A person or collection chosen from the library's list, by exactly that name; or, with the
+ * first item while typing ("Any containing …", Enter takes it), every name containing what
+ * was typed: a partial name, or one the list doesn't have. Clearing it (or "x") means
+ * everyone. */
 function PickFilter({
   label,
   allLabel,
   facets,
   value,
+  has,
   onPick,
 }: {
   label: string
   allLabel: string
   facets: Facet[]
   value: string | undefined
-  onPick: (name: string | undefined) => void
+  has: string | undefined
+  /** A name picked (`name`), or text to match part of a name (`has`); neither: everyone. */
+  onPick: (name: string | undefined, has: string | undefined) => void
 }) {
+  const [typed, setTyped] = useState('')
   const names = facets.map((f) => f.name)
+  const selected = value ?? (has ? CONTAINS + has : null)
   // A name from the URL that the library no longer has still shows, so it can be cleared.
-  const items = value && !names.includes(value) ? [value, ...names] : names
+  const kept = selected && !names.includes(selected) ? [selected] : []
+  const text = typed.trim()
+  const offer = text && text !== (selected && textOf(selected)) ? [CONTAINS + text] : []
+  const items = [...new Set([...offer, ...kept, ...names])]
   const counts = new Map(facets.map((f) => [f.name, f.count]))
   const id = `library-${label.toLowerCase()}`
 
   return (
     <Field>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Combobox<string> items={items} value={value ?? null} onValueChange={(name) => onPick(name ?? undefined)}>
+      <Combobox<string>
+        items={items}
+        value={selected}
+        autoHighlight
+        itemToStringLabel={textOf}
+        onInputValueChange={setTyped}
+        onValueChange={(item) => {
+          if (!item) onPick(undefined, undefined)
+          else if (isContains(item)) onPick(undefined, textOf(item))
+          else onPick(item, undefined)
+        }}
+      >
         <ComboboxInput id={id} placeholder={allLabel} showClear autoComplete="off" spellCheck={false} className="w-full" />
         <ComboboxContent className="min-w-(--anchor-width)">
           <ComboboxEmpty>No {label.toLowerCase()} matches</ComboboxEmpty>
           <ComboboxList>
-            {(name: string) => (
-              <ComboboxItem key={name} value={name}>
-                {name}
-                {counts.has(name) && <span className="text-muted-foreground ml-auto text-xs tabular-nums">{counts.get(name)}</span>}
+            {(item: string) => (
+              <ComboboxItem key={item} value={item}>
+                {isContains(item) ? (
+                  <span>
+                    Any containing <q className="font-medium">{textOf(item)}</q>
+                  </span>
+                ) : (
+                  item
+                )}
+                {counts.has(item) && <span className="text-muted-foreground ml-auto text-xs tabular-nums">{counts.get(item)}</span>}
               </ComboboxItem>
             )}
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
+      {has && !value && <FieldDescription>Any {label.toLowerCase()} containing this</FieldDescription>}
     </Field>
   )
 }

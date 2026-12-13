@@ -11,7 +11,9 @@ export interface Groups {
   done: number[]
   /** The queued downloads waiting for a slot, in the order they'll start: they can move. */
   line: number[]
-  /** The In progress tab by site (its lane): running, then queued, then retrying; each site's
+  /** Downloads paused by hand (they show in the In progress tab). */
+  paused: number[]
+  /** The In progress tab by site (its lane): running, queued, retrying, then paused; each site's
    * `line` is where a move acts. Sites in the order their first download shows. */
   sites: SiteGroup[]
 }
@@ -34,6 +36,7 @@ export function groupDownloads(state: State): Groups {
     failed: [],
     done: [],
     line: [],
+    paused: [],
     sites: [],
   }
   const running = state.downloads.filter((d) => d.status === 'downloading')
@@ -42,10 +45,15 @@ export function groupDownloads(state: State): Groups {
     .filter((d) => d.status === 'queued' && !d.retry_waiting)
     .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.id - b.id)
   const retrying = state.downloads.filter((d) => d.status === 'queued' && d.retry_waiting)
-  groups.active = [...running, ...queued, ...retrying].map((d) => d.id)
+  const paused = state.downloads
+    .filter((d) => d.status === 'paused')
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0) || a.id - b.id)
+  const inProgress = [...running, ...queued, ...retrying, ...paused]
+  groups.active = inProgress.map((d) => d.id)
   groups.line = queued.map((d) => d.id)
+  groups.paused = paused.map((d) => d.id)
   const bySite = new Map<string, SiteGroup>()
-  for (const d of [...running, ...queued, ...retrying]) {
+  for (const d of inProgress) {
     const site = d.site ?? ''
     let group = bySite.get(site)
     if (!group) {

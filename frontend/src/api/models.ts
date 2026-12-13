@@ -35,6 +35,7 @@ export type AudioTrack = Schemas['AudioTrack']
 
 export type LibraryQuery = NonNullable<operations['library_api_library_get']['parameters']['query']>
 export type VideoDetail = Schemas['VideoDetail']
+export type CompareOut = Schemas['CompareOut']
 export type PartGroup = Schemas['PartGroup']
 export type PartMember = Schemas['PartMember']
 export type MergePlan = Schemas['MergePlan']

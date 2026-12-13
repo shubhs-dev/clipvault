@@ -849,6 +849,28 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         mgr.move(download_id, body.to)
         return {"ok": True}
 
+    @api.post("/api/downloads/pause-all", response_model=schemas.Paused)
+    def pause_all(_: Empty) -> dict[str, Any]:
+        """Pause every queued and running download (partial files kept)."""
+        return {"count": mgr.pause_all()}
+
+    @api.post("/api/downloads/resume-all", response_model=schemas.Paused)
+    def resume_all(_: Empty) -> dict[str, Any]:
+        """Resume every paused download, each at its place in its site's line."""
+        return {"count": mgr.resume_all()}
+
+    @api.post("/api/downloads/{download_id}/pause", response_model=schemas.OkOut,
+              responses=_errors(404, 409))
+    def pause_download(download_id: int, _: Empty) -> dict[str, Any]:
+        mgr.pause(download_id)
+        return {"ok": True}
+
+    @api.post("/api/downloads/{download_id}/resume", response_model=schemas.OkOut,
+              responses=_errors(404, 409))
+    def resume_download(download_id: int, _: Empty) -> dict[str, Any]:
+        mgr.resume(download_id)
+        return {"ok": True}
+
     @api.post("/api/downloads/{download_id}/cancel", response_model=schemas.OkOut)
     def cancel(download_id: int, _: Empty) -> dict[str, Any]:
         mgr.cancel(download_id)
@@ -904,7 +926,10 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
              response_model_exclude_unset=True)
     def library(view: str = "all", q: str = "", person: str = "", collection: str = "",
                 resolution: str = "", tag: str = "", offset: str = "", sort: str = "",
-                order: str = "") -> dict[str, Any]:
+                order: str = "", person_has: str = "",
+                collection_has: str = "") -> dict[str, Any]:
+        """A page of videos. `person` and `collection` match a whole name (picked from the
+        lists); `person_has` and `collection_has` any name containing what was typed."""
         try:
             start = max(0, int(offset or 0))
         except ValueError as exc:
@@ -912,7 +937,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         if order not in ("", "asc", "desc"):
             raise ApiError(HTTPStatus.BAD_REQUEST, "order is asc or desc")
         return lib.query(view or "all", q, person, collection, resolution, tag, start,
-                         sort=sort or "name", desc=None if not order else order == "desc")
+                         sort=sort or "name", desc=None if not order else order == "desc",
+                         person_has=person_has, collection_has=collection_has)
 
     @api.get("/api/library/video", response_model=schemas.VideoDetail,
              response_model_exclude_unset=True)
@@ -986,6 +1012,13 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         if srv.pipeline is not None:
             srv.pipeline.forget_merge(job_id)
         return {"ok": True}
+
+    @api.get("/api/library/compare", response_model=schemas.CompareOut,
+             response_model_exclude_unset=True, responses=_errors(404, 409))
+    def compare(a: int, b: int) -> dict[str, Any]:
+        """Two library videos by id, side by side: what Review shows, for any pair."""
+        in_range(a, b)
+        return lib.compare(lib.resolve(video_id=a), lib.resolve(video_id=b))
 
     @api.get("/api/library/review", response_model=schemas.ReviewOut)
     def review() -> dict[str, Any]:

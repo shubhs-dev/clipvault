@@ -37,7 +37,28 @@ describe('the Library filters and the URL', () => {
     await userEvent.click(screen.getByRole('combobox', { name: 'Person' }))
     // "Alice" and "Alicia" both match what a user might type; the pick is one of them exactly.
     await userEvent.click(await screen.findByRole('option', { name: /^Alicia/ }))
-    expect(onChange).toHaveBeenCalledWith({ person: 'Alicia' })
+    expect(onChange).toHaveBeenCalledWith({ person: 'Alicia', person_has: undefined })
+  })
+
+  it('searches a collection by part of its name, or one the list does not have', async () => {
+    const onChange = setup({})
+    const box = screen.getByRole('combobox', { name: 'Collection' })
+    await userEvent.click(box)
+    await userEvent.keyboard('ake')
+    // Offered first and highlighted, so Enter takes it.
+    expect(await screen.findByRole('option', { name: /Any containing.*ake/ })).toBeInTheDocument()
+    await userEvent.keyboard('{Enter}')
+    expect(onChange).toHaveBeenCalledWith({ collection: undefined, collection_has: 'ake' })
+  })
+
+  it('shows a partial search from the URL, and picking a name replaces it', async () => {
+    const onChange = setup({ person_has: 'ali' })
+    expect(screen.getByRole('combobox', { name: 'Person' })).toHaveValue('ali')
+    expect(screen.getByText('Any person containing this')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Filters \(1\)/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: 'Person' }))
+    await userEvent.click(await screen.findByRole('option', { name: /^Bob/ }))
+    expect(onChange).toHaveBeenCalledWith({ person: 'Bob', person_has: undefined })
   })
 
   it('counts the filters set, and a new sort order starts in its own direction', async () => {

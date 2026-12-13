@@ -40,8 +40,9 @@ Rows in the `downloads` table (schema 3). Statuses:
 
 ```
 naming ──► queued ──► downloading ──► downloaded ──► imported
- (bulk paste: waiting for a name                     failed / cancelled
-  while its title is fetched)
+ (bulk paste: waiting for a name ▲ │                 failed / cancelled
+  while its title is fetched)    │ ▼
+                                paused
 ```
 
 - Jobs run in `<target>/_incoming/<id>/`. In library mode a finished file moves straight into the
@@ -66,7 +67,18 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
 - **Retrying.** `retry` (one row, failed or cancelled) and `retry_failed` (every failed row,
   `POST /api/downloads/retry-failed`, the Failed tab's Retry all) put rows back at the end of the
   queue with `retries` reset to 0.
-- **Auto retry** (`auto_retry`, the In progress tab's switch; `"download_auto_retry"` in
+- **Pausing** (`pause`, `pause_all`; `POST /api/downloads/{id}/pause`, `/pause-all`, and the
+  `resume` routes). A queued or running download leaves the engine and its partial files stay
+  in its job folder: a waiting one (or one waiting out a retry delay) is `paused` at once; a
+  running one is cancelled with its id in `pausing`, and `_on_done` makes it `paused` instead
+  of `cancelled` (the row carries `pausing` until then). `paused` isn't in `ACTIVE`, so it
+  holds no KeepAwake, and `start()` leaves it paused across restarts; quitting while one is
+  `pausing` saves it `paused`. Resuming submits it with `keep_place` and reorders the engine's
+  line by `position`: it rejoins its site's line where it was, and yt-dlp carries on from the
+  `.part`. `PENDING` (`ACTIVE` + `paused`) is what still counts as in the queue: the add
+  form's duplicate check, `known`/`active` (the extension) and On the way in. A paused row can
+  be cancelled, not removed.
+- **Auto retry** (`auto_retry`, the switch beside the speed limit on the Downloads page; `"download_auto_retry"` in
   `config.json`, written by `POST /api/downloads/auto-retry` and read by `ClipvaultServer` at
   start). A failure in `_on_done` (yt-dlp's exit code, or no video left) goes through
   `_schedule_retry`: the row stays `queued` with its error, outside the engine, in
@@ -96,8 +108,9 @@ A download's site is its URL's host (`lanes.site_key`: lower case, no `www.`/`m.
 hosts one), the same lane the page groups by (`DownloadRow.site`). The owner's choices: order
 *within* each site (moves and Add to top act among the site's own waiting downloads), the
 lanes decide *across* sites, so no site starves; each site's learnt speed is remembered; at
-most 3 at once per site, editable in Settings (`POST /api/downloads/site-max`, default and
-per-site exceptions, `"download_site_max"`/`"download_site_maxes"` in `config.json`).
+most 3 at once per site (`POST /api/downloads/site-max`, default and per-site exceptions,
+`"download_site_max"`/`"download_site_maxes"` in `config.json`): the default in Settings, a
+site's own beside its group on the Downloads page (Settings lists the exceptions too).
 
 |Rule|Value (constants in `lanes.py`)|
 |---|---|
@@ -119,7 +132,8 @@ per-site exceptions, `"download_site_max"`/`"download_site_maxes"` in `config.js
   measurable): the peak comes from a faster download, then is remembered.
 - The page: `State.pace.sites` (`{site, running, waiting, speed, class, max}` for sites with
   downloads running or waiting), `site_max`, `site_maxes`. The In progress tab shows one
-  collapsible group per site with that line and a "held back by the site" badge for `site`.
+  collapsible group per site with that line, a "held back by the site" badge for `site`, and
+  the site's at-once select.
 
 ## How many at once (`pacing.py`), and the speed cap
 

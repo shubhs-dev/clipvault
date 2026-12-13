@@ -15,6 +15,7 @@ export const keys = {
   library: (query: object) => ['library', 'list', query] as const,
   libraryVideo: (id: number) => ['library', 'video', id] as const,
   parts: ['library', 'parts'] as const,
+  compare: (a: number, b: number) => ['library', 'compare', a, b] as const,
   /** Keyed by what in the live state can change the list, so it refetches then. */
   inProgress: (change: string) => ['library', 'in-progress', change] as const,
   mergePlan: (ids: number[]) => ['library', 'merge-plan', ids] as const,

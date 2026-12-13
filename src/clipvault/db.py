@@ -544,11 +544,16 @@ class LibraryDB:
 
     def search(self, person: str | None = None, collection: str | None = None,
                resolution: str | None = None, tag: str | None = None,
-               unnamed: bool = False, exact: bool = False) -> list[Video]:
+               unnamed: bool = False, exact: bool = False,
+               exact_person: bool | None = None,
+               exact_collection: bool | None = None) -> list[Video]:
         """Videos matching every filter given. Text filters are case-insensitive and match
         part of a value ("ali" finds Alice) — or, with `exact`, a person or collection must
-        be the whole value, as when it was picked from a list; resolution matches the rung
+        be the whole value, as when it was picked from a list (`exact_person` and
+        `exact_collection` decide for one of them); resolution matches the rung
         ("720" = "720p")."""
+        person_exact = exact if exact_person is None else exact_person
+        collection_exact = exact if exact_collection is None else exact_collection
         clauses = ["status != 'missing'"]
         if unnamed:
             # Names that don't follow People - Title - Collection have an empty match key.
@@ -557,12 +562,12 @@ class LibraryDB:
         if person:
             clauses.append(
                 "EXISTS (SELECT 1 FROM video_people vp JOIN people p ON p.id = vp.person_id "
-                "WHERE vp.video_id = videos.id AND p.key " + _matching(exact) + ")"
+                "WHERE vp.video_id = videos.id AND p.key " + _matching(person_exact) + ")"
             )
-            params.append(_pattern(person, exact))
+            params.append(_pattern(person, person_exact))
         if collection:
-            clauses.append("collection_key " + _matching(exact))
-            params.append(_pattern(collection, exact))
+            clauses.append("collection_key " + _matching(collection_exact))
+            params.append(_pattern(collection, collection_exact))
         if resolution:
             clauses.append("resolution = ?")
             params.append(_resolution_query(resolution))

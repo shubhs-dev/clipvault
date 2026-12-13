@@ -20,6 +20,7 @@ import { OnTheWayButton } from './in-progress'
 import { useLayout } from './layout'
 import { LayoutSwitch } from './layout-switch'
 import { LoadMore } from './load-more'
+import { CompareDialog } from './compare-dialog'
 import { MergeDialog, type MergeRequest } from './merge-dialog'
 import { PartsView } from './parts-view'
 import { toQuery, type FilterPatch, type Sort } from './search'
@@ -43,6 +44,8 @@ export function LibraryPage() {
   const listed = view === 'all' || view === 'unnamed'
 
   const [merge, setMerge] = useState<MergeRequest | null>(null)
+  // Two ticked videos open side by side.
+  const [compare, setCompare] = useState<[number, number] | null>(null)
   // Ticked by hand to merge, by id, in the order picked.
   const [picked, setPicked] = useState<Map<number, Video>>(new Map())
 
@@ -74,9 +77,19 @@ export function LibraryPage() {
       for (const id of ids) next.delete(id)
       return next
     })
-  const filtered = Boolean(search.q || search.person || search.collection || search.resolution || search.tag)
+  const filtered = Boolean(
+    search.q || search.person || search.person_has || search.collection || search.collection_has || search.resolution || search.tag,
+  )
   const clearFilters = () =>
-    change({ q: undefined, person: undefined, collection: undefined, resolution: undefined, tag: undefined })
+    change({
+      q: undefined,
+      person: undefined,
+      person_has: undefined,
+      collection: undefined,
+      collection_has: undefined,
+      resolution: undefined,
+      tag: undefined,
+    })
 
   let body: ReactNode
   if (view === 'parts')
@@ -165,7 +178,15 @@ export function LibraryPage() {
         </PageTabs>
 
         {picked.size > 0 && view !== 'parts' && (
-          <SelectionBar picked={picked} onClear={unpick} onMerge={() => setMerge({ members: [...picked.values()], gaps: [] })} />
+          <SelectionBar
+            picked={picked}
+            onClear={unpick}
+            onMerge={() => setMerge({ members: [...picked.values()], gaps: [] })}
+            onCompare={() => {
+              const [a, b] = [...picked.keys()]
+              if (a !== undefined && b !== undefined) setCompare([a, b])
+            }}
+          />
         )}
 
         {search.video != null && (
@@ -176,6 +197,7 @@ export function LibraryPage() {
             onTag={(tag) => void navigate({ search: (prev) => ({ ...prev, tag, video: undefined }) })}
           />
         )}
+        {compare && <CompareDialog ids={compare} onClose={() => setCompare(null)} onTrashed={(id) => unpick([id])} />}
         {merge && (
           <MergeDialog
             request={merge}

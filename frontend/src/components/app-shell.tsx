@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
 import { useLibraryLinkSearch } from '@/lib/library-memory'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useDialogShortcuts } from '@/lib/dialog-shortcuts'
 
 const BOTTOM_NAV = [
   { to: '/add', label: 'Add', icon: Plus },
@@ -65,6 +66,7 @@ function sidebarOpenAtStart(): boolean {
  * ⌘K / Ctrl+K opens the command menu. */
 export function AppShell() {
   useEvents()
+  useDialogShortcuts()
 
   return (
     <TooltipProvider>

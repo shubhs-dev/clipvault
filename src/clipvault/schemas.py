@@ -50,8 +50,8 @@ class DownloadRow(Model):
     url: str
     name: str
     page_title: str
-    status: Literal["naming", "queued", "downloading", "downloaded", "imported", "failed",
-                    "cancelled"]
+    status: Literal["naming", "queued", "paused", "downloading", "downloaded", "imported",
+                    "failed", "cancelled"]
     error: str
     file: str
     library_path: str
@@ -60,6 +60,7 @@ class DownloadRow(Model):
     # Always sent; defaulted so the page's test fixtures written before them stay valid.
     retries: int = 0            # automatic retries so far (AutoRetry); 0 after a retry by hand
     retry_waiting: bool = False  # failed, waiting out the delay before it rejoins the queue
+    pausing: bool = False        # asked to pause: `paused` once its yt-dlp has stopped
     position: int = 0            # its place in the queue: the page lists the waiting ones by it
     site: str = ""               # its lane (lanes.site_key): the In progress tab groups by it
     percent: float
@@ -72,6 +73,7 @@ class Overall(Model):
     done: int
     running: int
     queued: int
+    paused: int = 0
     failed: int
     naming: int
     percent: float
@@ -261,10 +263,10 @@ class Found(Model):
 
 class InProgress(Model):
     """A video on its way into the library, not in it yet: in the download queue
-    (`queued`, `downloading`), downloaded elsewhere waiting to be imported (`downloaded`), or
-    in the library root for the pipeline (`waiting`, `encoding`)."""
+    (`queued`, `paused`, `downloading`), downloaded elsewhere waiting to be imported
+    (`downloaded`), or in the library root for the pipeline (`waiting`, `encoding`)."""
     name: str                       # the name it will be filed under (no extension)
-    stage: Literal["queued", "downloading", "downloaded", "waiting", "encoding"]
+    stage: Literal["queued", "paused", "downloading", "downloaded", "waiting", "encoding"]
     percent: float | None           # downloading or encoding: how far along
     download_id: int | None         # the download it is, while it's in the queue
 
@@ -327,7 +329,7 @@ class Seen(Model):
 class Active(Model):
     """A download of the same video not in the library yet: in the queue, or downloaded and
     waiting for (or in) the pipeline's encode."""
-    status: Literal["naming", "queued", "downloading", "waiting", "encoding"]
+    status: Literal["naming", "queued", "paused", "downloading", "waiting", "encoding"]
     name: str
 
 
@@ -384,6 +386,10 @@ class LimitOut(Model):
 
 class Retried(Model):
     retried: int                # failed downloads put back in the queue
+
+
+class Paused(Model):
+    count: int                  # downloads paused, or resumed
 
 
 class AutoRetryOut(Model):
@@ -493,6 +499,12 @@ class LibraryPage(Model):
 class VideoDetail(Video):
     # A parked (review) video only: the library copy it was compared with.
     library_copy: Video | None = None
+
+
+class CompareOut(Model):
+    """Two library videos to judge side by side (GET /api/library/compare)."""
+    videos: list[Video]          # the two, in the order asked, with their ffprobe facts
+    same_picture: bool | None    # their content fingerprints agree; None: can't tell
 
 
 class ReviewItem(Video):

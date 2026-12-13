@@ -110,6 +110,66 @@ describe('Queue under live updates', () => {
     expect(onReAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 4, status }))
   })
 
+  it('pauses a running download and resumes a paused one, which stays in the In progress tab', async () => {
+    const pause = vi.spyOn(endpoints.downloads, 'pause').mockResolvedValue({ ok: true })
+    const resume = vi.spyOn(endpoints.downloads, 'resume').mockResolvedValue({ ok: true })
+    const user = userEvent.setup()
+    const qc = createQueryClient()
+    act(() => applyState(qc, state([row(1, 'downloading', 10), row(2, 'queued')])))
+    await renderQueue(qc)
+    await user.click(within(screen.getByTestId('download-1')).getByRole('button', { name: 'Pause' }))
+    expect(pause).toHaveBeenCalledWith(1)
+    await update(qc, state([{ ...row(1, 'downloading', 10), pausing: true }, row(2, 'queued')]))
+    expect(within(screen.getByTestId('download-1')).getByText('pausing')).toBeInTheDocument()
+    await update(qc, state([row(1, 'paused', 10), row(2, 'queued')]))
+    const paused = screen.getByTestId('download-1')
+    expect(within(paused).getByText('paused')).toBeInTheDocument()
+    // Still in the queue: it can be cancelled, not removed.
+    expect(within(paused).getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    await user.click(within(paused).getByRole('button', { name: 'Resume' }))
+    expect(resume).toHaveBeenCalledWith(1)
+    pause.mockRestore()
+    resume.mockRestore()
+  })
+
+  it('pauses all, and resumes all once any is paused', async () => {
+    const pauseAll = vi.spyOn(endpoints.downloads, 'pauseAll').mockResolvedValue({ count: 2 })
+    const resumeAll = vi.spyOn(endpoints.downloads, 'resumeAll').mockResolvedValue({ count: 2 })
+    const user = userEvent.setup()
+    const qc = createQueryClient()
+    act(() => applyState(qc, state([row(1, 'downloading'), row(2, 'queued')])))
+    await renderQueue(qc)
+    expect(screen.queryByRole('button', { name: 'Resume all' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Pause all' }))
+    expect(pauseAll).toHaveBeenCalledOnce()
+    await update(qc, state([row(1, 'paused'), row(2, 'paused')]))
+    expect(screen.queryByRole('button', { name: 'Pause all' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Resume all' }))
+    expect(resumeAll).toHaveBeenCalledOnce()
+    pauseAll.mockRestore()
+    resumeAll.mockRestore()
+  })
+
+  it("sets one site's count beside its downloads", async () => {
+    const setSiteMax = vi.spyOn(endpoints, 'setSiteMax').mockResolvedValue({ site_max: 3, site_maxes: {} })
+    const user = userEvent.setup()
+    const qc = createQueryClient()
+    const base = state([{ ...row(1, 'downloading'), site: 'devtube.example' }])
+    act(() =>
+      applyState(qc, {
+        ...base,
+        pace: { ...base.pace, site_max: 3, site_maxes: { 'devtube.example': 2 }, sites: [] },
+      }),
+    )
+    await renderQueue(qc)
+    const select = screen.getByRole('combobox', { name: 'At once from devtube.example' })
+    expect(select).toHaveTextContent('2 at once')
+    await user.click(select)
+    await user.click(await screen.findByRole('option', { name: '3 at once (default)' }))
+    expect(setSiteMax.mock.calls[0]?.[0]).toEqual({ site: 'devtube.example', max: null })
+    setSiteMax.mockRestore()
+  })
+
   it('offers no Edit and re-add on a row still downloading', async () => {
     const qc = createQueryClient()
     act(() => applyState(qc, state([row(5, 'downloading')])))
@@ -164,7 +224,7 @@ describe('Queue under live updates', () => {
     retryFailed.mockRestore()
   })
 
-  it('has the Auto retry switch in the In progress tab, showing what the server holds', async () => {
+  it('has the Auto retry switch beside the speed limit, on every tab, showing what the server holds', async () => {
     const setAutoRetry = vi.spyOn(endpoints.downloads, 'setAutoRetry').mockResolvedValue({ on: true, failed: 0 })
     const qc = createQueryClient()
     act(() => applyState(qc, state([row(1, 'downloading')])))
@@ -176,7 +236,7 @@ describe('Queue under live updates', () => {
     await update(qc, state([row(1, 'downloading')], true))
     expect(screen.getByRole('switch', { name: 'Auto retry' })).toBeChecked()
     await userEvent.setup().click(screen.getByRole('tab', { name: /Failed/ }))
-    expect(screen.queryByRole('switch', { name: 'Auto retry' })).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Auto retry' })).toBeInTheDocument()
     setAutoRetry.mockRestore()
   })
 

@@ -582,6 +582,22 @@ def test_cancelling_a_running_download(serve, library, fake_ytdlp):
     assert client.post("/api/downloads/clear")[1] == {"removed": 1}
 
 
+def test_pausing_and_resuming_downloads(serve, fake_ytdlp):
+    client, _ = serve()
+    client.post("/api/downloads", {"url": "https://x/slow", "name": "A - B - C"})
+    until(lambda: client.downloads()[0]["status"] == "downloading")
+    download_id = client.downloads()[0]["id"]
+    assert client.post(f"/api/downloads/{download_id}/pause")[0] == 200
+    until(lambda: client.downloads()[0]["status"] == "paused")
+    assert client.post(f"/api/downloads/{download_id}/pause")[0] == 409
+    assert client.post("/api/downloads/resume-all")[1] == {"count": 1}
+    until(lambda: client.downloads()[0]["status"] in ("queued", "downloading"))
+    assert client.post("/api/downloads/pause-all")[1] == {"count": 1}
+    until(lambda: client.downloads()[0]["status"] == "paused")
+    assert client.post(f"/api/downloads/{download_id}/resume")[0] == 200
+    assert client.post("/api/downloads/999/pause")[0] == 404
+
+
 def test_an_interrupted_queue_resumes_on_start(serve, library, fake_ytdlp):
     with LibraryDB.open(library) as db:
         db.save_download(Download("https://x/r", "A - Resumed - C", status="downloading"))
