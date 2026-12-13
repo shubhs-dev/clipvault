@@ -9,7 +9,7 @@ import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { DownloadRow, Seen } from '@/api/models'
 import { Hint } from '@/components/hint'
-import { NamePreview } from '@/components/naming/name-preview'
+import { NamePreview, NameWarnings } from '@/components/naming/name-preview'
 import { NamingSection } from '@/components/naming/naming-section'
 import { rememberNames } from '@/components/naming/recent'
 import { SegmentRoles } from '@/components/naming/segment-roles'
@@ -284,8 +284,8 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
             )}
           </div>
         </form>
-        {/* The result, full width and large, just above the action bar. */}
-        <NamePreview draft={draft} empty="Named after the video's own title" size="large" className="mt-6" />
+        {/* The name itself is in the action bar, always in view; what it would duplicate, here. */}
+        <NameWarnings draft={draft} tidied className="mt-6" />
         <AlertDialog open={confirming} onOpenChange={setConfirming}>
           <AlertDialogContent>
             <AlertDialogHeader>
@@ -301,8 +301,9 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
                 )}
                 {sameAs.length > 0 && (
                   <p>
-                    This name is already in the library as {sameAs.join(', ')}. clipvault treats them as the same video
-                    and keeps only the better copy.
+                    This name, or the name tidied (no dates, skipped text or people in the title), is already in the
+                    library as {sameAs.join(', ')}. clipvault treats them as the same video and keeps only the better
+                    copy.
                   </p>
                 )}
               </AlertDialogDescription>
@@ -324,7 +325,8 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
       </CardContent>
       {/* Pinned to the bottom of the screen while the form runs past it (above the phone's
           bottom nav, BottomNav in app-shell.tsx: 3.5rem), like a dialog's footer. */}
-      <CardFooter className="bg-muted sticky bottom-0 z-10 justify-between gap-2 border-t py-3 [.border-t]:pt-3 max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]">
+      <CardFooter className="bg-muted sticky bottom-0 z-10 flex-wrap justify-between gap-x-4 gap-y-2 border-t py-3 [.border-t]:pt-3 max-md:bottom-[calc(3.5rem+env(safe-area-inset-bottom))]">
+        <NamePreview draft={draft} empty="Named after the video's own title" size="bar" className="basis-full" />
         <div className="flex items-center gap-2">
           <Button type="button" variant="ghost" onClick={onDone} aria-keyshortcuts="Escape">
             {naming ? 'Stop naming' : 'Clear'}

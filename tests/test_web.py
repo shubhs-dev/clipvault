@@ -1015,3 +1015,29 @@ def test_the_most_at_once_per_site_is_a_setting_kept_across_restarts(serve):
     assert (pace["site_max"], pace["site_maxes"]) == (2, {"youtube.com": 1})
     _, again = serve()
     assert (again.site_max, again.site_maxes) == (2, {"youtube.com": 1})
+
+
+def test_a_download_is_checked_for_duplicates_tidied_too(serve, fake_ytdlp):
+    """The library's video was named the tidied way: people out of the title, no date. A
+    new page's name still has both, and is the same video once tidied."""
+    client, _ = serve()
+    # The split makes "DougDoug - Old with Atrioc 12.05.2024 - Lemonade Stand".
+    title = "DougDoug - Old with Atrioc 12.05.2024 - Lemonade Stand | DevTube"
+    library_copy = ["Lemonade Stand/DougDoug, Atrioc - Old - Lemonade Stand.mp4"]
+    _, data = client.post("/api/name", {"title": title, "fill_download": True})
+    assert data["stem"] == "DougDoug - Old with Atrioc 12.05.2024 - Lemonade Stand"
+    assert data["same_as"] == library_copy
+    _, data = client.post("/api/name/fields", {"people": "DougDoug", "title": "Old Atrioc 12.05.2024",
+                                               "collection": "Lemonade Stand",
+                                               "fill_download": True})
+    assert data["same_as"] == library_copy
+    # A rename (or Keep both) checks the name as typed: a date may be what sets it apart.
+    _, data = client.post("/api/name/fields", {"people": "DougDoug, Atrioc",
+                                               "title": "Old 12.05.2024",
+                                               "collection": "Lemonade Stand"})
+    assert data["same_as"] == []
+    _, made = client.post("/api/settings/extension/token")
+    ext = Client(client.server, logged_in=False)
+    headers = {"Origin": "moz-extension://5d2c-uuid", "Authorization": f"Bearer {made['token']}"}
+    _, data = ext.get("/api/check?url=https://x/new&title=" + quote(title), headers=headers)
+    assert data["same_as"] == library_copy

@@ -140,8 +140,11 @@ describe('AddForm', () => {
     renderWithClient(<AddForm naming={null} onDone={() => {}} />)
     const empty = screen.getByRole('region', { name: 'Naming' })
     expect(empty).toHaveTextContent(/Paste the page's title/)
-    // The bottom strip falls back to the video's own title.
-    expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent("Named after the video's own title")
+    // The action bar shows the name (so the form's growth never pushes it away), falling back to
+    // the video's own title.
+    const saved = screen.getByRole('region', { name: 'Will be saved as' })
+    expect(saved).toHaveTextContent("Named after the video's own title")
+    expect(saved.parentElement).toContainElement(screen.getByRole('button', { name: 'Clear' }))
     expect(screen.queryByLabelText('People')).not.toBeInTheDocument()
     await userEvent.click(within(empty).getByRole('button', { name: 'Name it yourself' }))
     expect(screen.getByLabelText('People')).toBeInTheDocument()
@@ -168,8 +171,8 @@ describe('AddForm', () => {
     await vi.waitFor(() => expect(asked.name.at(-1)).toEqual(['skip', 'people', 'title', 'collection', 'skip']))
     await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Tokyo Alleys'))
     expect(segmentOrder()).toEqual(['Erin', 'Tokyo Alleys', 'City Walks', 'TravelChannel42', 'DevTube'])
-    // The server's same_as answer is shown as a warning.
-    expect(await screen.findByText(/Already in the library as City Walks\/Erin/)).toBeInTheDocument()
+    // The server's same_as answer is shown as a warning, saying the tidied name counts too.
+    expect(await screen.findByText(/Already in the library as City Walks\/Erin.* \(names are compared as typed and tidied/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Tokyo Alleys: collection' }))
     await vi.waitFor(() => expect(asked.name.at(-1)).toEqual(['skip', 'people', 'collection', 'title', 'skip']))

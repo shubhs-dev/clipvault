@@ -201,7 +201,7 @@ def test_the_loop_reports_each_file_and_where_it_went(tmp_path, make_video, monk
     assert settled == [("Alice - Day 1 - Lakes.mp4", "Lakes/Alice - Day 1 - Lakes [480p].mp4")]
 
 
-@needs("ffmpeg", "ffprobe")
+@needs("ffmpeg", "ffprobe", "HandBrakeCLI")   # the loop checks for it before it starts
 def test_the_loop_encodes_in_the_order_the_page_sets(tmp_path, make_video, monkeypatch):
     root = tmp_path / "lib"
     for day in (1, 2, 3):

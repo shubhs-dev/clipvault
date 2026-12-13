@@ -17,7 +17,7 @@ uv sync --locked                                     # the project's .venv, from
 uv run python -m clipvault.cli --help                # run from source
 uv run ruff check src tests                          # all three must pass before a merge
 uv run pyright
-uv run pytest
+uv run pytest                                        # in parallel, a worker per core (pytest-xdist)
 (cd frontend && npm ci && npm run build)             # the web app, into src/clipvault/data/app/ (git-ignored)
 uv tool install --managed-python -e .                # install `clipvault` on PATH; --reinstall after pyproject.toml changes
 ```
@@ -79,9 +79,9 @@ takes the release's `.whl` and runs `uv tool install --managed-python --force <w
 
 ## CI
 
-`.github/workflows/ci.yml`: one macOS job (where it runs): `uv sync --locked`, ruff, pyright,
-pytest, with ffmpeg and HandBrakeCLI from Homebrew, then the frontend's typecheck, lint, Vitest
-and build. `release.yml` runs on merges to `main` that change `pyproject.toml`, and on version tags. No Windows or Linux runners, no Dependabot.
+`.github/workflows/ci.yml`: one macOS job (where it runs) on pushes to `main` only, since
+nothing waits for it: `uv sync --locked`, ruff, pyright, pytest, with ffmpeg and HandBrakeCLI
+from Homebrew, then the frontend's typecheck, lint, Vitest and build. `release.yml` runs on merges to `main` that change `pyproject.toml`, and on version tags. No Windows or Linux runners, no Dependabot.
 Never skip or disable a test to get green.
 
 - ruff is a linter only. ⚠️ No `ruff format`: it would explode the paired argument layout
@@ -188,6 +188,10 @@ Standing permission from the repo owner, no need to ask each time:
   `55213088+shubhs-dev@users.noreply.github.com`.
 - Review the PR's diff yourself: correctness, these docs' conventions, `--help` accuracy.
   Push fixes to the same branch.
+- Keep the loop short: it's a personal project and a release should be minutes away. While
+  working, run only the tests for what changed (`pytest tests/test_x.py -k …`, `vitest run
+  <file>`); run the full checks once, at the end; `tests/test_e2e.py` once when screens or the
+  server changed. Don't re-run a green suite.
 - Merge as soon as the review is clean and ruff, pyright and pytest pass **locally**; don't wait
   for CI. CI on `main` is the safety net: if it goes red, fix forward with a new PR straight away.
 - Don't merge with an unresolved problem, or with something unverified that matters for safety

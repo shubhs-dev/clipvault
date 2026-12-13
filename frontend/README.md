@@ -98,9 +98,11 @@ the project's TypeScript 6.
   a row handed over from the Downloads screen (`handoff.ts`, a one-slot store like
   `lib/sent.ts`: Name on a bulk-pasted row, Edit and re-add on a cancelled or failed one).
 - `src/routes/downloads/`: the Downloads screen and the add form's parts. `add-form.tsx` (two columns from `lg` so it fits
-  one screen: link, page title and segment roles on the left; "Will be saved as" and People / Title /
-  Collection on the right, a hint with Name it yourself until there's a title; Clear and Add to
-  queue in a bar pinned to the bottom, above the phone's bottom nav; ⌘/Ctrl+Enter adds from any
+  one screen: link, page title and segment roles on the left; People / Title /
+  Collection on the right, a hint with Name it yourself until there's a title; "Will be saved
+  as" (`NamePreview size="bar"`, so pills added above never move it out of view), Clear and Add
+  to queue in a bar pinned to the bottom (above the phone's bottom nav), the duplicate
+  warnings (`NameWarnings`) in the form; ⌘/Ctrl+Enter adds from any
   field (`lib/shortcut.ts`, also Many links' Fetch titles), Esc clears (not while a dialog or a
   suggestion list is open); "Add to queue" is a split button whose menu has "Add to top of
   queue", which Shift+click and Shift+⌘/Ctrl+Enter also do (not when naming a bulk-pasted
@@ -165,7 +167,7 @@ the project's TypeScript 6.
     add, rename, merge, Keep both), fill-ins (Unknown, Clips; only beside a field that is empty or holds one); each label has a dot in its
     segment chip's colour), `NamePreview` (the "Will be saved as" block:
     the whole file name in monospace with Copy (no extension unless the caller knows it: a
-    download's is only known once it's downloaded), its problems under it, `same_as`),
+    download's is only known once it's downloaded), its problems under it, then `NameWarnings`: `same_as`),
     `SegmentRoles`, `SuggestInput` (the first suggestion highlighted as you type; Tab or Enter
     takes the highlighted one, for the person being typed). A "did you mean" clicked is
     remembered by the server (`/api/name/accept`). Every form that names a video (add, rename,
