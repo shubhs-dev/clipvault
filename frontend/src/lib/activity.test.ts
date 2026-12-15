@@ -71,8 +71,13 @@ describe('batchPercent and the tab title', () => {
   })
 
   it('shows the downloads first, then the encode', () => {
-    expect(tabTitle(state())).toBe('clipvault')
-    expect(tabTitle(state({}, encoding()))).toBe('clipvault · encoding 38%')
-    expect(tabTitle(state({ running: 1, percent: 12.4 }, encoding()))).toBe('clipvault · 12%')
+    expect(tabTitle(state())).toBe('lib')
+    expect(tabTitle(state({}, encoding()))).toBe('lib · encoding 38%')
+    expect(tabTitle(state({ running: 1, percent: 12.4 }, encoding()))).toBe('lib · 12%')
+  })
+
+  it('names the library, or clipvault in download-only mode', () => {
+    expect(tabTitle({ ...state(), library_name: 'Movies' })).toBe('Movies')
+    expect(tabTitle({ ...state(), mode: 'download-only' })).toBe('clipvault')
   })
 })

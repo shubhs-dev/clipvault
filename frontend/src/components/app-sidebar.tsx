@@ -123,7 +123,7 @@ const downloadCounts = (s: State): Record<DownloadTab, number> => {
 const encodingCounts = (s: State): Partial<Record<EncodingTab, number>> =>
   s.pipeline ? { merges: s.pipeline.merges.length, results: s.pipeline.recent.length } : {}
 
-/** Add, then the pages. Downloads, Encoding and Library open to show their tabs; no Encoding in
+/** Add, then the pages. Downloads, Encoding and Library open (by their chevron) to show their tabs; no Encoding in
  * download-only mode. */
 export function NavMain() {
   const { pathname, search } = useLocation()
@@ -144,9 +144,10 @@ export function NavMain() {
   return (
     <>
       <SidebarGroup>
-        <SidebarGroupContent>
+        {/* As shadcn's dashboard block: the filled primary action, then a gap-2 before the rest. */}
+        <SidebarGroupContent className="flex flex-col gap-2">
           <SidebarMenu>
-            <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
+            <SidebarMenuItem className="flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
               <SidebarMenuButton
                 tooltip="Add"
                 render={<Link to="/add" />}
@@ -157,6 +158,8 @@ export function NavMain() {
               </SidebarMenuButton>
               <ClearFinishedButton />
             </SidebarMenuItem>
+          </SidebarMenu>
+          <SidebarMenu>
             <SidebarMenuItem>
               <CommandMenuSidebarButton />
             </SidebarMenuItem>
@@ -242,17 +245,12 @@ interface NavItemProps {
   badge?: number
 }
 
-/** One page in the nav. The item itself links to the page; with tabs, a chevron beside it opens
- * the list, which also opens by itself when the page is opened. */
+/** One page in the nav. The item itself links to the page; with tabs, only the chevron beside it
+ * opens and closes the list. */
 function NavItem({ label, icon: Icon, active, link, summary, sub, badge }: NavItemProps) {
   const { isMobile, setOpenMobile } = useSidebar()
-  const [open, setOpen] = useState(active)
-  // Open the item's tabs when its page opens (from anywhere), without closing them on leaving.
-  const [wasActive, setWasActive] = useState(active)
-  if (active !== wasActive) {
-    setWasActive(active)
-    if (active) setOpen(true)
-  }
+  // Closed until the chevron opens it: opening the page leaves it as it is.
+  const [open, setOpen] = useState(false)
   // On a phone the sidebar is a sheet: following a link closes it.
   const close = () => {
     if (isMobile) setOpenMobile(false)
