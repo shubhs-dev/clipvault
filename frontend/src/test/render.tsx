@@ -54,16 +54,20 @@ export function resetPosted() {
 }
 
 /** Render inside a QueryClient and a memory router, for components that link to other pages.
- * The router renders asynchronously: `await screen.findBy…`. */
-export function renderWithRouter(ui: ReactElement) {
+ * The router renders asynchronously: `await screen.findBy…`. `at` opens it on that page. */
+export function renderWithRouter(ui: ReactElement, { at = '/' }: { at?: '/' | '/library' } = {}) {
   const queryClient = createQueryClient()
   queryClient.setDefaultOptions({ queries: { retry: false } })
   const root = createRootRoute({ component: Outlet })
   const routeTree = root.addChildren([
     createRoute({ getParentRoute: () => root, path: '/', component: () => <Shell>{ui}</Shell> }),
-    createRoute({ getParentRoute: () => root, path: '/library', component: () => <p>library page</p> }),
+    createRoute({
+      getParentRoute: () => root,
+      path: '/library',
+      component: () => (at === '/library' ? <Shell>{ui}</Shell> : <p>library page</p>),
+    }),
   ])
-  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) })
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [at] }) })
   return {
     queryClient,
     router,

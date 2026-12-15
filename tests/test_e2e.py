@@ -187,7 +187,10 @@ def test_the_downloads_and_encoding_pages(page, clipvault):
     expect(page).to_have_url(f"{url}/downloads")
     # The page opens its first tab with items; the tabs carry counts.
     expect(page.get_by_role("tab", selected=True)).to_be_visible()
-    # The sidebar lists the page's tabs under it, as links into ?tab=.
+    # The sidebar lists the page's tabs under it, as links into ?tab=, once its chevron opens them
+    # (opening the page leaves them closed).
+    expect(page.get_by_role("link", name=re.compile("^Done"))).to_have_count(0)
+    page.get_by_role("button", name="Downloads tabs").click()
     page.get_by_role("link", name=re.compile("^Done")).click()
     expect(page).to_have_url(f"{url}/downloads?tab=done")
     expect(page.get_by_role("tab", name=re.compile("^Done"))).to_have_attribute("aria-selected", "true")

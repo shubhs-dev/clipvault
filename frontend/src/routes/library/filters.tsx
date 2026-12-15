@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
@@ -21,9 +21,10 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useIsPhone } from '@/hooks/use-phone'
+import { cn } from '@/lib/utils'
 import type { Facet } from './facets'
 import {
   RESOLUTIONS,
@@ -126,22 +127,41 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
             />
             <Field>
               <FieldLabel htmlFor="library-resolution">Resolution</FieldLabel>
-              <Select
-                items={RESOLUTION_ITEMS}
-                value={search.resolution ?? ANY}
-                onValueChange={(v) => onChange({ resolution: v === ANY ? undefined : (v ?? undefined) })}
-              >
-                <SelectTrigger id="library-resolution" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {RESOLUTION_ITEMS.map((r) => (
-                    <SelectItem key={r.value} value={r.value}>
-                      {r.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              {/* Like the person and collection boxes: an x takes the chevron's place once one is picked. */}
+              <div className="relative">
+                <Select
+                  items={RESOLUTION_ITEMS}
+                  value={search.resolution ?? ANY}
+                  onValueChange={(v) => onChange({ resolution: v === ANY ? undefined : (v ?? undefined) })}
+                >
+                  <SelectTrigger
+                    id="library-resolution"
+                    className={cn('w-full', search.resolution && '[&>svg:last-child]:invisible')}
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {RESOLUTION_ITEMS.map((r) => (
+                      <SelectItem key={r.value} value={r.value}>
+                        {r.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {search.resolution && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Clear resolution"
+                    className="absolute top-1/2 right-2 -translate-y-1/2"
+                    onClick={() => onChange({ resolution: undefined })}
+                  >
+                    {/* The size of the person and collection boxes' x. */}
+                    <X className="size-4" />
+                  </Button>
+                )}
+              </div>
             </Field>
             <Field>
               <FieldLabel htmlFor="library-sort">Sort</FieldLabel>
@@ -247,18 +267,44 @@ function SearchBox({ q, onSearch }: { q: string | undefined; onSearch: (q: strin
     )
   }
 
+  // Clearing takes effect at once, not after the typing pause.
+  const input = useRef<HTMLInputElement>(null)
+  const clear = () => {
+    clearTimeout(timer)
+    setText('')
+    if (pushed !== undefined) {
+      setPushed(undefined)
+      onSearch(undefined)
+    }
+    input.current?.focus()
+  }
+
   return (
     <InputGroup className="flex-1">
       <InputGroupAddon>
         <Search />
       </InputGroupAddon>
       <InputGroupInput
+        ref={input}
         type="search"
         placeholder="Search names"
         aria-label="Search names"
+        // Our own clear button replaces the browser's, which not every browser draws.
+        className="[&::-webkit-search-cancel-button]:appearance-none"
         value={text}
         onChange={(e) => type(e.target.value)}
       />
+      {text && (
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            size="icon-xs"
+            aria-label="Clear search"
+            onClick={clear}
+          >
+            <X />
+          </InputGroupButton>
+        </InputGroupAddon>
+      )}
     </InputGroup>
   )
 }

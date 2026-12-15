@@ -32,6 +32,27 @@ describe('the Library filters and the URL', () => {
     expect(screen.getByRole('searchbox', { name: 'Search names' })).toHaveValue('sunset')
   })
 
+  it('clears the search at once with its x, and has no x while empty', async () => {
+    const onChange = setup({ q: 'sunset' })
+    await userEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(onChange).toHaveBeenCalledWith({ q: undefined }, { replace: true })
+    const box = screen.getByRole('searchbox', { name: 'Search names' })
+    expect(box).toHaveValue('')
+    expect(box).toHaveFocus()
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+  })
+
+  it('clears the resolution with its x, shown only while one is picked', async () => {
+    const onChange = setup({ resolution: '720p' })
+    await userEvent.click(screen.getByRole('button', { name: 'Clear resolution' }))
+    expect(onChange).toHaveBeenCalledWith({ resolution: undefined })
+  })
+
+  it('has no resolution x while any resolution goes', () => {
+    setup({})
+    expect(screen.queryByRole('button', { name: 'Clear resolution' })).not.toBeInTheDocument()
+  })
+
   it('picks a person from the list by exactly that name', async () => {
     const onChange = setup({})
     await userEvent.click(screen.getByRole('combobox', { name: 'Person' }))

@@ -49,7 +49,7 @@ describe('the sidebar summaries', () => {
     await apply(queryClient, state({ total: 2, done: 2, percent: 100 }, { ...ENCODING, state: 'idle', current: null }))
     expect(screen.queryByTestId('downloads-summary')).not.toBeInTheDocument()
     expect(screen.queryByTestId('encoding-summary')).not.toBeInTheDocument()
-    expect(document.title).toBe('clipvault')
+    expect(document.title).toBe('lib')
   })
 
   it('show the downloads and the encode while they run, and the tab title follows', async () => {
@@ -61,11 +61,11 @@ describe('the sidebar summaries', () => {
     expect(downloads).toHaveTextContent('1 to name')
     expect(within(downloads).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30')
     expect(screen.getByTestId('encoding-summary')).toHaveTextContent('25% · file 1 of 2 · 1m 00s left')
-    expect(document.title).toBe('clipvault · 30%')
+    expect(document.title).toBe('lib · 30%')
 
     await apply(queryClient, state({ total: 3, done: 3, percent: 100 }, ENCODING))
     expect(screen.queryByTestId('downloads-summary')).not.toBeInTheDocument()
-    expect(document.title).toBe('clipvault · encoding 25%')
+    expect(document.title).toBe('lib · encoding 25%')
   })
 })
 
@@ -99,6 +99,17 @@ describe('the sidebar nav', () => {
     const tabs = within(screen.getByRole('link', { name: /^Failed/ }).closest('ul')!).getAllByRole('link')
     expect(tabs.map((a) => a.textContent)).toEqual(['In progress', 'Failed1', 'Done2'])
     expect(tabs[1]).toHaveAttribute('href', '/downloads?tab=failed')
+  })
+
+  it("keeps a page's tabs closed when the page opens; only the chevron opens them", async () => {
+    const user = userEvent.setup()
+    const { queryClient } = renderWithRouter(<AppSidebar />, { at: '/library' })
+    await apply(queryClient, state())
+    expect(await screen.findByRole('link', { name: 'Library' })).toHaveAttribute('data-active')
+    const chevron = screen.getByRole('button', { name: 'Library tabs' })
+    expect(chevron).toHaveAttribute('aria-expanded', 'false')
+    await user.click(chevron)
+    expect(chevron).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('shows the Review count', async () => {
