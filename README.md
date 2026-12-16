@@ -325,10 +325,12 @@ deleted outright). Only files the database knows can be touched, and the file th
 working on is left alone.
 
 **Review on the page** — the **Review** tab (with a count when anything is waiting) shows each
-file parked in `_review/` beside the library copy it was compared with — resolution, bit depth,
-length, size, subtitles and tags, the better value highlighted. **Keep this one** sends the
-library's copy to the Trash; **Keep the library's** trashes the parked one; **Keep both** asks
-for a different title (or people) first, since two copies of the same video can't both stay.
+file parked in `_review/` beside the library copy it was compared with: what differs between
+them (everything with **Show all details**), the better value ticked, and which copy it suggests
+keeping and why. **Keep only this** under a copy sends the other one to the Trash; **Keep both**
+asks for a different title (or people) first, since two copies of the same video can't both stay.
+**Prefer** chooses what "better" means: *Best quality*, or *Smaller files* (the smallest, down to
+720p). It only changes what the page suggests, never what the pipeline does by itself.
 A kept file goes back to the library root and the pipeline files it — encoding it first if it
 was parked before its encode.
 

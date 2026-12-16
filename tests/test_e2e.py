@@ -236,10 +236,10 @@ def test_decide_a_review_item(page, clipvault):
     log_in(page, url)
     page.goto(f"{url}/review")
     expect(page.get_by_text("Waiting in review")).to_be_visible()
-    page.get_by_role("button", name="Keep the library's, trash this one").click()
+    page.get_by_role("button", name="Keep only Alice - Sunset Paddle - Lakes [1080p].mp4").click()
     dialog = page.get_by_role("alertdialog")
     expect(dialog.get_by_text("Keeps")).to_be_visible()
-    dialog.get_by_role("button", name="Trash this one").click()
+    dialog.get_by_role("button", name="Move 1 to Trash").click()
     end = time.monotonic() + 15
     while parked.exists() and time.monotonic() < end:
         time.sleep(0.2)
