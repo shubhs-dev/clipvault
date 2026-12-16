@@ -652,6 +652,9 @@ class Library:
         with self.lock:
             copy = self.db.get(row.compared_with) if row.compared_with else None
         if keep == "old":
+            if copy is None or not (self.root / copy.path).is_file():
+                raise LibraryError("the library's copy isn't there any more, so this file wasn't "
+                                   "moved to the Trash")
             move_to_trash(str(file))
             with self.lock:
                 self.db.remove(row.path)

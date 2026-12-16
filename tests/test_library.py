@@ -379,6 +379,13 @@ def test_keep_old_trashes_the_parked_file(client, library):
         assert db.get(PARKED) is None
 
 
+def test_keep_old_trashes_nothing_when_the_library_copy_has_gone(client, library, own_trash):
+    (library / LAKE).unlink()
+    status, err = client("POST", "/api/library/decide", {"path": PARKED, "keep": "old"})
+    assert status == 409 and "isn't there any more" in err["error"]
+    assert (library / PARKED).exists() and not own_trash.exists()
+
+
 def test_keep_both_needs_a_different_video(client, library):
     parked = _park(library)
     status, err = client("POST", "/api/library/decide", {

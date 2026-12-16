@@ -87,8 +87,8 @@ row that's out of date can't cost a set its last copy.
 `COMPARE_LIMIT`), for a pair the pipeline didn't catch (Library's selection bar, Compare, with
 exactly two ticked). Each gets the ffprobe facts as Review items do (`_with_media`), plus
 `same_picture` from `core.same_content` over every pair (None when it can't tell for one). The page shows
-them as Review does (`CopyCompare`) and offers keep one, trash the other through the ordinary
-`/api/library/trash`, each confirmed; nothing is parked or recorded.
+them as Review does (`CopyCompare`) and offers keep one, trash the other through
+`/api/library/trash-many` with `keep`, confirmed; nothing is parked or recorded.
 
 ## Review tab (`Library.decide`)
 
@@ -97,7 +97,7 @@ Settles a file parked in `_review/` against the library copy it was compared wit
 |Choice|Effect|
 |---|---|
 |*new*|Trash the library copy|
-|*old*|Trash the parked file|
+|*old*|Trash the parked file, if the library copy is still on the disk|
 |*both*|Rename the parked file; its match key must differ from the copy's|
 
 A kept file goes back to the **root** for the pipeline to file. Its row becomes `compressed`

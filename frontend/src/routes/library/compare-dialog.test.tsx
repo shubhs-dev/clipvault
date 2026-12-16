@@ -19,7 +19,9 @@ function setup(same: boolean | null = true) {
         same_picture: same,
         judgement: { suggested: 1, why: 'Higher resolution', best: [['resolution'], []] },
       }),
-    'POST /api/library/trash': record('trash', () => json(200, { ok: true })),
+    'POST /api/library/trash-many': record('trash', () =>
+      json(200, { results: [{ id: 2, path: second.path, ok: true, error: '' }] }),
+    ),
   })
   const onClose = vi.fn()
   const onTrashed = vi.fn()
@@ -46,7 +48,7 @@ describe('Compare two videos', () => {
     expect(within(confirm).getByText(second.filename)).toBeInTheDocument()
     // ⌘/Ctrl+Enter is the confirm's main button.
     await user.keyboard('{Control>}{Enter}{/Control}')
-    await vi.waitFor(() => expect(posted.trash).toEqual([{ id: 2 }]))
+    await vi.waitFor(() => expect(posted.trash).toEqual([{ ids: [2], keep: 1 }]))
     expect(onTrashed).toHaveBeenCalledWith(2)
     expect(onClose).toHaveBeenCalled()
   })
