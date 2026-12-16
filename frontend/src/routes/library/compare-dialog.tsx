@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { Video } from '@/api/models'
-import { ConfirmDialog } from '@/components/confirm-dialog'
+import { CopyCompare } from '@/components/copies/copy-compare'
+import { KeepOnly } from '@/components/copies/keep-only'
 import {
   ResponsiveDialog,
   ResponsiveDialogBody,
@@ -17,7 +17,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
-import { Preview, Side } from '@/routes/review/review-card'
 
 interface CompareDialogProps {
   /** The two ticked videos' ids, in the order picked. */
@@ -36,8 +35,8 @@ function pictureText(same: boolean | null | undefined): string {
 
 /**
  * Review for any two library videos, for a pair the pipeline didn't catch: the same facts
- * side by side (ffprobe's included, ✓ on the better), then keep one and trash the other, each
- * confirmed first. Done (⌘/Ctrl+Enter) or Esc closes it with both kept.
+ * side by side (ffprobe's included, ✓ on the better and a suggestion), then keep one and trash
+ * the other, confirmed first. Done (⌘/Ctrl+Enter) or Esc closes it with both kept.
  */
 export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialogProps) {
   const queryClient = useQueryClient()
@@ -66,10 +65,13 @@ export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialog
           {pair.error ? (
             <p className="text-destructive text-sm">{pair.error.message}</p>
           ) : first && second ? (
-            <div className="grid grid-cols-2 gap-3">
-              <Side label="First" video={first} other={second} />
-              <Side label="Second" video={second} other={first} />
-            </div>
+            <CopyCompare
+              copies={[
+                { label: 'First', video: first, action: <KeepOnly keep={first} trash={[second]} onConfirm={() => trash(second)} /> },
+                { label: 'Second', video: second, action: <KeepOnly keep={second} trash={[first]} onConfirm={() => trash(first)} /> },
+              ]}
+              judgement={pair.data?.judgement ?? null}
+            />
           ) : (
             <div className="grid grid-cols-2 gap-3">
               <Skeleton className="aspect-video w-full" />
@@ -77,38 +79,12 @@ export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialog
             </div>
           )}
         </ResponsiveDialogBody>
-        <ResponsiveDialogFooter className="flex-wrap">
-          {first && second && (
-            <>
-              <KeepOne keep={first} trash={second} label="Keep the first, trash the second…" onConfirm={() => trash(second)} />
-              <KeepOne keep={second} trash={first} label="Keep the second, trash the first…" onConfirm={() => trash(first)} />
-            </>
-          )}
+        <ResponsiveDialogFooter>
           <Button type="button" onClick={onClose} {...PRIMARY_ACTION}>
             Done
           </Button>
         </ResponsiveDialogFooter>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
-  )
-}
-
-function KeepOne({ keep, trash, label, onConfirm }: { keep: Video; trash: Video; label: string; onConfirm: () => Promise<unknown> }) {
-  return (
-    <ConfirmDialog
-      trigger={
-        <Button type="button" variant="outline">
-          <Trash2 data-icon="inline-start" className="text-destructive" />
-          {label}
-        </Button>
-      }
-      title="Move one to the Trash?"
-      description="It goes to the Mac's Trash, not deleted, and the library forgets it. The other stays as it is."
-      confirmLabel="Move to Trash"
-      destructive
-      onConfirm={onConfirm}
-    >
-      <Preview keep={keep} trash={trash} />
-    </ConfirmDialog>
   )
 }

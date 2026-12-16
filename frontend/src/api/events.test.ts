@@ -161,6 +161,11 @@ describe('refreshing the Library from the live state', () => {
     source.send(state([], 0))
     source.send(state([], 1))
     expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.review })
+    // A changed copy preference changes what the server suggests.
+    invalidate.mockClear()
+    source.send({ ...state([], 1), copy_preference: 'size' })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.review })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: keys.libraryAll })
     stop()
   })
 })

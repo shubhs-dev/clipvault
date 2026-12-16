@@ -1,5 +1,6 @@
 import { Inbox } from 'lucide-react'
 import { useReviewCount, useReviewItems } from '@/api/queries'
+import { CopyPreferenceSelect } from '@/components/copies/preference'
 import { EmptyState } from '@/components/empty-state'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
@@ -18,7 +19,9 @@ export function ReviewPage() {
             Review {count !== undefined && count > 0 && <Badge variant="secondary">{count}</Badge>}
           </>
         }
-      />
+      >
+        <CopyPreferenceSelect />
+      </PageHeader>
       <PageBody className="mx-auto w-full max-w-3xl">
         <p className="text-muted-foreground text-sm">
           Videos the pipeline couldn't decide about: each one is the same video as a copy already in the library, but

@@ -138,7 +138,7 @@ the project's TypeScript 6.
   reported; in a bottom drawer behind a Filters button on a phone), `index.tsx` (the list as an infinite query, a
   page at a time by the API's `offset`, a "Show more" button that presses itself when scrolled
   into view; selection), `selection-bar.tsx` (Compare with two ticked, which opens
-  `compare-dialog.tsx`: Review's sides for the pair and keep one, trash the other; Merge selected…, Move selected to Trash… through
+  `compare-dialog.tsx`: the pair in a `CopyCompare`, keep one and trash the other; Merge selected…, Move selected to Trash… through
   `POST /api/library/trash-many` with a confirm listing every file, Clear), `video-card.tsx` (a
   click on the card opens the video, its button is the thumbnail and name; each person, the
   collection and the resolution are buttons (`facet-button.tsx`) that set their filter and
@@ -190,6 +190,12 @@ the project's TypeScript 6.
     from `FILTER_FROM` (10). A list that is the page (Library, the download queue, Review)
     pages or tabs instead; search results are capped. A new list gets one of these, never an
     endless scroll.
+  - `components/copies/`: copies of one video side by side, for Review and Compare.
+    `copy-compare.tsx` is the table (a column per copy, a row per fact, so rows stay level
+    however values wrap; it opens on what differs), `facts.ts` words the facts. ⚠️ The ticks, the
+    suggestion and its reason come from the server (`Judgement`), never from the page.
+    `keep-only.tsx` is the button under a copy with its confirm; `preference.tsx` the choice of
+    what to prefer, which `events.ts` refetches Review and the Library for when it changes.
   - `components/confirm-dialog.tsx`: "preview, then confirm" for anything that changes files;
     stays open with the error if the action fails.
   - `components/thumbnail.tsx`: thumbnail + filmstrip (hover plays and scrubs with a mouse;

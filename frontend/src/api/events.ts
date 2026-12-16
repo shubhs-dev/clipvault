@@ -16,7 +16,8 @@ function refreshLibraryOnChange(queryClient: QueryClient, before: State | undefi
   if (mergesDone(before) !== mergesDone(after) || lastResult(before) !== lastResult(after)) {
     void queryClient.invalidateQueries({ queryKey: keys.libraryAll })
   }
-  if (before.review_count !== after.review_count) {
+  // The server judges copies by the preference: ask again for whatever shows its word.
+  if (before.review_count !== after.review_count || before.copy_preference !== after.copy_preference) {
     void queryClient.invalidateQueries({ queryKey: keys.review })
     void queryClient.invalidateQueries({ queryKey: keys.libraryAll })
   }

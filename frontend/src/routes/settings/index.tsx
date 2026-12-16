@@ -16,6 +16,7 @@ import { shortDate } from '@/lib/format'
 import { Item, ItemActions, ItemContent, ItemTitle } from '@/components/ui/item'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CopiesCard } from './copies-card'
 import { DiskCard } from './disk-card'
 import { SiteMaxCard } from './site-max-card'
 import { setReplaceChoice, useReplaceChoice, type ReplaceChoice } from '@/lib/replace-choice'
@@ -35,6 +36,7 @@ export function SettingsPage() {
       <PageBody className="mx-auto w-full max-w-3xl">
         <NamingCard />
         <AddCard />
+        <CopiesCard />
         <ExtensionCard />
         <SiteMaxCard />
         <DiskCard />

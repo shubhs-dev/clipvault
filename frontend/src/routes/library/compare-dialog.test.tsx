@@ -14,7 +14,11 @@ function setup(same: boolean | null = true) {
   resetPosted()
   stubApi({
     'GET /api/library/compare': () =>
-      json(200, { videos: [{ ...first, media: mediaInfo() }, { ...second, media: null }], same_picture: same }),
+      json(200, {
+        videos: [{ ...first, media: mediaInfo() }, { ...second, media: null }],
+        same_picture: same,
+        judgement: { suggested: 1, why: 'Higher resolution', best: [['resolution'], []] },
+      }),
     'POST /api/library/trash': record('trash', () => json(200, { ok: true })),
   })
   const onClose = vi.fn()
@@ -27,18 +31,17 @@ describe('Compare two videos', () => {
   it('shows both side by side, with what the pictures say and what is better', async () => {
     setup(true)
     expect(await screen.findByText(/Their pictures match/)).toBeInTheDocument()
-    const one = screen.getByRole('region', { name: 'First' })
-    const two = screen.getByRole('region', { name: 'Second' })
-    expect(within(one).getByText(first.filename)).toBeInTheDocument()
-    expect(within(two).getByText(second.filename)).toBeInTheDocument()
-    const resolution = within(one).getByText('Resolution').nextElementSibling
-    expect(resolution).toHaveTextContent('1080p(better)')
+    const [one, two] = screen.getAllByRole('columnheader')
+    expect(one).toHaveTextContent(`First${first.filename}Suggested`)
+    expect(two).toHaveTextContent(`Second${second.filename}`)
+    const cells = within(screen.getByRole('row', { name: /^Resolution/ })).getAllByRole('cell')
+    expect(cells.map((c) => c.textContent)).toEqual(['1080p(better)', '720p'])
   })
 
   it('keeps one and trashes the other, after a confirm', async () => {
     const { onClose, onTrashed } = setup(null)
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Keep the first, trash the second…' }))
+    await user.click(await screen.findByRole('button', { name: `Keep only ${first.filename}…` }))
     const confirm = await screen.findByRole('alertdialog')
     expect(within(confirm).getByText(second.filename)).toBeInTheDocument()
     // ⌘/Ctrl+Enter is the confirm's main button.
