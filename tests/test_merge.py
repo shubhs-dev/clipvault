@@ -13,10 +13,8 @@ from clipvault.status import PipelineStatus
 
 
 @pytest.fixture
-def lib(tmp_path, monkeypatch, make_video):
+def lib(tmp_path, make_video):
     """A library holding two encoded parts and one raw one, and a Library on it."""
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))       # concatvid's Trash stays here
-    (tmp_path / "home").mkdir()
     root = tmp_path / "lib"
     specs = [("Trips/Alice - Lake P1 - Trips.mp4", "640x360", "cpu"),
              ("Trips/Alice, Bob - Lake P2 - Crossovers.mp4", "640x360", "cpu"),

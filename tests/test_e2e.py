@@ -8,8 +8,8 @@ Skipped where Playwright isn't installed (CI doesn't install it); run it locally
 CHROMIUM_PATH points it at a Chromium binary other than the one Playwright downloads.
 
 It makes a dev library (`scripts/dev-library`: ffmpeg clips, a Review item, downloads), starts
-`clipvault` on it with a throwaway CLIPVAULT_CONFIG_DIR, a fake `yt-dlp` first on PATH and HOME
-inside the test's tmp dir (so a trashed file never reaches the real Trash), then drives the
+`clipvault` on it with a throwaway CLIPVAULT_CONFIG_DIR, a fake `yt-dlp` first on PATH, and HOME
+and a Trash of its own inside the test's tmp dir (`own_trash`), then drives the
 built app: log in, add a download, rename a video, decide a Review item. The requests are the
 app's own, same-origin ones, so this is also what checks the server's Host/Origin/JSON rules
 against a real browser.
@@ -30,7 +30,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import pytest
-from conftest import needs
+from conftest import OWN_TRASH, needs
 
 from clipvault.server import app_dir
 
@@ -66,7 +66,9 @@ def clipvault(tmp_path_factory: pytest.TempPathFactory):
     home = folder / "home"
     home.mkdir()
     port = free_port()
-    env = dict(os.environ, HOME=str(home), CLIPVAULT_CONFIG_DIR=str(folder / "config"),
+    trash = folder / "trash"
+    env = dict(os.environ, HOME=str(home), CLIPVAULT_TEST_TRASH=str(trash),
+               PYTHONPATH=str(OWN_TRASH), CLIPVAULT_CONFIG_DIR=str(folder / "config"),
                PATH=f"{folder / 'bin'}{os.pathsep}{os.environ['PATH']}", NO_COLOR="1",
                PYTHONUTF8="1")
     log = (folder / "clipvault.log").open("w")
@@ -83,7 +85,7 @@ def clipvault(tmp_path_factory: pytest.TempPathFactory):
                 assert proc.poll() is None, (folder / "clipvault.log").read_text()
                 assert time.monotonic() < end, "clipvault didn't start"
                 time.sleep(0.3)
-        yield url, root, home
+        yield url, root, trash
     finally:
         proc.terminate()
         try:
@@ -228,7 +230,7 @@ def test_rename_a_video(page, clipvault):
 
 
 def test_decide_a_review_item(page, clipvault):
-    url, root, home = clipvault
+    url, root, trash = clipvault
     parked = root / "_review" / "Alice - Sunset Paddle - Lakes.mp4"
     assert parked.exists()
     log_in(page, url)
@@ -242,12 +244,13 @@ def test_decide_a_review_item(page, clipvault):
     while parked.exists() and time.monotonic() < end:
         time.sleep(0.2)
     assert not parked.exists()
+    assert (trash / parked.name).is_file()
     expect(page.get_by_text("Waiting in review")).to_have_count(0)
     assert (root / "Lakes" / "Alice - Sunset Paddle - Lakes [1080p].mp4").exists()
 
 
 def test_library_tabs_facets_and_trash_selected(page, clipvault):
-    url, root, home = clipvault
+    url, root, trash = clipvault
     log_in(page, url)
     page.goto(f"{url}/library")
     expect(page.get_by_role("tab", name="All")).to_have_attribute("aria-selected", "true")
@@ -268,6 +271,6 @@ def test_library_tabs_facets_and_trash_selected(page, clipvault):
     while musician.exists() and time.monotonic() < end:
         time.sleep(0.2)
     assert not musician.exists()
-    # In the Trash (HOME is the test's), never deleted.
-    assert any(p.name.startswith("Unknown - Street Musician") for p in home.rglob("*.mp4"))
+    # In the Trash, never deleted.
+    assert (trash / musician.name).is_file()
     expect(page.get_by_text("Nothing matches")).to_be_visible()

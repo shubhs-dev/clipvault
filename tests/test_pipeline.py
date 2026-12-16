@@ -186,8 +186,7 @@ def test_an_unplugged_library_marks_nothing_missing(tmp_path):
 
 
 @needs("ffmpeg", "ffprobe", "HandBrakeCLI")
-def test_the_loop_reports_each_file_and_where_it_went(tmp_path, make_video, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))       # trash stays in the test
+def test_the_loop_reports_each_file_and_where_it_went(tmp_path, make_video):
     root = tmp_path / "lib"
     make_video(root / "Alice - Day 1 - Lakes.mp4", "640x480")
     settled: list[tuple[str, str]] = []
@@ -223,7 +222,6 @@ def test_the_loop_encodes_in_the_order_the_page_sets(tmp_path, make_video, monke
 
 @needs("ffmpeg", "ffprobe", "HandBrakeCLI")
 def test_stop_now_leaves_the_file_untouched_and_unfailed(tmp_path, make_video, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     root = tmp_path / "lib"
     video = make_video(root / "Alice - Long - Lakes.mp4", "1280x720", seconds=30)
     before = video.stat().st_size
