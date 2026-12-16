@@ -35,6 +35,8 @@ import {
   ENCODING_TABS,
   LIBRARY_TAB_LABEL,
   LIBRARY_TABS,
+  SETTINGS_TAB_LABEL,
+  SETTINGS_TABS,
   type DownloadTab,
   type EncodingTab,
 } from '@/lib/tabs'
@@ -67,10 +69,23 @@ export function AppSidebar() {
 
 /** Settings, at the foot of the nav beside the account. */
 function NavSettings() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const tab = (search as { tab?: string }).tab ?? 'general'
+  const onSettings = pathname === '/settings'
   return (
     <SidebarMenu>
-      <NavItem label="Settings" icon={Settings} active={pathname === '/settings'} link={<Link to="/settings" />} />
+      <NavItem
+        label="Settings"
+        icon={Settings}
+        active={onSettings}
+        link={<Link to="/settings" />}
+        sub={SETTINGS_TABS.map((t) => ({
+          key: t,
+          label: SETTINGS_TAB_LABEL[t],
+          active: onSettings && tab === t,
+          link: <Link to="/settings" search={{ tab: t }} />,
+        }))}
+      />
     </SidebarMenu>
   )
 }
@@ -123,7 +138,7 @@ const downloadCounts = (s: State): Record<DownloadTab, number> => {
 const encodingCounts = (s: State): Partial<Record<EncodingTab, number>> =>
   s.pipeline ? { merges: s.pipeline.merges.length, results: s.pipeline.recent.length } : {}
 
-/** Add, then the pages. Downloads, Encoding and Library open (by their chevron) to show their tabs; no Encoding in
+/** Add, then the pages. Downloads, Encoding, Library and Settings open (by their chevron) to show their tabs; no Encoding in
  * download-only mode. */
 export function NavMain() {
   const { pathname, search } = useLocation()

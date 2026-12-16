@@ -54,8 +54,12 @@ export function resetPosted() {
 }
 
 /** Render inside a QueryClient and a memory router, for components that link to other pages.
- * The router renders asynchronously: `await screen.findBy…`. `at` opens it on that page. */
-export function renderWithRouter(ui: ReactElement, { at = '/' }: { at?: '/' | '/library' } = {}) {
+ * The router renders asynchronously: `await screen.findBy…`. `at` opens it on that page, with
+ * `search` as its URL's. */
+export function renderWithRouter(
+  ui: ReactElement,
+  { at = '/', search = {} }: { at?: '/' | '/library'; search?: Record<string, string> } = {},
+) {
   const queryClient = createQueryClient()
   queryClient.setDefaultOptions({ queries: { retry: false } })
   const root = createRootRoute({ component: Outlet })
@@ -67,7 +71,7 @@ export function renderWithRouter(ui: ReactElement, { at = '/' }: { at?: '/' | '/
       component: () => (at === '/library' ? <Shell>{ui}</Shell> : <p>library page</p>),
     }),
   ])
-  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [at] }) })
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [`${at}?${new URLSearchParams(search)}`] }) })
   return {
     queryClient,
     router,

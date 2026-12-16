@@ -57,7 +57,7 @@ the project's TypeScript 6.
 - `src/router.tsx`: TanStack Router (code-based; each page is a `lazyRouteComponent`). A pathless `_app` layout route checks
   `/api/me` (cached) before every page and holds the shell; `/login` redirects away when
   already logged in. `/` -> `/add`, `/downloads`, `/encoding`, `/library` (filters in search
-  params), `/review`, `/settings` (the sidebar's foot, and ⌘K; not in the phone's bottom nav). A link sent from the browser extension (`lib/sent.ts`) opens `/add`.
+  params), `/review`, `/settings` (tabs in `?tab=`: General, Library, Downloads, Naming, Extension; the sidebar's foot, and ⌘K; not in the phone's bottom nav). A link sent from the browser extension (`lib/sent.ts`) opens `/add`.
 - `src/lib/query-client.ts`: a failed mutation shows the server's message as a toast unless
   it sets `meta: { quiet: true }` (forms that show their own error).
 - `src/lib/session.ts` `endSession()`: Log out and a 401 both clear the cache and go to the login.
@@ -67,8 +67,8 @@ the project's TypeScript 6.
   opened from the page header. The sidebar: the library's name and live dot, the disk meter
   (`disk-meter.tsx`: used/free per disk, amber when low, red when critical; one toast per
   session as it gets worse; on phones the Library page shows a low disk instead), Add, Search…, then Downloads,
-  Encoding (not in download-only mode), Library and Review; the first three open (only by their
-  chevron, never by opening the page) to list their
+  Encoding (not in download-only mode), Library and Review, with Settings at the foot; all but
+  Review open (only by their chevron, never by opening the page) to list their
   tabs (`lib/tabs.ts`) as links into `?tab=` (the Library's `?view=`), with counts. The footer
   menu (`nav-user.tsx`) holds the theme (follows the device until picked) and Log out.
   `command-menu.tsx`: shadcn's `Command` in a dialog, opened by ⌘K / Ctrl+K, the sidebar's
@@ -186,6 +186,10 @@ the project's TypeScript 6.
     or brings an older answer back. A pick (pill, ×, role) is asked at once, typing once it
     stops. `NamePreview` also warns of a video with the same match key on its way in
     (`on_the_way`).
+  - `routes/settings/`: a card per subject, one file each. A card says so when its setting is
+    this browser's own (localStorage); the rest are the server's, the same on every device. A
+    setting used in the middle of a page's work (speed limit, auto retry, copy preference,
+    theme) is there and in Settings, by the same component.
   - `components/collapsible-list.tsx` (`CollapsibleList`): every list that can realistically
     grow long and isn't its page's whole content (Settings' remembered names, Up next, Merges,
     On the way in) shows the first `COLLAPSED_COUNT` (5) with "Show all N", and a filter box

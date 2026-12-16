@@ -42,14 +42,7 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { libraryLinkSearch } from '@/lib/library-memory'
 import { endSession } from '@/lib/session'
 import { MOD_KEY } from '@/lib/shortcut'
-import {
-  DOWNLOAD_TAB_LABEL,
-  DOWNLOAD_TABS,
-  ENCODING_TAB_LABEL,
-  ENCODING_TABS,
-  LIBRARY_TAB_LABEL,
-  LIBRARY_TABS,
-} from '@/lib/tabs'
+import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, ENCODING_TAB_LABEL, ENCODING_TABS, LIBRARY_TAB_LABEL, LIBRARY_TABS, SETTINGS_TAB_LABEL, SETTINGS_TABS, type SettingsTab } from '@/lib/tabs'
 import { groupDownloads } from '@/routes/downloads/state'
 
 const OpenContext = createContext<() => void>(() => {})
@@ -99,6 +92,15 @@ const live = (s: State): Live => ({
   paused: s.pipeline?.paused,
   waiting: groupDownloads(s).waiting.length,
 })
+
+/** What's on each Settings tab, for finding it by the setting's own name. */
+const SETTINGS_WORDS: Record<SettingsTab, string[]> = {
+  general: ['appearance', 'theme', 'version', 'about'],
+  library: ['copies', 'prefer', 'quality', 'smaller files', 'disk', 'free space'],
+  downloads: ['speed limit', 'auto retry', 'per site', 'at once'],
+  naming: ['spellings', 'skipped'],
+  extension: ['token', 'video helper', 'browser'],
+}
 
 function CommandMenu({ close }: { close: () => void }) {
   const navigate = useNavigate()
@@ -166,7 +168,15 @@ function CommandMenu({ close }: { close: () => void }) {
             />
           ))}
           <Page icon={Inbox} label="Review" onSelect={go('/review')} />
-          <Page icon={Settings} label="Settings" onSelect={go('/settings')} />
+          {SETTINGS_TABS.map((t) => (
+            <Page
+              key={t}
+              icon={Settings}
+              label={`Settings: ${SETTINGS_TAB_LABEL[t]}`}
+              keywords={SETTINGS_WORDS[t]}
+              onSelect={go('/settings', { tab: t })}
+            />
+          ))}
         </CommandGroup>
 
         <CommandSeparator />

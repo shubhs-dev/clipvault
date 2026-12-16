@@ -264,6 +264,8 @@ def test_keep_one_of_a_duplicate_set(page, clipvault):
     for file in others:
         expect(dialog.get_by_text(file.name)).to_be_visible()
     dialog.get_by_role("button", name="Move 2 to Trash").click()
+    # An open dialog hides the page from role queries, so wait for it to close before looking.
+    expect(dialog).to_have_count(0)
     expect(card).to_have_count(0)
     assert keep.is_file() and not any(f.exists() for f in others)
     assert all((trash / f.name).is_file() for f in others)
