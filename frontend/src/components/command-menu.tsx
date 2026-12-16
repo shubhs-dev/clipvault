@@ -95,7 +95,7 @@ const live = (s: State): Live => ({
 
 /** What's on each Settings tab, for finding it by the setting's own name. */
 const SETTINGS_WORDS: Record<SettingsTab, string[]> = {
-  general: ['appearance', 'theme', 'version', 'about'],
+  general: ['appearance', 'theme', 'accent', 'colour', 'color', 'version', 'about'],
   library: ['copies', 'prefer', 'quality', 'smaller files', 'disk', 'free space'],
   downloads: ['speed limit', 'auto retry', 'per site', 'at once'],
   naming: ['spellings', 'skipped'],
