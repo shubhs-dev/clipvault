@@ -73,6 +73,7 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
                     size="xs"
                     variant="link"
                     className="self-start px-0"
+                    nativeButton={false}
                     render={<Link to="/library" search={{ video: copy.id }} />}
                   >
                     Open in the library
