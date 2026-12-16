@@ -4,9 +4,13 @@ import { ThemeProvider } from 'next-themes'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster } from '@/components/ui/sonner'
+import { applyAccent, watchAccent } from '@/lib/accent'
 import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
 import './index.css'
+
+applyAccent()
+watchAccent()
 
 const queryClient = createQueryClient()
 const router = createAppRouter(queryClient)

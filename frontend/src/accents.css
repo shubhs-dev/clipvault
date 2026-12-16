@@ -1,0 +1,45 @@
+/* The accent colours to pick from in Settings (lib/accent.ts): only --primary and what goes with
+ * it. Shades are Tailwind's (green's is darkened a little for contrast). On <html> they set the
+ * page's; on any other element, its own, which is how the swatches show themselves.
+ *
+ * Text on --primary, and --primary as text on the page, a card, the sidebar or a muted band, are
+ * at least 4.5:1 in both modes (accents.test.ts). In dark mode that takes a light shade with dark
+ * text. Indigo is the default and repeats index.css, whose dark shade is a little under that. */
+
+:root[data-accent='indigo'], [data-accent='indigo'] {
+    --primary: oklch(0.457 0.24 277.023);
+    --primary-foreground: oklch(0.962 0.018 272.314);
+    --sidebar-primary: oklch(0.511 0.262 276.966);
+    --sidebar-primary-foreground: oklch(0.962 0.018 272.314);
+}
+.dark[data-accent='indigo'], .dark [data-accent='indigo'] {
+    --primary: oklch(0.585 0.233 277.117);
+    --primary-foreground: oklch(0.962 0.018 272.314);
+    --sidebar-primary: oklch(0.585 0.233 277.117);
+    --sidebar-primary-foreground: oklch(0.962 0.018 272.314);
+}
+
+:root[data-accent='blue'], [data-accent='blue'] { --primary: oklch(0.488 0.243 264.376); }
+.dark[data-accent='blue'], .dark [data-accent='blue'] { --primary: oklch(0.707 0.165 254.624); }
+
+:root[data-accent='sky'], [data-accent='sky'] { --primary: oklch(0.5 0.134 242.749); }
+.dark[data-accent='sky'], .dark [data-accent='sky'] { --primary: oklch(0.746 0.16 232.661); }
+
+:root[data-accent='violet'], [data-accent='violet'] { --primary: oklch(0.491 0.27 292.581); }
+.dark[data-accent='violet'], .dark [data-accent='violet'] { --primary: oklch(0.702 0.183 293.541); }
+
+:root[data-accent='green'], [data-accent='green'] { --primary: oklch(0.51 0.15 150.069); }
+.dark[data-accent='green'], .dark [data-accent='green'] { --primary: oklch(0.792 0.209 151.711); }
+
+:root[data-accent='neutral'], [data-accent='neutral'] { --primary: oklch(0.21 0.006 285.885); }
+.dark[data-accent='neutral'], .dark [data-accent='neutral'] { --primary: oklch(0.92 0.004 286.32); }
+
+/* What the five share. */
+:root[data-accent]:not([data-accent='indigo']), [data-accent]:not([data-accent='indigo']) {
+    --primary-foreground: oklch(0.985 0 0);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+}
+.dark[data-accent]:not([data-accent='indigo']), .dark [data-accent]:not([data-accent='indigo']) {
+    --primary-foreground: oklch(0.141 0.005 285.823);
+}

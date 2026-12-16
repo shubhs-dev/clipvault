@@ -186,8 +186,14 @@ the project's TypeScript 6.
     or brings an older answer back. A pick (pill, ×, role) is asked at once, typing once it
     stops. `NamePreview` also warns of a video with the same match key on its way in
     (`on_the_way`).
+  - `accents.css` + `lib/accent.ts`: the accent colour, `data-accent` on `<html>`, picked in
+    Settings and kept in localStorage; `main.tsx` sets it before the first render. Only
+    `--primary` and its companions change, so components need nothing. ⚠️ A new accent keeps
+    clear of red (destructive), amber (warning), magenta (people) and teal (collections), and
+    `accents.test.ts` holds it to 4.5:1 in both modes. Indigo repeats `index.css`'s values (the
+    test fails when a `shadcn apply` changes those).
   - `routes/settings/`: a card per subject, one file each. A card says so when its setting is
-    this browser's own (localStorage); the rest are the server's, the same on every device. A
+    this browser's own (localStorage: theme, accent, what to do with an arriving link); the rest are the server's, the same on every device. A
     setting used in the middle of a page's work (speed limit, auto retry, copy preference,
     theme) is there and in Settings, by the same component.
   - `components/collapsible-list.tsx` (`CollapsibleList`): every list that can realistically

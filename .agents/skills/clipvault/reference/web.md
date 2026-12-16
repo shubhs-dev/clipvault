@@ -173,7 +173,7 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
   one over the split's answer for its field (`naming.with_named`), less remembered skips: a
   skipped name is left out of the people, a skipped collection isn't taken. Picking a role or
   changing the page title drops them, since the owner then wants what the segments give.
-- `/settings`, in tabs: General (theme, and `/api/about`: version, library, config folder),
+- `/settings`, in tabs: General (theme and accent colour, and `/api/about`: version, library, config folder),
   Library (the copy preference, `/api/settings/copies`, also on Review and Duplicates; the disk
   meter and its warning limits), Downloads (speed cap and auto retry, also on Downloads; how many
   at once per site), Naming (accepted spellings, skipped segments; each forgettable:
