@@ -173,11 +173,11 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
   one over the split's answer for its field (`naming.with_named`), less remembered skips: a
   skipped name is left out of the people, a skipped collection isn't taken. Picking a role or
   changing the page title drops them, since the owner then wants what the segments give.
-- `/settings`: what naming remembers (accepted spellings, skipped segments; each forgettable:
-  `/api/settings/naming*`), the remembered Replace/Keep answer, the copy preference
-  (`/api/settings/copies`, also on Review), the extension token, the disk
-  meter and its warning limits, and `/api/about` (version,
-  library, config folder). The download speed cap and auto retry stay on Downloads.
+- `/settings`, in tabs: General (theme, and `/api/about`: version, library, config folder),
+  Library (the copy preference, `/api/settings/copies`, also on Review and Duplicates; the disk
+  meter and its warning limits), Downloads (speed cap and auto retry, also on Downloads; how many
+  at once per site), Naming (accepted spellings, skipped segments; each forgettable:
+  `/api/settings/naming*`) and Extension (its token, and the remembered Replace/Keep answer).
 - The page runs only in watch mode (`wants_web`): not with `-W`, `-n`, `-O`, `-s`, `-I`, reports
   or queries.
 

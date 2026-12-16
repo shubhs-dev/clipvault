@@ -38,6 +38,16 @@ export const LIBRARY_TAB_LABEL: Record<LibraryTab, string> = {
   parts: 'Parts',
 }
 
+export const SETTINGS_TABS = ['general', 'library', 'downloads', 'naming', 'extension'] as const
+export type SettingsTab = (typeof SETTINGS_TABS)[number]
+export const SETTINGS_TAB_LABEL: Record<SettingsTab, string> = {
+  general: 'General',
+  library: 'Library',
+  downloads: 'Downloads',
+  naming: 'Naming',
+  extension: 'Extension',
+}
+
 export interface TabSearch<T extends string> {
   /** Absent: the page's first (or most useful) tab. */
   tab?: T

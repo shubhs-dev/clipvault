@@ -15,16 +15,15 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
-import { Label } from '@/components/ui/label'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
-import { Switch } from '@/components/ui/switch'
 import { TabsContent } from '@/components/ui/tabs'
 import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, type DownloadTab } from '@/lib/tabs'
+import { AutoRetrySwitch } from './auto-retry'
 import { SpeedLimit } from './speed-limit'
-import { autoRetryOf, groupDownloads, maxRetriesOf, retryText, siteLine, type SiteGroup } from './state'
+import { groupDownloads, maxRetriesOf, retryText, siteLine, type SiteGroup } from './state'
 
 const STATUS_TEXT: Record<DownloadStatus, string> = {
   naming: 'needs a name',
@@ -241,24 +240,6 @@ function SiteMaxSelect({ site, pace }: { site: string; pace: State['pace'] }) {
         ))}
       </SelectContent>
     </Select>
-  )
-}
-
-/** Whether a failed download goes back in the queue by itself. Kept on the server, so it's
- * the same on every device; the switch shows what the state stream reports. */
-function AutoRetrySwitch() {
-  const live = useLiveSelect(autoRetryOf)
-  const set = useMutation({
-    mutationFn: endpoints.downloads.setAutoRetry,
-    onSuccess: ({ failed }) => {
-      if (failed) toast(`${failed} waiting to retry moved to Failed`)
-    },
-  })
-  return (
-    <div className="flex items-center gap-2">
-      <Switch id="auto-retry" checked={live?.on ?? false} disabled={set.isPending} onCheckedChange={(on) => set.mutate(on)} />
-      <Label htmlFor="auto-retry">Auto retry</Label>
-    </div>
   )
 }
 

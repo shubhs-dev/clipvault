@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { keys } from '@/api/keys'
 import type { Remembered } from '@/api/models'
 import { getReplaceChoice, setReplaceChoice } from '@/lib/replace-choice'
 import { json, posted, record, renderWithRouter, resetPosted, stubApi } from '@/test/render'
@@ -42,7 +43,7 @@ describe('the Settings page', () => {
   it('lists what naming remembers, and forgets an entry', async () => {
     serve({ spellings: [{ kind: 'people', text: 'Atri-oc', spelling: 'Atrioc' }], skips: ['Official Video'] })
     const user = userEvent.setup()
-    renderWithRouter(<SettingsPage />)
+    renderWithRouter(<SettingsPage />, { search: { tab: 'naming' } })
     const spellings = await screen.findByRole('list', { name: 'Spellings' })
     expect(within(spellings).getByRole('listitem')).toHaveTextContent(/Atri-oc.*Atrioc.*person/)
     await user.click(screen.getByRole('button', { name: 'Forget Atri-oc' }))
@@ -58,8 +59,8 @@ describe('the Settings page', () => {
     serve({ spellings: [], skips: [] })
     const user = userEvent.setup()
     setReplaceChoice('keep')
-    renderWithRouter(<SettingsPage />)
-    const select = await screen.findByLabelText('A link from the browser while the form holds another')
+    renderWithRouter(<SettingsPage />, { search: { tab: 'extension' } })
+    const select = await screen.findByLabelText('A link that arrives while the Add form holds another')
     expect(select).toHaveTextContent('Keep the form')
     await user.click(select)
     await user.click(await screen.findByRole('option', { name: 'Ask each time' }))
@@ -69,7 +70,7 @@ describe('the Settings page', () => {
   it("makes the extension's token, shows it once, and revokes it", async () => {
     serve({ spellings: [], skips: [] })
     const user = userEvent.setup()
-    renderWithRouter(<SettingsPage />)
+    renderWithRouter(<SettingsPage />, { search: { tab: 'extension' } })
     expect(await screen.findByText('No token: the extension can only send links.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Make a token' }))
     expect(await screen.findByLabelText('New token')).toHaveValue('tok-123')
@@ -84,5 +85,24 @@ describe('the Settings page', () => {
     renderWithRouter(<SettingsPage />)
     expect(await screen.findByText('0.5.5')).toBeInTheDocument()
     expect(screen.getByText('/Volumes/Videos')).toBeInTheDocument()
+  })
+
+  it('opens on General, and every tab has something on it', async () => {
+    serve({ spellings: [], skips: [] })
+    const user = userEvent.setup()
+    const { queryClient } = renderWithRouter(<SettingsPage />)
+    const pace = { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null, site_max: 3, site_maxes: {} }
+    queryClient.setQueryData(keys.state, { mode: 'library', copy_preference: 'quality', pace, auto_retry: true })
+    expect(await screen.findByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('Appearance')).toBeInTheDocument()
+    for (const [tab, shown] of [
+      ['Library', 'Comparing copies'],
+      ['Downloads', 'Every download'],
+      ['Naming', 'What naming remembers'],
+      ['Extension', 'Browser extension'],
+    ] as const) {
+      await user.click(screen.getByRole('tab', { name: tab }))
+      expect(await screen.findByText(shown)).toBeInTheDocument()
+    }
   })
 })
