@@ -5,9 +5,8 @@ hold anything about who may open the page.
 The folder is `CLIPVAULT_CONFIG_DIR` when set, else `~/Library/Application Support/clipvault`
 on macOS (`$XDG_CONFIG_HOME/clipvault` elsewhere). It
 holds `config.json` (the web page's password hash, the browser extension's token hash, extra
-host names, the download speed limit and whether failed downloads are retried automatically)
-and `sessions.json`
-(`auth.py`), both written only by clipvault and readable only by its owner.
+host names, the download limits, when free space warns and which copies to prefer) and
+`sessions.json` (`auth.py`), both written only by clipvault and readable only by its owner.
 """
 
 from __future__ import annotations
@@ -222,6 +221,25 @@ def set_disk_warn(warn: core.DiskWarn, folder: Path | None = None) -> Path:
     data[DISK_WARN_KEY] = {"low_percent": warn.low_percent, "low_gb": warn.low_gb,
                            "critical_percent": warn.critical_percent,
                            "critical_gb": warn.critical_gb}
+    return save(data, folder)
+
+
+# ── which of several copies to prefer ────────────────────────────────
+
+COPY_PREFERENCE_KEY = "copy_preference"
+
+
+def copy_preference(folder: Path | None = None) -> str:
+    """What the page goes by when it compares copies of a video (`core.PREFERENCES`). It only
+    changes what's ticked and suggested, so a stray value falls back to the default."""
+    value: Any = load(folder).get(COPY_PREFERENCE_KEY)
+    return value if value in core.PREFERENCES else core.PREFER_QUALITY
+
+
+def set_copy_preference(prefer: str, folder: Path | None = None) -> Path:
+    """Store the preference, keeping the other settings."""
+    data = load(folder)
+    data[COPY_PREFERENCE_KEY] = prefer
     return save(data, folder)
 
 

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import threading
 from collections.abc import Iterator
 from dataclasses import dataclass, fields
 from datetime import datetime
@@ -164,8 +165,8 @@ CREATE TABLE IF NOT EXISTS accepted_spellings (
 );
 """
 
-# Added in schema 7: sets of videos whose fingerprints match but which the user said aren't
-# the same video, so the Duplicates view stops listing them (until another video joins).
+# Added in schema 7: duplicate sets the user said to keep as they are, whatever put them
+# together, so the Duplicates view stops listing them (until another video joins).
 _DUPLICATE_DISMISSALS_SCHEMA = """
 CREATE TABLE IF NOT EXISTS duplicate_dismissals (
     id        INTEGER PRIMARY KEY,
@@ -267,6 +268,16 @@ DUPLICATE_WHY = {
 }
 
 
+@dataclass(frozen=True)
+class DuplicateRows:
+    """The rows duplicate_sets() works from, as they were at one moment."""
+
+    names: list[list[Video]]             # sets with the same people, title and collection
+    fingerprinted: dict[int, Video]      # every video with a content fingerprint, by id
+    ids: dict[str, int]                  # the id of every path above
+    dismissed: list[frozenset[int]]      # sets the user said to leave alone
+
+
 def _matching(exact: bool) -> str:
     return "= ?" if exact else "LIKE ? ESCAPE '\\'"
 
@@ -293,6 +304,8 @@ class LibraryDB:
         """With *shared*, the connection may be used from any thread; the caller then
         serialises access itself (the web server's download manager holds a lock)."""
         self.path = path
+        self._grouping = threading.Lock()
+        self._grouped: tuple[list[tuple[int, str, float]], list[list[int]]] | None = None
         if in_memory:
             # A private copy for a dry run: everything it writes (a JSON import, a library
             # sync) happens in memory and vanishes, while reads see the real data.
@@ -579,18 +592,20 @@ class LibraryDB:
             params.append(f"%{_escape_like(core.normalize(tag))}%")
         return self._rows("WHERE " + " AND ".join(clauses), tuple(params))
 
-    def duplicate_groups(self) -> list[list[Video]]:
-        """Sets of two or more files that are the same video, for reporting."""
+    def duplicate_groups(self, review: bool = True) -> list[list[Video]]:
+        """Sets of two or more files that are the same video, for reporting. Without
+        *review*, files waiting in Review aren't among them."""
+        left_out = "('missing', 'failed')" if review else "('missing', 'failed', 'review')"
         keys = self.conn.execute(
             "SELECT people_key, title_key, collection_key FROM videos "
-            "WHERE status NOT IN ('missing', 'failed') AND title_key != '' "
+            f"WHERE status NOT IN {left_out} AND title_key != '' "
             "GROUP BY people_key, title_key, collection_key HAVING count(*) > 1 "
             "ORDER BY title_key, collection_key"
         ).fetchall()
         return [
             self._rows(
                 "WHERE people_key = ? AND title_key = ? AND collection_key = ? "
-                "AND status NOT IN ('missing', 'failed')",
+                f"AND status NOT IN {left_out}",
                 tuple(k),
             )
             for k in keys
@@ -652,28 +667,54 @@ class LibraryDB:
                 "AND abs(mtime - ?) < 0.001", (fingerprint, path, size, mtime))
         return cur.rowcount > 0
 
-    def content_duplicate_groups(self) -> list[list[Video]]:
-        """Sets of files whose fingerprints say they're the same video (core.content_groups),
-        whatever their names, less the sets the user dismissed."""
-        rows = self.conn.execute(
-            f"SELECT id, {', '.join(_VIDEO_COLUMNS)} FROM videos "
-            "WHERE status NOT IN ('missing', 'failed') AND fingerprint != ''").fetchall()
-        by_id = {r["id"]: Video(**{**{c: r[c] for c in _VIDEO_COLUMNS},
-                                   "has_sub": bool(r["has_sub"])}) for r in rows}
-        dismissed = self.duplicate_dismissals()
-        groups = core.content_groups([(i, v.fingerprint, v.duration) for i, v in by_id.items()])
-        return [[by_id[i] for i in g] for g in groups
-                if not any(set(g) <= d for d in dismissed)]
+    def duplicate_rows(self, review: bool = True) -> DuplicateRows:
+        """What the database holds for working out the duplicate sets (duplicate_sets).
+        Without *review*, files waiting in Review are left out: they're decided there."""
+        # One read transaction: the pipeline writes through a connection of its own, and a
+        # file it moved between two of these reads would have no id.
+        self.conn.execute("BEGIN")
+        try:
+            rows = self.conn.execute(
+                f"SELECT id, {', '.join(_VIDEO_COLUMNS)} FROM videos "
+                "WHERE status NOT IN ('missing', 'failed') AND fingerprint != '' "
+                "ORDER BY id").fetchall()
+            names = self.duplicate_groups(review)
+            ids = self.video_ids([v.path for g in names for v in g])
+            dismissed = self.duplicate_dismissals()
+        finally:
+            self.conn.rollback()
+        fingerprinted = {r["id"]: Video(**{**{c: r[c] for c in _VIDEO_COLUMNS},
+                                           "has_sub": bool(r["has_sub"])})
+                         for r in rows if review or r["status"] != "review"}
+        ids.update({v.path: i for i, v in fingerprinted.items()})
+        return DuplicateRows(names, fingerprinted, ids, dismissed)
 
-    def duplicate_sets(self) -> list[tuple[str, list[Video]]]:
+    def _content_groups(self, by_id: dict[int, Video]) -> list[list[int]]:
+        """core.content_groups, which compares every pair of about the same length (seconds
+        on a library of thousands), kept until a fingerprint or a length changes or a video
+        comes or goes. Only ids are kept: the files are always the rows given."""
+        items = [(i, v.fingerprint, v.duration) for i, v in by_id.items()]
+        with self._grouping:
+            if self._grouped is None or self._grouped[0] != items:
+                self._grouped = (items, core.content_groups(items))
+            return self._grouped[1]
+
+    def duplicate_sets(self, rows: DuplicateRows | None = None) -> list[tuple[str, list[Video]]]:
         """Every set of files that look like one video, each with why (DUPLICATE_WHY): the
-        same name (duplicate_groups), the same picture (content_duplicate_groups), or both
+        same name (duplicate_groups), the same picture (core.content_groups), or both
         — sets that share a file are one set. A name set whose fingerprints show different
-        pictures says so: those are two videos that need telling apart, not a copy."""
+        pictures says so: those are two videos that need telling apart, not a copy.
+
+        Sets the user dismissed are left out until another video joins them. With *rows*
+        (duplicate_rows) it doesn't read the database, so the server's lock can be let go."""
+        if rows is None:
+            rows = self.duplicate_rows()
         sets: list[tuple[dict[str, Video], bool, bool]] = [
-            ({v.path: v for v in g}, True, False) for g in self.duplicate_groups()]
-        for group in self.content_duplicate_groups():
-            merged = {v.path: v for v in group}
+            ({v.path: v for v in g}, True, False) for g in rows.names]
+        for ids in self._content_groups(rows.fingerprinted):
+            if any(set(ids) <= d for d in rows.dismissed):
+                continue   # "not the same picture": its names may still match another's
+            merged = {v.path: v for v in (rows.fingerprinted[i] for i in ids)}
             by_name = False
             for found in [x for x in sets if merged.keys() & x[0].keys()]:
                 merged.update(found[0])
@@ -682,6 +723,8 @@ class LibraryDB:
             sets.append((merged, by_name, True))
         result: list[tuple[str, list[Video]]] = []
         for members, by_name, by_picture in sets:
+            if any({rows.ids[p] for p in members} <= d for d in rows.dismissed):
+                continue
             videos = sorted(members.values(), key=lambda v: v.path.casefold())
             if by_name and by_picture:
                 why = "name+picture"

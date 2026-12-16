@@ -294,6 +294,10 @@ class DiskWarnIn(Body):
     critical_gb: float = Field(ge=0)
 
 
+class CopyPreferenceIn(Body):
+    prefer: Literal["quality", "size"]
+
+
 class AutoRetryIn(Body):
     on: bool
 
@@ -846,6 +850,15 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         mgr.notify()
         return asdict(limits)
 
+    @api.post("/api/settings/copies", response_model=schemas.CopyPreference)
+    def set_copy_preference(body: CopyPreferenceIn) -> dict[str, Any]:
+        """Which of several copies of a video to prefer: the best quality or the smaller file.
+        It changes what the page ticks and suggests, never what the pipeline does."""
+        config.set_copy_preference(body.prefer, srv.auth.folder)
+        lib.prefer = body.prefer
+        mgr.notify()
+        return {"prefer": body.prefer}
+
     @api.post("/api/downloads/auto-retry", response_model=schemas.AutoRetryOut)
     def set_auto_retry(body: AutoRetryIn) -> dict[str, Any]:
         """Turn automatic retries of failed downloads on or off. It's kept in config.json;
@@ -1003,6 +1016,14 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def part_groups() -> dict[str, Any]:
         return {"groups": lib.part_groups()}
 
+    @api.get("/api/library/duplicates", response_model=schemas.DuplicatesOut)
+    def duplicates(q: str = "", sort: str = "space",
+                   offset: int = Query(0, ge=0)) -> dict[str, Any]:
+        """The files that look like one video, a page of whole sets at a time, each with the
+        copy worth keeping. `sort` is `space` (the most freed first) or `name`."""
+        in_range(offset)
+        return lib.duplicates(q, sort, offset)
+
     @api.post("/api/library/duplicates/dismiss", response_model=schemas.OkOut)
     def dismiss_duplicates(body: IdsIn) -> dict[str, Any]:
         in_range(*body.ids)
@@ -1041,10 +1062,11 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
 
     @api.get("/api/library/compare", response_model=schemas.CompareOut,
              response_model_exclude_unset=True, responses=_errors(404, 409))
-    def compare(a: int, b: int) -> dict[str, Any]:
-        """Two library videos by id, side by side: what Review shows, for any pair."""
-        in_range(a, b)
-        return lib.compare(lib.resolve(video_id=a), lib.resolve(video_id=b))
+    def compare(id: Annotated[list[int], Query(min_length=2)]) -> dict[str, Any]:
+        """Library videos by `id` (given once for each), side by side: what Review shows, for
+        any two or more, and which to keep."""
+        in_range(*id)
+        return lib.compare([lib.resolve(video_id=i) for i in id])
 
     @api.get("/api/library/review", response_model=schemas.ReviewOut)
     def review() -> dict[str, Any]:
@@ -1179,6 +1201,10 @@ class ClipvaultServer:
             pass   # an unreadable config.json is reported where it matters
         self.disk = DiskMeter(folders, limits)
         self.library = Library(manager.library, manager.db, manager.lock, pipeline)
+        try:
+            self.library.prefer = config.copy_preference(self.auth.folder)
+        except config.ConfigError:
+            pass   # reported above
         self.stopping = threading.Event()
         self.indexer: Indexer | None = None   # set by whoever runs one
         self.hosts = frozenset(hosts) - LOCAL_HOSTS   # names besides localhost, normalised
@@ -1242,6 +1268,7 @@ class ClipvaultServer:
         state["review_count"] = self.library.review_count()
         state["index"] = self.indexer.snapshot() if self.indexer is not None else None
         state["disk"] = {"disks": self.disk.snapshot(), "warn": asdict(self.disk.warn)}
+        state["copy_preference"] = self.library.prefer
         return state
 
     async def event_stream(self) -> AsyncIterator[bytes]:

@@ -15,8 +15,8 @@ import os
 import subprocess
 import sys
 import threading
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -30,6 +30,9 @@ from clipvault.status import PipelineStatus
 
 STRIP_FRAMES = index.STRIP_FRAMES
 PAGE_SIZE = 60
+SETS_PER_PAGE = 20
+COMPARE_LIMIT = 12         # copies compared at once: each is an ffprobe run
+SET_SORTS = ("space", "name")
 VIEWS = ("all", "duplicates", "unnamed")
 
 # The Library tab's sort orders, each with the direction it starts in (True = descending).
@@ -90,12 +93,32 @@ def _video_json(v: Video, video_id: int | None) -> dict[str, Any]:
     }
 
 
+def _copy(v: Video, media: dict[str, Any] | None = None) -> core.Copy:
+    """A video's facts for core.judge, with what ffprobe read when it was asked."""
+    facts = core.Copy(height=v.height, bit_depth=v.bit_depth, duration=v.duration, size=v.size,
+                      has_sub=v.has_sub, named=v.name.complete)
+    if media is None:
+        return facts
+    audio = media["audio"]
+    return replace(
+        facts, probed=True, video_codec=media["video_codec"], fps=media["fps"],
+        video_bitrate=None if media["video_bitrate_estimated"] else media["video_bitrate"],
+        audio_tracks=len(audio), audio_channels=max((t["channels"] or 0 for t in audio), default=0))
+
+
+def _pictures_differ(videos: list[Video]) -> bool:
+    """Whether the fingerprints say any two of them show different pictures."""
+    return any(core.same_content(a.fingerprint, a.duration, b.fingerprint, b.duration) is False
+               for n, a in enumerate(videos) for b in videos[n + 1:])
+
+
 @dataclass
 class Library:
     root: Path
     db: LibraryDB
     lock: threading.RLock
     pipeline: PipelineStatus | None = None
+    prefer: str = core.PREFER_QUALITY    # which copy the page suggests (config.copy_preference)
 
     def __post_init__(self) -> None:
         self._thumbs = threading.BoundedSemaphore(2)   # ffmpeg runs at once, at most
@@ -416,8 +439,48 @@ class Library:
             })
         return groups
 
+    def duplicates(self, q: str = "", sort: str = "space", offset: int = 0,
+                   limit: int = SETS_PER_PAGE) -> dict[str, Any]:
+        """The Duplicates view: every set of files that look like one video, paged by whole
+        sets, each with the copy worth keeping and the space that frees. Judged on what the
+        database knows; `compare` adds ffprobe's facts for a set on screen. *q* finds a set
+        by any of its files' names. Files waiting in Review aren't in it."""
+        if sort not in SET_SORTS:
+            raise LibraryError(f"sort is one of {', '.join(SET_SORTS)}")
+        with self.lock:
+            rows = self.db.duplicate_rows(review=False)
+        found = self.db.duplicate_sets(rows)     # seconds the first time: not under the lock
+        needle = naming.loose_key(q)
+        sets: list[dict[str, Any]] = []
+        for why, videos in found:
+            if q.strip() and not any(needle in naming.loose_key(v.filename) for v in videos):
+                continue
+            ids = [rows.ids[v.path] for v in videos]
+            differ = _pictures_differ(videos)
+            judged = core.judge([_copy(v) for v in videos], self.prefer, differ)
+            total = sum(v.size for v in videos)
+            # With nothing suggested, what any choice frees at least; different videos
+            # aren't copies, so there's nothing to free.
+            kept = (total if differ else max(v.size for v in videos) if judged.suggested is None
+                    else videos[judged.suggested].size)
+            sets.append({
+                "ids": ids, "why": why, "why_text": DUPLICATE_WHY[why],
+                "videos": [_video_json(v, i) for v, i in zip(videos, ids, strict=True)],
+                "judgement": self._judgement(judged, ids),
+                "frees": total - kept,
+            })
+        if sort == "space":
+            sets.sort(key=lambda s: -s["frees"])     # stable: by title within the same space
+        return {"total": len(sets), "frees": sum(s["frees"] for s in sets), "offset": offset,
+                "sort": sort, "sets": sets[offset:offset + limit]}
+
+    @staticmethod
+    def _judgement(judged: core.Judgement, ids: Sequence[int | None]) -> dict[str, Any]:
+        return {"suggested": None if judged.suggested is None else ids[judged.suggested],
+                "why": judged.why, "best": judged.best}
+
     def dismiss_duplicates(self, video_ids: list[int]) -> None:
-        """"Not the same video" for a set the fingerprints matched: it stays out of the
+        """"Keep all" for a duplicate set, whatever put it together: it stays out of the
         Duplicates view until another video joins it."""
         if len(set(video_ids)) < 2:
             raise LibraryError("pick at least two videos")
@@ -551,9 +614,14 @@ class Library:
         items: list[dict[str, Any]] = []
         for row in sorted(rows, key=lambda v: v.filename.casefold()):
             copy = copies.get(row.path)
-            items.append(self._with_media(row, ids.get(row.path)) | {
-                "library_copy": (self._with_media(copy, ids.get(copy.path))
-                                 if copy and copy.status != "missing" else None),
+            if copy is None or copy.status == "missing":
+                items.append(self._with_media(row, ids.get(row.path))
+                             | {"library_copy": None, "judgement": None})
+                continue
+            parked, kept = (self._with_media(v, ids.get(v.path)) for v in (row, copy))
+            items.append(parked | {
+                "library_copy": kept,
+                "judgement": self._judge([row, copy], [parked, kept]),
             })
         return items
 
@@ -561,6 +629,12 @@ class Library:
         """A video's answer plus what ffprobe reads from its file (cached; None when the file
         is gone or unreadable). The path is a database row's, so it's inside the library."""
         return _video_json(v, video_id) | {"media": self._media.get(self.root / v.path)}
+
+    def _judge(self, rows: list[Video], answers: list[dict[str, Any]]) -> dict[str, Any]:
+        """core.judge for copies already read by _with_media, *best* in the order given."""
+        judged = core.judge([_copy(v, a["media"]) for v, a in zip(rows, answers, strict=True)],
+                            self.prefer, _pictures_differ(rows))
+        return self._judgement(judged, [a["id"] for a in answers])
 
     def decide(self, path: str, keep: str, people: str = "", title: str = "",
                collection: str = "") -> None:
@@ -630,20 +704,20 @@ class Library:
             raise LibraryError(draft.problems()[0])
         return draft
 
-    def compare(self, path_a: str, path_b: str) -> dict[str, Any]:
-        """Two library videos side by side, as Review shows a parked file against its
-        copy (ffprobe facts included), for the user to judge a pair the pipeline didn't
-        catch: and whether their pictures match (`core.same_content`; None: can't tell)."""
-        if path_a == path_b:
-            raise LibraryError("pick two different videos to compare")
-        row_a, _ = self._known(path_a)
-        row_b, _ = self._known(path_b)
-        same = (core.same_content(row_a.fingerprint, row_a.duration,
-                                  row_b.fingerprint, row_b.duration)
-                if row_a.fingerprint and row_b.fingerprint else None)
-        return {"videos": [self._with_media(row_a, self._id(row_a.path)),
-                           self._with_media(row_b, self._id(row_b.path))],
-                "same_picture": same}
+    def compare(self, paths: list[str]) -> dict[str, Any]:
+        """Two or more library videos side by side, as Review shows a parked file against its
+        copy (ffprobe facts included): which to keep, and whether their pictures match
+        (`core.same_content`: False when any two differ, None when it can't tell for some)."""
+        if len(set(paths)) != len(paths) or len(paths) < 2:
+            raise LibraryError("pick two or more different videos to compare")
+        if len(paths) > COMPARE_LIMIT:
+            raise LibraryError(f"at most {COMPARE_LIMIT} videos can be compared at once")
+        rows = [self._known(path)[0] for path in paths]
+        pairs = [core.same_content(a.fingerprint, a.duration, b.fingerprint, b.duration)
+                 for n, a in enumerate(rows) for b in rows[n + 1:]]
+        same = False if False in pairs else None if None in pairs else True
+        answers = [self._with_media(row, self._id(row.path)) for row in rows]
+        return {"videos": answers, "same_picture": same, "judgement": self._judge(rows, answers)}
 
     def video(self, path: str) -> dict[str, Any]:
         row, _ = self._known(path)

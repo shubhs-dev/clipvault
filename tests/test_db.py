@@ -364,6 +364,17 @@ def test_a_dismissed_picture_match_stays_hidden_until_another_video_joins(tmp_pa
             ["a.mp4", "b.mp4", "c.mp4"]]
 
 
+def test_a_dismissed_name_match_stays_hidden_and_review_files_can_be_left_out(tmp_path):
+    with LibraryDB.open(tmp_path) as db:
+        db.upsert(Video(path="Lakes/A - B - Lakes [1080p].mp4"))
+        db.upsert(Video(path="Old/A - B - Lakes.mp4"))
+        db.upsert(Video(path="_review/A - B - Lakes.mp4", status="review"))
+        assert [len(g) for _why, g in db.duplicate_sets()] == [3]          # -D's report
+        assert [len(g) for _why, g in db.duplicate_sets(db.duplicate_rows(review=False))] == [2]
+        db.dismiss_duplicates([i for p, i in db.all_video_ids().items() if "_review" not in p])
+        assert db.duplicate_sets(db.duplicate_rows(review=False)) == []
+
+
 def test_a_moved_row_keeps_its_id(tmp_path):
     with LibraryDB.open(tmp_path) as db:
         db.upsert(Video(path="A - B - C.mp4"))

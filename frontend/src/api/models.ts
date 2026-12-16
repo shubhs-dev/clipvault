@@ -36,6 +36,13 @@ export type AudioTrack = Schemas['AudioTrack']
 export type LibraryQuery = NonNullable<operations['library_api_library_get']['parameters']['query']>
 export type VideoDetail = Schemas['VideoDetail']
 export type CompareOut = Schemas['CompareOut']
+/** Which of several copies to keep, and what each is best at (the server's `core.judge`). */
+export type Judgement = Schemas['Judgement']
+export type Fact = Judgement['best'][number][number]
+export type DuplicateSet = Schemas['DuplicateSet']
+export type DuplicatesOut = Schemas['DuplicatesOut']
+export type DuplicatesQuery = NonNullable<operations['duplicates_api_library_duplicates_get']['parameters']['query']>
+export type CopyPreference = Schemas['CopyPreference']['prefer']
 export type PartGroup = Schemas['PartGroup']
 export type PartMember = Schemas['PartMember']
 export type MergePlan = Schemas['MergePlan']

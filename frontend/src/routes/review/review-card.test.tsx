@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals())
 const copy = video(1, { filename: 'Alice - Sunset - Lakes [1080p].mp4', height: 1080, size: 9_000_000 })
 const parked = (over: Partial<ReviewItem> = {}): ReviewItem => ({
   ...video(2, { filename: 'Alice - Sunset - Lakes.mp4', title: 'Sunset', height: 480, resolution: '480p', size: 2_000_000, status: 'review', reason: 'downgrade', tags: [] }),
-  library_copy: copy, ...over,
+  library_copy: copy, judgement: null, ...over,
 })
 
 // The server's verdict follows the title it was asked about, as the real one does.

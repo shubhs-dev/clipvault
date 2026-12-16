@@ -528,6 +528,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/copies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Copy Preference
+         * @description Which of several copies of a video to prefer: the best quality or the smaller file.
+         *     It changes what the page ticks and suggests, never what the pipeline does.
+         */
+        post: operations["set_copy_preference_api_settings_copies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads/auto-retry": {
         parameters: {
             query?: never;
@@ -946,6 +967,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Duplicates
+         * @description The files that look like one video, a page of whole sets at a time, each with the
+         *     copy worth keeping. `sort` is `space` (the most freed first) or `name`.
+         */
+        get: operations["duplicates_api_library_duplicates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/duplicates/dismiss": {
         parameters: {
             query?: never;
@@ -1057,7 +1099,8 @@ export interface paths {
         };
         /**
          * Compare
-         * @description Two library videos by id, side by side: what Review shows, for any pair.
+         * @description Library videos by `id` (given once for each), side by side: what Review shows, for
+         *     any two or more, and which to keep.
          */
         get: operations["compare_api_library_compare_get"];
         put?: never;
@@ -1388,15 +1431,37 @@ export interface components {
         };
         /**
          * CompareOut
-         * @description Two library videos to judge side by side (GET /api/library/compare).
+         * @description Library videos to judge side by side (GET /api/library/compare).
          */
         CompareOut: {
             /** Videos */
             videos: components["schemas"]["Video"][];
             /** Same Picture */
             same_picture: boolean | null;
+            judgement: components["schemas"]["Judgement"];
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * CopyPreference
+         * @description Which of several copies the page ticks and suggests.
+         */
+        CopyPreference: {
+            /**
+             * Prefer
+             * @enum {string}
+             */
+            prefer: "quality" | "size";
+        } & {
+            [key: string]: unknown;
+        };
+        /** CopyPreferenceIn */
+        CopyPreferenceIn: {
+            /**
+             * Prefer
+             * @enum {string}
+             */
+            prefer: "quality" | "size";
         };
         /** Created */
         Created: {
@@ -1621,6 +1686,43 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** DuplicateSet */
+        DuplicateSet: {
+            /** Ids */
+            ids: number[];
+            /** Why */
+            why: string;
+            /** Why Text */
+            why_text: string;
+            /** Videos */
+            videos: components["schemas"]["Video"][];
+            judgement: components["schemas"]["Judgement"];
+            /** Frees */
+            frees: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * DuplicatesOut
+         * @description A page of duplicate sets (GET /api/library/duplicates).
+         */
+        DuplicatesOut: {
+            /** Total */
+            total: number;
+            /** Frees */
+            frees: number;
+            /** Offset */
+            offset: number;
+            /**
+             * Sort
+             * @enum {string}
+             */
+            sort: "space" | "name";
+            /** Sets */
+            sets: components["schemas"]["DuplicateSet"][];
+        } & {
+            [key: string]: unknown;
+        };
         /** Empty */
         Empty: Record<string, never>;
         /**
@@ -1770,6 +1872,21 @@ export interface components {
             done: number;
             /** Current */
             current: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Judgement
+         * @description Which of several copies to keep, under the copy preference (`core.judge`). Advice for
+         *     the page: nothing acts on it.
+         */
+        Judgement: {
+            /** Suggested */
+            suggested: number | null;
+            /** Why */
+            why: string;
+            /** Best */
+            best: ("resolution" | "bit_depth" | "length" | "size" | "subtitles" | "frame_rate" | "video_bitrate" | "audio")[][];
         } & {
             [key: string]: unknown;
         };
@@ -2441,6 +2558,7 @@ export interface components {
             added: number;
             media?: components["schemas"]["MediaInfo"] | null;
             library_copy: components["schemas"]["Video"] | null;
+            judgement: components["schemas"]["Judgement"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -2576,6 +2694,12 @@ export interface components {
             review_count: number;
             index: components["schemas"]["IndexProgress"] | null;
             disk?: components["schemas"]["DiskState"] | null;
+            /**
+             * Copy Preference
+             * @default quality
+             * @enum {string}
+             */
+            copy_preference?: "quality" | "size";
         } & {
             [key: string]: unknown;
         };
@@ -5079,6 +5203,102 @@ export interface operations {
             };
         };
     };
+    set_copy_preference_api_settings_copies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CopyPreferenceIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyPreference"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     set_auto_retry_api_downloads_auto_retry_post: {
         parameters: {
             query?: never;
@@ -7288,6 +7508,102 @@ export interface operations {
             };
         };
     };
+    duplicates_api_library_duplicates_get: {
+        parameters: {
+            query?: {
+                q?: string;
+                sort?: string;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatesOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
     dismiss_duplicates_api_library_duplicates_dismiss_post: {
         parameters: {
             query?: never;
@@ -7871,8 +8187,7 @@ export interface operations {
     compare_api_library_compare_get: {
         parameters: {
             query: {
-                a: number;
-                b: number;
+                id: number[];
             };
             header?: never;
             path?: never;

@@ -204,6 +204,11 @@ class DiskState(Model):
     warn: DiskWarn
 
 
+class CopyPreference(Model):
+    """Which of several copies the page ticks and suggests."""
+    prefer: Literal["quality", "size"]
+
+
 class State(Model):
     version: int
     mode: Literal["library", "download-only"]
@@ -218,6 +223,7 @@ class State(Model):
     review_count: int
     index: IndexProgress | None
     disk: DiskState | None = None    # always sent
+    copy_preference: Literal["quality", "size"] = "quality"    # always sent
 
 
 # ── the login ────────────────────────────────────────────────────────
@@ -501,14 +507,46 @@ class VideoDetail(Video):
     library_copy: Video | None = None
 
 
+Fact = Literal["resolution", "bit_depth", "length", "size", "subtitles", "frame_rate",
+               "video_bitrate", "audio"]
+
+
+class Judgement(Model):
+    """Which of several copies to keep, under the copy preference (`core.judge`). Advice for
+    the page: nothing acts on it."""
+    suggested: int | None        # the id of the copy to keep; None: it isn't clear
+    why: str                     # why that one, or what stands in the way
+    best: list[list[Fact]]       # for each copy, in their order, the facts it's best on
+
+
 class CompareOut(Model):
-    """Two library videos to judge side by side (GET /api/library/compare)."""
-    videos: list[Video]          # the two, in the order asked, with their ffprobe facts
+    """Library videos to judge side by side (GET /api/library/compare)."""
+    videos: list[Video]          # in the order asked, with their ffprobe facts
     same_picture: bool | None    # their content fingerprints agree; None: can't tell
+    judgement: Judgement
+
+
+class DuplicateSet(Model):
+    ids: list[int]
+    why: str
+    why_text: str
+    videos: list[Video]
+    judgement: Judgement         # from the database's facts alone; /compare adds ffprobe's
+    frees: int                   # bytes freed by keeping the suggested copy, else the largest
+
+
+class DuplicatesOut(Model):
+    """A page of duplicate sets (GET /api/library/duplicates)."""
+    total: int                   # sets found, on every page
+    frees: int                   # and the bytes they'd free together
+    offset: int
+    sort: Literal["space", "name"]
+    sets: list[DuplicateSet]
 
 
 class ReviewItem(Video):
     library_copy: Video | None
+    judgement: Judgement | None  # of this file, then the library's copy; None without one
 
 
 class ReviewOut(Model):

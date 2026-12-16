@@ -42,12 +42,48 @@
 - **Views** (`VIEWS`): all, duplicates, unnamed. Review items are on the Review page only.
 - It shares the download manager's connection and lock.
 
+## Judging copies (`core.judge`)
+
+Wherever copies of a video are shown together (Review, Compare, the duplicate sets), the server
+says what each copy is best at, which to keep and why (`schemas.Judgement`); the page only words
+it. ⚠️ Advice, never a decision: the pipeline goes by `duplicate_verdict` whatever the preference.
+
+- **Preference** (`config.copy_preference`, `POST /api/settings/copies`, `copy_preference` in the
+  live state): `quality` (the default) or `size`. Kept on the server so every device agrees.
+- **Length first, either way.** A copy under 98% of the longest is cut short and never suggested;
+  under `quality`, one with a higher resolution than every full-length copy leaves it open.
+- **`quality`**: the highest resolution rung, then whichever is better on bit depth, frame rate,
+  video bitrate, audio or subtitles without being worse on another. As good on all of them: the
+  smaller file, but only with measured bitrates at the same codec (else the smaller size may be
+  lost quality), then the one whose name is complete.
+- **`size`**: the smallest file, nothing under 720p when a copy reaches it; within 2%, as `quality`.
+- **Ticks** (`best`) are the facts that count under the preference, where a copy is beaten by none
+  and beats one. Codec, container and overall bitrate never count (HEVC at half the bits can match
+  H.264; overall bitrate is just size over length). Video bitrate counts only at the same codec
+  and height, measured (not estimated), >10% higher; frame rate >1 fps higher; audio only when
+  neither track count nor widest channel count is lower.
+- Nothing is suggested for copies whose fingerprints differ, or when a length isn't known; `why`
+  then says what stands in the way.
+
+## Duplicate sets (`Library.duplicates`)
+
+`GET /api/library/duplicates` (`q`, `sort` = `space` or `name`, `offset`) pages by whole set,
+each with its judgement and the bytes keeping that copy frees (nothing suggested: what keeping
+the largest frees; different pictures: 0). It judges on the database's facts; `/compare` with the
+set's ids adds ffprobe's. Files in Review are left out (they're decided there), though `-D` lists
+them. "Keep all" stores the set in `duplicate_dismissals`, whatever put it together.
+
+- `core.content_groups` compares every pair of about the same length: seconds on thousands of
+  videos. `LibraryDB` keeps its answer while the ids, fingerprints and lengths are the same, and
+  `duplicate_rows` reads the rows in one transaction so the comparing runs outside the library's
+  lock. Only ids are kept, so a renamed or trashed file never lingers in a set.
+
 ## Compare (`Library.compare`)
 
-`GET /api/library/compare?a=ID&b=ID`: any two library videos side by side, for a pair the
-pipeline didn't catch (Library's selection bar, Compare, with exactly two ticked). Both get
-the ffprobe facts as Review items do (`_with_media`), plus `same_picture` from
-`core.same_content` (None when either has no fingerprint, or it can't tell). The page shows
+`GET /api/library/compare?id=ID&id=ID…`: two or more library videos side by side (at most
+`COMPARE_LIMIT`), for a pair the pipeline didn't catch (Library's selection bar, Compare, with
+exactly two ticked). Each gets the ffprobe facts as Review items do (`_with_media`), plus
+`same_picture` from `core.same_content` over every pair (None when it can't tell for one). The page shows
 Review's sides (`Side`, `facts`) and offers keep one, trash the other through the ordinary
 `/api/library/trash`, each confirmed; nothing is parked or recorded.
 
@@ -115,8 +151,8 @@ A *second* identity beside the match key, deliberately weaker.
   trash an unrelated video.
 - A picture match under another name (`lookalikes`) is only reported, never parked: "keep both"
   from Review would send it straight back to be parked again. `db.duplicate_sets` lists them
-  (Duplicates view, `-D`) with the reason; "Not the same video" stores the set in
-  `duplicate_dismissals`, hidden until a new video joins it, like `part_dismissals`.
+  (Duplicates view, `-D`) with the reason; a dismissed set (`duplicate_dismissals`) is hidden
+  until a new video joins it, like `part_dismissals`.
 - The pipeline fingerprints each arrival before the encode and records it on the result (the
   picture doesn't change).
 - `db.set_fingerprint` writes only if the row's size + mtime still match the file that was read.

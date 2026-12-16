@@ -508,6 +508,201 @@ def wins(verdict: str) -> bool:
     return verdict in (UPGRADE, MORE_COMPLETE)
 
 
+# ── Judging copies side by side ───────────────────────────────────────
+#
+# What the page shows beside copies of one video (Review, Compare, Duplicates): which is best
+# on each fact, and which one to keep. Advice only: the pipeline decides with
+# duplicate_verdict(), whatever the preference.
+
+PREFER_QUALITY = "quality"
+PREFER_SIZE = "size"
+PREFERENCES = (PREFER_QUALITY, PREFER_SIZE)
+
+# The facts a copy can be best on, as the page names their rows.
+RESOLUTION, BIT_DEPTH, LENGTH, SIZE = "resolution", "bit_depth", "length", "size"
+SUBTITLES, FRAME_RATE, VIDEO_BITRATE, AUDIO = "subtitles", "frame_rate", "video_bitrate", "audio"
+
+LENGTH_MARGIN = 1.0         # seconds: encodes round the length
+FPS_MARGIN = 1.0            # 29.97 against 30 is the same thing
+BITRATE_MARGIN = 1.1        # this much higher, at the same codec and height, means less compression
+SIZE_MARGIN = 0.98          # a file must be under this share of another to count as smaller
+SIZE_FLOOR = 720            # PREFER_SIZE suggests nothing below this rung when a copy reaches it
+
+# How a suggestion names what the copy wins on, in the order the facts are weighed.
+_WINS = {
+    BIT_DEPTH: "higher bit depth", FRAME_RATE: "higher frame rate",
+    VIDEO_BITRATE: "higher video bitrate", AUDIO: "more audio", SUBTITLES: "has subtitles",
+}
+
+
+@dataclass(frozen=True)
+class Copy:
+    """One copy's facts: the database's, then ffprobe's (`probed`; unknown without it)."""
+
+    height: int = 0
+    bit_depth: int = 8
+    duration: float = 0.0
+    size: int = 0
+    has_sub: bool = False
+    named: bool = False                  # a complete People - Title - Collection name
+    probed: bool = False
+    video_codec: str = ""
+    fps: float | None = None
+    video_bitrate: int | None = None     # measured; an estimate says too little to compare
+    audio_tracks: int = 0
+    audio_channels: int = 0              # of the widest track
+
+
+@dataclass(frozen=True)
+class Judgement:
+    suggested: int | None                # which copy to keep; None: a person has to say
+    why: str                             # why that one, or why none
+    best: list[list[str]]                # for each copy, the facts it's best on
+
+
+def _rung(c: Copy) -> int:
+    return resolution_height(resolution_label(c.height))
+
+
+def _beats(fact: str, a: Copy, b: Copy) -> bool:
+    """Whether *a* is clearly better than *b* on one fact. Unknown never beats, nor is beaten.
+
+    The facts from ffprobe only hint at quality, so they're compared sparingly. Codec,
+    container and the overall bitrate aren't facts here at all: HEVC at half the bitrate of
+    H.264 can look the same, and the overall bitrate is just size over length."""
+    match fact:
+        case "resolution":
+            return _rung(a) > _rung(b) > 0
+        case "bit_depth":
+            return a.bit_depth > b.bit_depth
+        case "length":
+            return a.duration > b.duration + LENGTH_MARGIN and b.duration > 0
+        case "size":
+            return 0 < a.size < b.size * SIZE_MARGIN
+        case "subtitles":
+            return a.has_sub and not b.has_sub
+        case "frame_rate":
+            return a.fps is not None and b.fps is not None and a.fps > b.fps + FPS_MARGIN
+        case "video_bitrate":
+            return (a.video_bitrate is not None and b.video_bitrate is not None
+                    and a.video_codec == b.video_codec and a.height == b.height
+                    and a.video_bitrate > b.video_bitrate * BITRATE_MARGIN)
+        case "audio":
+            # More tracks or a wider one, and not fewer of the other.
+            return (a.probed and b.probed and a.audio_tracks >= b.audio_tracks
+                    and a.audio_channels >= b.audio_channels
+                    and (a.audio_tracks, a.audio_channels) != (b.audio_tracks, b.audio_channels))
+        case _:
+            raise ValueError(f"not a fact: {fact}")
+
+
+def _cut_short(copies: list[Copy]) -> list[bool]:
+    """Which copies are noticeably shorter than the longest: a different cut, or truncated."""
+    longest = max(c.duration for c in copies)
+    return [0 < c.duration < longest * SHORTER_TOLERANCE for c in copies]
+
+
+def _best_facts(copies: list[Copy], prefer: str) -> list[list[str]]:
+    """The facts that count under *prefer*, for each copy that no other beats on them and that
+    beats at least one. A copy that's cut short is no smaller for it, so it never gets size."""
+    counted = ([SIZE, LENGTH, SUBTITLES] if prefer == PREFER_SIZE else
+               [RESOLUTION, BIT_DEPTH, LENGTH, SUBTITLES, FRAME_RATE, VIDEO_BITRATE, AUDIO])
+    cut = _cut_short(copies)
+    best: list[list[str]] = [[] for _ in copies]
+    for fact in counted:
+        among = [i for i in range(len(copies)) if fact != SIZE or not cut[i]]
+        for i in among:
+            if (not any(_beats(fact, copies[j], copies[i]) for j in among)
+                    and any(_beats(fact, copies[i], copies[j]) for j in among)):
+                best[i].append(fact)
+    return best
+
+
+def _by_quality(copies: list[Copy], pool: list[int]) -> tuple[int | None, str]:
+    """The best-looking copy of *pool* (copies of about the same length), and why."""
+    top_rung = max(_rung(copies[i]) for i in pool)
+    top = [i for i in pool if _rung(copies[i]) == top_rung]
+    if len(top) == 1:
+        return top[0], "higher resolution"
+
+    def wins(i: int, j: int) -> list[str]:
+        return [f for f in _WINS if _beats(f, copies[i], copies[j])]
+
+    # Drop every copy another is better than without being worse at anything.
+    left = [i for i in top if not any(wins(j, i) and not wins(i, j) for j in top)]
+    if not left or any(wins(i, j) for i in left for j in left):
+        return None, "Too close to call: each is better at something"
+    if len(left) == 1:
+        won = {f for j in top if j != left[0] for f in wins(left[0], j)}
+        return left[0], ", ".join(text for f, text in _WINS.items() if f in won)
+
+    # As good as each other on everything known. The smaller file wins only when enough is
+    # known to say its size isn't lost quality.
+    sizes = [copies[i].size for i in left]
+    near = [i for i in left if copies[i].size * SIZE_MARGIN <= min(sizes)]
+    if min(sizes) <= 0:
+        return None, "Too close to call: a file's size isn't known"
+    if len(near) < len(left):
+        known = [copies[i] for i in left]
+        if (any(c.video_bitrate is None for c in known)
+                or len({c.video_codec for c in known}) > 1):
+            return None, "Too close to call: they differ in size, but not clearly in quality"
+        if len(near) == 1:
+            return near[0], "as good, and a smaller file"
+    named = [i for i in near if copies[i].named]
+    if len(named) == 1:
+        return named[0], "as good, and the one with a full name"
+    return None, "Nothing to choose between them"
+
+
+def _by_size(copies: list[Copy], pool: list[int]) -> tuple[int | None, str]:
+    """The smallest copy of *pool*, never one under SIZE_FLOOR when some copy reaches it."""
+    if any(_rung(c) >= SIZE_FLOOR for c in copies):
+        pool = [i for i in pool if _rung(copies[i]) >= SIZE_FLOOR]
+        if not pool:
+            return None, f"Too close to call: the longest copy is under {SIZE_FLOOR}p"
+    smallest = min(copies[i].size for i in pool)
+    if smallest <= 0:
+        return None, "Too close to call: a file's size isn't known"
+    near = [i for i in pool if copies[i].size * SIZE_MARGIN <= smallest]
+    if len(near) > 1:
+        return _by_quality(copies, near)
+    cut = _cut_short(copies)
+    why = "smallest full-length file" if any(cut) else "smallest file"
+    if any(0 < c.size < smallest and not cut[i] for i, c in enumerate(copies)):
+        why += f" at {SIZE_FLOOR}p or better"
+    return near[0], why
+
+
+def judge(copies: list[Copy], prefer: str = PREFER_QUALITY, different: bool = False) -> Judgement:
+    """Which of two or more copies of one video to keep, why, and what each is best at.
+
+    Nothing is suggested when it isn't clear: `why` then says what stands in the way. Length
+    comes first whatever the preference, since a copy that's cut short is never the better
+    one. *different*: the fingerprints say some of them show different pictures."""
+    best = _best_facts(copies, prefer)
+    if different:
+        return Judgement(None, "Their pictures differ: they may be different videos", best)
+    if any(c.duration <= 0 for c in copies):
+        return Judgement(None, "Too close to call: a copy's length isn't known", best)
+    cut = _cut_short(copies)
+    pool = [i for i in range(len(copies)) if not cut[i]]
+    if prefer == PREFER_SIZE:
+        suggested, why = _by_size(copies, pool)
+    elif max(map(_rung, copies)) > max(_rung(copies[i]) for i in pool):
+        return Judgement(None, "Too close to call: the higher-resolution copy is shorter", best)
+    elif len(pool) == 1:
+        suggested, why = pool[0], "the longest copy"
+    else:
+        suggested, why = _by_quality(copies, pool)
+    if suggested is not None:
+        if any(cut) and len(pool) > 1 and "full-length" not in why:
+            why += ", full length"
+        if not copies[suggested].has_sub and any(c.has_sub for c in copies):
+            why += "; it has no subtitles, another copy does"
+    return Judgement(suggested, why[:1].upper() + why[1:], best)
+
+
 # ── Content fingerprints ──────────────────────────────────────────────
 #
 # A fingerprint is FP_FRAMES difference hashes ("dHash") of frames at fixed fractions of the
