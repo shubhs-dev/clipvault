@@ -16,6 +16,7 @@ FOLDER gets:
   bin/       a fake yt-dlp (titles and "downloads" come from here, never the network) and a
              stand-in aria2c
   samples/   the clip the fake yt-dlp hands out
+  trash/     where this clipvault's "Move to Trash" puts files (never the real Trash)
 
 Then it prints how to start clipvault on it and the Vite dev server. Needs ffmpeg.
 """
@@ -196,7 +197,7 @@ def main() -> None:
             sys.exit(f"{folder} isn't empty and wasn't made by dev-library; pick another folder")
         if not args.fresh:
             sys.exit(f"{folder} already has a dev library; add -f/--fresh to make it again")
-        for name in ("library", "config", "bin", "samples", "downloads"):
+        for name in ("library", "config", "bin", "samples", "downloads", "trash"):
             shutil.rmtree(folder / name, ignore_errors=True)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / MARKER).write_text("made by clipvault's scripts/dev-library\n", encoding="utf-8")
@@ -227,7 +228,9 @@ def main() -> None:
     aria2c.chmod(0o755)
     config.set_password(PASSWORD, conf)
 
-    env = f"CLIPVAULT_CONFIG_DIR='{conf}' PATH='{bin_dir}':\"$PATH\""
+    own_trash = Path(__file__).resolve().parent.parent / "tests" / "own_trash"
+    env = (f"CLIPVAULT_CONFIG_DIR='{conf}' CLIPVAULT_TEST_TRASH='{folder / 'trash'}' "
+           f"PYTHONPATH='{own_trash}' PATH='{bin_dir}':\"$PATH\"")
     links = "\n".join(f"  https://devtube.example/watch/{slug}" for slug in TITLES)
     print(f"""
 Made a dev library in {folder} ({time.monotonic() - started:.0f} s).

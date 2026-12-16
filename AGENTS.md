@@ -109,7 +109,7 @@ no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
   `--max-download-limit` it's started with, resumes a `.part`, and logs each start.
 - `tests/test_integration.py` runs the real command as a subprocess on throwaway folders
   (`run_cli`, `make_video`, `clip`, `sandbox_env` in `conftest.py`): videos are generated with
-  ffmpeg, `HOME` points into the tmp dir so nothing reaches the real Trash, and a missing binary
+  ffmpeg, each test has a Trash of its own (`tests/own_trash`; a changed `HOME` doesn't move macOS's), and a missing binary
   skips the test via `needs()`. Downloads use a fake `yt-dlp` (POSIX only), never the network.
 - Don't touch a real library in tests or by hand: it is on the owner's server Mac, on an
   external disk. Nor the real config folder (`~/Library/Application Support/clipvault`): an

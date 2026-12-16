@@ -191,8 +191,8 @@ A busy port is `EADDRINUSE` (`port_busy`).
 `yt-dlp` (POSIX only); the event stream, shutdown and a garbled request use a real socket.
 `tests/test_auth.py` covers the login and the app's routes (the `built_app` fixture stands in
 for the build). `tests/test_e2e.py` is the Playwright test: a real `clipvault` process on a dev
-library (`scripts/dev-library`) with a throwaway config folder, a fake `yt-dlp` and `HOME` in the
-tmp dir, driven through the built app (login, add a download, rename, decide a Review item). It
+library (`scripts/dev-library`) with a throwaway config folder, a fake `yt-dlp` and a Trash of
+its own, driven through the built app (login, add a download, rename, decide a Review item). It
 skips without a build or Playwright; run it with `uv run --with playwright pytest
 tests/test_e2e.py` (CI doesn't install it); `CHROMIUM_PATH` picks the browser binary.
 

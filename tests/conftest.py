@@ -1,12 +1,13 @@
 """Shared helpers for the test suite.
 
 Unit tests import `clipvault` directly. Integration tests run the real command as a
-subprocess (`python -m clipvault.cli`) against throwaway folders, with HOME pointed into the
-test's tmp dir so anything sent to the Trash lands there too.
+subprocess (`python -m clipvault.cli`) against throwaway folders. Anything either sends to the
+Trash lands in the test's tmp dir (`own_trash`), never in the real one.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -17,6 +18,7 @@ from pathlib import Path
 import pytest
 
 FIXTURES = Path(__file__).parent / "fixtures"
+OWN_TRASH = Path(__file__).parent / "own_trash"
 
 
 def load_fixture(name: str) -> list[dict]:
@@ -31,6 +33,21 @@ def private_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("CLIPVAULT_CONFIG_DIR", str(folder))
     monkeypatch.delenv("CLIPVAULT_HOSTS", raising=False)
     return folder
+
+
+@pytest.fixture(autouse=True)
+def own_trash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The Trash of this test: a folder in its tmp dir, for the test itself and for every
+    process it starts (`own_trash/send2trash.py`, ahead of the real package on PYTHONPATH)."""
+    trash = tmp_path / "own-trash"
+    monkeypatch.setenv("CLIPVAULT_TEST_TRASH", str(trash))
+    monkeypatch.setenv("PYTHONPATH", str(OWN_TRASH))
+    spec = importlib.util.spec_from_file_location("own_send2trash", OWN_TRASH / "send2trash.py")
+    assert spec and spec.loader
+    stand_in = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(stand_in)
+    monkeypatch.setattr("send2trash.send2trash", stand_in.send2trash)
+    return trash
 
 
 @pytest.fixture
@@ -93,9 +110,8 @@ def needs(*tools: str):
 
 @pytest.fixture
 def sandbox_env(tmp_path: Path) -> dict[str, str]:
-    """Environment for a command run: HOME/XDG dirs inside tmp_path, so a trashed file
-    goes to a Trash inside the test folder rather than the real one, and no colour codes
-    so output can be matched as plain text."""
+    """Environment for a command run: HOME/XDG dirs inside tmp_path, and no colour codes so
+    output can be matched as plain text."""
     home = tmp_path / "home"
     home.mkdir()
     env = dict(os.environ)

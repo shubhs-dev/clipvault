@@ -21,9 +21,7 @@ def _files(root):
 
 
 @pytest.fixture
-def library(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))      # the Trash stays in the test
-    (tmp_path / "home").mkdir()
+def library(tmp_path):
     root = tmp_path / "lib"
     rows = {
         "Lakes/Alice, Bob - Day 1 - Lakes [1080p].mp4": dict(height=1080, size=900),
