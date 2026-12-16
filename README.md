@@ -331,6 +331,10 @@ Trash after one confirmation that lists them (nothing goes if the copy to keep i
 any more); **Keep both** (or **Keep all**) leaves them, and the set is listed again only if
 another copy joins it. Files waiting in Review aren't listed here.
 
+**Compare frames**, under the copies in Review, Compare and Duplicates, shows the same second of
+each at its own resolution, in one spot: press the picture to flip to the next copy, step through
+twelve moments, and switch to full size to look at a detail.
+
 **Review on the page** — the **Review** tab (with a count when anything is waiting) shows each
 file parked in `_review/` beside the library copy it was compared with: what differs between
 them (everything with **Show all details**), the better value ticked, and which copy it suggests

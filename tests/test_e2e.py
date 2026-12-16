@@ -259,6 +259,15 @@ def test_keep_one_of_a_duplicate_set(page, clipvault):
     card = page.get_by_role("region", name="Tram Ride")
     expect(card.get_by_role("columnheader")).to_have_count(3)
     expect(card.get_by_role("columnheader", name=keep.name)).to_contain_text("Suggested")
+    # Compare frames: each copy's own frame, flipped in place.
+    card.get_by_role("button", name="Compare frames").click()
+    frames = page.get_by_role("dialog", name="Compare frames")
+    expect(frames.get_by_role("img", name=re.compile("^Copy 1 at"))).to_be_visible()
+    frames.get_by_role("button", name="Show the next copy").click()
+    expect(frames.get_by_role("img", name=re.compile("^Copy 2 at"))).to_be_visible()
+    expect(frames.get_by_role("img", name=re.compile("^Copy 1 at"))).to_have_count(0)
+    page.keyboard.press("Escape")
+    expect(frames).to_have_count(0)
     card.get_by_role("button", name=f"Keep only {keep.name}").click()
     dialog = page.get_by_role("alertdialog")
     for file in others:

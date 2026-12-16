@@ -303,6 +303,15 @@ class Library:
         hover preview — the frames the fingerprint is made from."""
         return self._image(path, strip=True)
 
+    def frame(self, path: str, at: float) -> bytes:
+        """The frame *at* seconds in, at the file's own resolution, for comparing copies."""
+        _, file = self._known(path)
+        with self._thumbs:
+            data = index.full_frame(file, at)
+        if data is None:
+            raise LibraryError("ffmpeg couldn't read a frame there")
+        return data
+
     def open(self, path: str, reveal: bool = False) -> None:
         """Play the file in its default app, or show it in Finder."""
         _, file = self._known(path)

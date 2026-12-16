@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Images } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { Judgement, Video } from '@/api/models'
 import { Thumbnail } from '@/components/thumbnail'
@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { factRows, mainRows } from './facts'
+import { FrameCompare } from './frame-compare'
 
 export interface CopyColumn {
   label: string
@@ -26,11 +27,12 @@ interface CopyCompareProps {
  * Copies of one video side by side: a column each and a row per fact, so a fact lines up across
  * them however its values wrap. ✓ marks the best on a fact and "Suggested" the copy worth
  * keeping, both the server's, under the copy preference. It opens on what differs; Show all
- * details has the rest. On phones a row's label sits above its values, and more copies than fit
+ * details has the rest, and Compare frames the same moment of each copy. On phones a row's label sits above its values, and more copies than fit
  * scroll sideways.
  */
 export function CopyCompare({ copies, judgement }: CopyCompareProps) {
   const [all, setAll] = useState(false)
+  const [frames, setFrames] = useState(false)
   const rows = factRows(copies.map((c) => c.video))
   const main = mainRows(rows)
   const shown = all ? rows : main
@@ -104,11 +106,20 @@ export function CopyCompare({ copies, judgement }: CopyCompareProps) {
           )}
         </div>
       </div>
-      {rows.length > main.length && (
-        <Button type="button" variant="ghost" size="sm" className="-ml-2 self-start" aria-expanded={all} onClick={() => setAll(!all)}>
-          {all ? 'Show only what differs' : 'Show all details'}
-        </Button>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {copies.length > 1 && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setFrames(true)}>
+            <Images data-icon="inline-start" aria-hidden />
+            Compare frames
+          </Button>
+        )}
+        {rows.length > main.length && (
+          <Button type="button" variant="ghost" size="sm" aria-expanded={all} onClick={() => setAll(!all)}>
+            {all ? 'Show only what differs' : 'Show all details'}
+          </Button>
+        )}
+      </div>
+      {frames && <FrameCompare copies={copies} onClose={() => setFrames(false)} />}
     </div>
   )
 }

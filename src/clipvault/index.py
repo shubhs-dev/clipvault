@@ -210,6 +210,15 @@ def _single_thumb(file: Path, at: float, thumb: Path, runner: Runner) -> bool:
     return False
 
 
+def full_frame(file: Path, at: float) -> bytes | None:
+    """The frame *at* seconds in as a JPEG at the video's own resolution, for comparing copies
+    by eye; None if there's nothing to read there. Never cached: big, and looked at once."""
+    return Runner().run(["ffmpeg", "-v", "error", "-nostdin", *_seek(at, file), "-map", "0:v:0",
+                         "-frames:v", "1", "-vf", "setsar=1", "-c:v", "mjpeg", "-pix_fmt",
+                         "yuvj420p", "-q:v", "2", "-f", "image2pipe", "pipe:1"],
+                        timeout=60) or None
+
+
 def _render_slowly(file: Path, duration: float, thumb: Path | None, strip: Path | None,
                    runner: Runner, work: Path) -> str:
     """render(), a frame at a time: for files whose recorded length overshoots their real

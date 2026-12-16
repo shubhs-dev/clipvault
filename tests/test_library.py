@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import http.client
 import json
+import subprocess
 from urllib.parse import quote
 
 import pytest
@@ -310,6 +311,26 @@ def test_thumbnails_are_made_once_and_cached(client, library, make_video):
     assert client("GET", "/api/thumb?path=" + quote("Odd name.mp4"))[0] == 404
 
 
+@needs("ffmpeg", "ffprobe")
+def test_a_frame_comes_at_the_videos_own_resolution_and_is_not_kept(client, library, make_video):
+    name = "Peaks/Dee - Real - Peaks.mp4"
+    video = make_video(library / name, "1280x720", seconds=2, bit10=True)
+    with LibraryDB.open(library) as db:
+        db.upsert(Video(path=name, duration=2.0, size=video.stat().st_size))
+    url = "/api/frame?path=" + quote(name)
+    status, early = client("GET", url + "&at=0.2")
+    assert status == 200 and early[:2] == b"\xff\xd8"
+    size = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height",
+                           "-of", "csv=p=0", "-"], input=early, capture_output=True, check=True)
+    assert size.stdout.split() == [b"1280,720"]
+    assert client("GET", url + "&at=1.5")[1] != early
+    assert not list(library.glob(".clipvault-cache/thumbs/*.jpg"))
+    assert client("GET", url + "&at=99")[0] == 404            # past the end
+    assert client("GET", "/api/frame?path=" + quote("Odd name.mp4"))[0] == 404
+    for bad in ("-1", "nan", "inf", "x"):
+        assert client("GET", url + "&at=" + bad)[0] == 400, bad
+
+
 # ── the review queue ───────────────────────────────────────────────────
 
 PARKED = "_review/Alice - Parked - Lakes.mp4"
@@ -601,6 +622,7 @@ HUGE_ID = 99999999999999999999999
     ("GET", f"/api/library/video?id={HUGE_ID}", None),
     ("GET", f"/api/thumb?id={HUGE_ID}", None),
     ("GET", f"/api/strip?id={HUGE_ID}", None),
+    ("GET", f"/api/frame?id={HUGE_ID}", None),
     ("GET", f"/api/library/download?id={HUGE_ID}", None),
     ("POST", "/api/library/rename", {"id": HUGE_ID, "people": "A", "title": "B", "collection": "C"}),
     ("POST", "/api/library/trash", {"id": HUGE_ID}),

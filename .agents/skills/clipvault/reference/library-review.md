@@ -135,6 +135,11 @@ neither track count nor widest channel count is lower. Never codec, container or
 - `Library.prepare` runs renders with at most two ffmpeg runs at once across page requests and
   the background indexer. A page request for a missing thumbnail makes only that one frame
   (`make_thumbnail`), so a first browse isn't held up by whole renders.
+- `GET /api/frame?id=ID&at=SECONDS` (`Library.frame`, `full_frame`) is one frame at the file's own
+  resolution, for the page's Compare frames. It takes one of the same two ffmpeg turns and is
+  never cached: big, and looked at once. The page asks every copy for the same second
+  (`components/copies/frames.ts`), not the same share of its length, which would drift between
+  copies a moment longer or shorter.
 - **`Indexer`** is the page's background worker: a daemon thread with a killable `Runner`, low
   priority via `nice` (`preexec_fn` isn't thread-safe). It skips a pass while the disk is
   unplugged and doesn't retry an unreadable file in the same run. `clipvault -I` is the same pass in
