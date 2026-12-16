@@ -120,6 +120,8 @@ export const endpoints = {
   /** The files that look like one video, a page of whole sets at a time. */
   duplicates: (query: DuplicatesQuery = {}) => unwrap(client.GET('/api/library/duplicates', { params: { query } })),
   dismissDuplicates: (ids: number[]) => unwrap(client.POST('/api/library/duplicates/dismiss', { body: { ids } })),
+  /** Takes back a dismissal of exactly this set. */
+  restoreDuplicates: (ids: number[]) => unwrap(client.POST('/api/library/duplicates/restore', { body: { ids } })),
   dismissParts: (ids: number[]) => unwrap(client.POST('/api/library/parts/dismiss', { body: { ids } })),
   mergePlan: (ids: number[]) => unwrap(client.POST('/api/library/merge/plan', { body: { ids } })),
   queueMerge: (body: { ids: number[]; people: string; title: string; collection: string }) =>
@@ -128,8 +130,8 @@ export const endpoints = {
     unwrap(client.POST('/api/library/rename', { body: { id, ...fields } })),
   trash: (id: number) => unwrap(client.POST('/api/library/trash', { body: { id } })),
   /** Each to the Trash, one result per id; one that can't go doesn't stop the rest. */
-  trashMany: (ids: number[]) =>
-    unwrap(client.POST('/api/library/trash-many', { body: { ids } })).then((r) => r.results),
+  trashMany: (ids: number[], keep?: number) =>
+    unwrap(client.POST('/api/library/trash-many', { body: { ids, keep } })).then((r) => r.results),
   /** Run on the Mac itself: the server refuses both from any other Host. */
   open: (id: number) => unwrap(client.POST('/api/library/open', { body: { id } })),
   reveal: (id: number) => unwrap(client.POST('/api/library/reveal', { body: { id } })),

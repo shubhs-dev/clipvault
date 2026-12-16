@@ -314,6 +314,7 @@ class IdsIn(Body):
 
 class TrashManyIn(Body):
     ids: list[int] = Field(min_length=1, max_length=TRASH_MANY_LIMIT)
+    keep: int | None = None      # the copy these lose to: nothing goes unless it's there
 
 
 class MergeIn(IdsIn):
@@ -1030,6 +1031,13 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         lib.dismiss_duplicates(body.ids)
         return {"ok": True}
 
+    @api.post("/api/library/duplicates/restore", response_model=schemas.OkOut)
+    def restore_duplicates(body: IdsIn) -> dict[str, Any]:
+        """Take back a dismissal of exactly these `ids`; nothing to take back is fine."""
+        in_range(*body.ids)
+        lib.restore_duplicates(body.ids)
+        return {"ok": True}
+
     @api.post("/api/library/parts/dismiss", response_model=schemas.OkOut)
     def dismiss_parts(body: IdsIn) -> dict[str, Any]:
         in_range(*body.ids)
@@ -1111,9 +1119,12 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     @api.post("/api/library/trash-many", response_model=schemas.TrashManyOut)
     def trash_many(body: TrashManyIn) -> dict[str, Any]:
         """Move several videos to the Trash (never deleted), each as /api/library/trash
-        would; one that can't go is reported in its result and the others still go."""
+        would; one that can't go is reported in its result and the others still go. With
+        `keep` (the copy they lose to), a 409 and nothing goes when its file isn't there."""
         in_range(*body.ids)
-        return {"results": lib.trash_many(body.ids)}
+        if body.keep is not None:
+            in_range(body.keep)
+        return {"results": lib.trash_many(body.ids, body.keep)}
 
     app.include_router(api)
 

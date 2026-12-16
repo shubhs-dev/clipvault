@@ -18,8 +18,8 @@ The backend is a clipvault on 8642. Develop against a fake library, never the re
 uv run scripts/dev-library ~/tmp/clipvault-dev      # from the repo root; -f/--fresh remakes it
 ```
 
-It makes ffmpeg clips with realistic names in a few collection folders (a duplicate pair, a
-picture match under another name, a two-part set, a badly named clip, a Review item, a new
+It makes ffmpeg clips with realistic names in a few collection folders (a duplicate pair and a
+set of three, a picture match under another name, a two-part set, a badly named clip, a Review item, a new
 file in the root for the pipeline), downloads in every finished state, a fake `yt-dlp` (titles
 and downloads without the network; a link with `fail` fails, `slow` takes a minute), and a
 throwaway `CLIPVAULT_CONFIG_DIR` with a password, and a `trash/` folder that stands in for the
@@ -145,7 +145,9 @@ the project's TypeScript 6.
   stop the click, and on hover preview it in a `HoverCard`: how many videos, the first three; the
   selection checkbox is a sibling), `video-menu.tsx` (right-click or long press on a card or
   list row: details, select, open / Show in Finder or download, filter by its people or
-  collection, Move to Trash… with the usual confirm), `duplicates.tsx` (sets with why, "Not the same video"), `parts-view.tsx` (sets,
+  collection, Move to Trash… with the usual confirm), `duplicates.tsx` (its own query, a page of whole sets: each set's copies in a `CopyCompare`, keep one and
+  trash the rest through `trash-many` with `keep`, or keep them all with an Undo; ffprobe's facts
+  are asked for once a card is near the screen, `hooks/use-near.ts`), `parts-view.tsx` (sets,
   "Not parts", Merge), `merge-dialog.tsx` (wide, two columns from `md`: parts in join
   order and concatvid's notes on the left, saved-as and the name form on the right; the body
   scrolls between a fixed header and a pinned `DialogFooter`, so Merge stays in view), `video-dialog.tsx` (details, Open and Show in Finder when `/api/me`
@@ -190,11 +192,12 @@ the project's TypeScript 6.
     from `FILTER_FROM` (10). A list that is the page (Library, the download queue, Review)
     pages or tabs instead; search results are capped. A new list gets one of these, never an
     endless scroll.
-  - `components/copies/`: copies of one video side by side, for Review and Compare.
+  - `components/copies/`: copies of one video side by side, for Review, Compare and Duplicates.
     `copy-compare.tsx` is the table (a column per copy, a row per fact, so rows stay level
     however values wrap; it opens on what differs), `facts.ts` words the facts. ⚠️ The ticks, the
     suggestion and its reason come from the server (`Judgement`), never from the page.
-    `keep-only.tsx` is the button under a copy with its confirm; `preference.tsx` the choice of
+    `keep-only.tsx` is the button under a copy with its confirm; `use-trash-many.ts` trashes
+    several and says which stayed; `preference.tsx` the choice of
     what to prefer, which `events.ts` refetches Review and the Library for when it changes.
   - `components/confirm-dialog.tsx`: "preview, then confirm" for anything that changes files;
     stays open with the error if the action fails.

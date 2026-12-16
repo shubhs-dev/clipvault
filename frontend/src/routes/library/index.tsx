@@ -14,7 +14,7 @@ import { humanSize } from '@/lib/format'
 import { rememberLibrarySearch } from '@/lib/library-memory'
 import { LIBRARY_TAB_LABEL, LIBRARY_TABS } from '@/lib/tabs'
 import { CardGrid, type GridSize } from './card-grid'
-import { DuplicateGroups } from './duplicates'
+import { DuplicatesView } from './duplicates'
 import { FilterBar } from './filters'
 import { OnTheWayButton } from './in-progress'
 import { useLayout } from './layout'
@@ -23,7 +23,7 @@ import { LoadMore } from './load-more'
 import { CompareDialog } from './compare-dialog'
 import { MergeDialog, type MergeRequest } from './merge-dialog'
 import { PartsView } from './parts-view'
-import { toQuery, type FilterPatch, type Sort } from './search'
+import { isList, toQuery, type FilterPatch, type Sort } from './search'
 import { SelectionBar } from './selection-bar'
 import { VideoCard } from './video-card'
 import { VideoDialog } from './video-dialog'
@@ -39,9 +39,7 @@ export function LibraryPage() {
   const view = search.view ?? 'all'
 
   const [layout, setLayout] = useLayout()
-  // Duplicates stay grouped in grids; a list choice shows them at the medium size.
-  const gridSize: GridSize = layout === 'list' ? 'm' : (layout.slice(5) as GridSize)
-  const listed = view === 'all' || view === 'unnamed'
+  const listed = isList(view)
 
   const [merge, setMerge] = useState<MergeRequest | null>(null)
   // Two ticked videos open side by side.
@@ -52,7 +50,7 @@ export function LibraryPage() {
   // Remembered for the nav links, so coming back finds the same tab, sort and filters.
   useEffect(() => rememberLibrarySearch(search), [search])
 
-  const library = useLibrary(toQuery(search))
+  const library = useLibrary(toQuery(search), listed)
   const pages = library.data?.pages ?? []
   const last = pages.at(-1)
   const videos = pages.flatMap((p) => p.videos)
@@ -94,6 +92,15 @@ export function LibraryPage() {
   let body: ReactNode
   if (view === 'parts')
     body = <PartsView onOpen={open} onMerge={(group: PartGroup) => setMerge({ members: group.members, gaps: group.gaps })} />
+  else if (view === 'duplicates')
+    body = (
+      <DuplicatesView
+        q={search.q}
+        sort={search.sets ?? 'space'}
+        onSort={(sets) => change({ sets: sets === 'space' ? undefined : sets }, { replace: true })}
+        onOpen={open}
+      />
+    )
   else if (library.isPending) body = <Skeleton className="h-40 w-full" />
   else if (library.error) body = <p className="text-destructive text-sm">{library.error.message}</p>
   else
@@ -105,7 +112,7 @@ export function LibraryPage() {
         {videos.length === 0 ? (
           <EmptyState
             icon={SearchX}
-            title={filtered ? 'Nothing matches' : view === 'duplicates' ? 'No duplicates' : view === 'unnamed' ? 'Nothing badly named' : 'No videos yet'}
+            title={filtered ? 'Nothing matches' : view === 'unnamed' ? 'Nothing badly named' : 'No videos yet'}
             description={filtered ? 'No video here matches the search and filters.' : undefined}
           >
             {filtered && (
@@ -114,8 +121,6 @@ export function LibraryPage() {
               </Button>
             )}
           </EmptyState>
-        ) : view === 'duplicates' ? (
-          <DuplicateGroups videos={videos} onOpen={open} isSelected={isPicked} onSelect={select} size={gridSize} />
         ) : layout === 'list' ? (
           <VideoTable
             videos={videos}
@@ -128,7 +133,7 @@ export function LibraryPage() {
             onSort={(patch) => change(patch)}
           />
         ) : (
-          <CardGrid label="Videos" size={gridSize}>
+          <CardGrid label="Videos" size={layout.slice(5) as GridSize}>
             {videos.map((v) => (
               <VideoCard
                 key={v.path}
@@ -177,7 +182,7 @@ export function LibraryPage() {
           ))}
         </PageTabs>
 
-        {picked.size > 0 && view !== 'parts' && (
+        {picked.size > 0 && listed && (
           <SelectionBar
             picked={picked}
             onClear={unpick}

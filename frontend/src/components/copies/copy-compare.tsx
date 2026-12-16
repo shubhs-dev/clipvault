@@ -1,6 +1,5 @@
 import { Check } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Link } from '@tanstack/react-router'
 import type { Judgement, Video } from '@/api/models'
 import { Thumbnail } from '@/components/thumbnail'
 import { Badge } from '@/components/ui/badge'
@@ -11,8 +10,8 @@ import { factRows, mainRows } from './facts'
 export interface CopyColumn {
   label: string
   video: Video
-  /** A link to the video in the Library. */
-  link?: boolean
+  /** A link to the video, under its name. */
+  link?: ReactNode
   /** The button under this copy: keep it. */
   action?: ReactNode
 }
@@ -53,7 +52,7 @@ export function CopyCompare({ copies, judgement }: CopyCompareProps) {
                 <div key={label} role="columnheader" className="flex min-w-0 flex-col gap-2 pb-1 text-left">
                   <span className="text-muted-foreground text-xs font-medium uppercase">{label}</span>
                   <Thumbnail video={video} className="w-full" />
-                  <span className="text-sm font-medium break-all">{video.filename}</span>
+                  <span className="text-sm font-medium wrap-anywhere">{video.filename}</span>
                   {/* Under the name, so the thumbnails stay level. */}
                   {suggested && (
                     <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
@@ -61,16 +60,7 @@ export function CopyCompare({ copies, judgement }: CopyCompareProps) {
                       {judgement.why}.
                     </span>
                   )}
-                  {link && video.id != null && (
-                    <Button
-                      size="xs"
-                      variant="link"
-                      className="self-start px-0"
-                      render={<Link to="/library" search={{ video: video.id }} />}
-                    >
-                      Open in the library
-                    </Button>
-                  )}
+                  {link}
                 </div>
               )
             })}
@@ -78,7 +68,8 @@ export function CopyCompare({ copies, judgement }: CopyCompareProps) {
           {shown.map((row) => (
             <div key={row.label} role="row" className="contents text-xs">
               <span role="rowheader" className="text-muted-foreground col-span-full -mb-1.5 sm:col-span-1 sm:mb-0">
-                {row.label}
+                {/* Stays in view when more copies than fit scroll sideways. */}
+                <span className="sticky left-0">{row.label}</span>
               </span>
               {row.values.map((value, i) => {
                 const best = row.fact !== undefined && (judgement?.best[i]?.includes(row.fact) ?? false)

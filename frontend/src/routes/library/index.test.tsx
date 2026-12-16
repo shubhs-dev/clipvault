@@ -4,7 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { InProgress, LibraryVideo } from '@/api/models'
+import type { InProgress, Video } from '@/api/models'
 import { LIBRARY_MEMORY_KEY, useLibraryLinkSearch } from '@/lib/library-memory'
 import { createQueryClient } from '@/lib/query-client'
 import { libraryVideo, page } from '@/test/fixtures'
@@ -43,13 +43,13 @@ async function renderPage(url = '/library') {
   return router
 }
 
-const videos: LibraryVideo[] = [
+const videos: Video[] = [
   libraryVideo(1, { people: ['Alice', 'Bob'] }),
   libraryVideo(2, { title: 'Clip 2', resolution: '720p', height: 720 }),
   libraryVideo(3),
 ]
 
-let answer: LibraryVideo[]
+let answer: Video[]
 let onTheWay: InProgress[]
 let trashAnswer: () => Response
 beforeEach(() => {

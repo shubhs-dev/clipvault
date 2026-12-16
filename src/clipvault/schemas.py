@@ -473,14 +473,6 @@ class Video(Model):
     media: MediaInfo | None = None
 
 
-class LibraryVideo(Video):
-    # The Duplicates view only: which set, why, and every id in it.
-    group: int | None = None
-    why: str | None = None
-    why_text: str | None = None
-    group_ids: list[int] | None = None
-
-
 class Facet(Model):
     name: str
     count: int
@@ -494,7 +486,7 @@ class LibrarySize(Model):
 class LibraryPage(Model):
     total: int
     offset: int
-    videos: list[LibraryVideo]
+    videos: list[Video]
     sort: str
     desc: bool
     people: list[Facet]
@@ -528,7 +520,7 @@ class CompareOut(Model):
 
 class DuplicateSet(Model):
     ids: list[int]
-    why: str
+    why: Literal["name", "picture", "name+picture", "name, different picture"]
     why_text: str
     videos: list[Video]
     judgement: Judgement         # from the database's facts alone; /compare adds ffprobe's

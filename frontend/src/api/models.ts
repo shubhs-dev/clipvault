@@ -27,7 +27,6 @@ export type NameOut = Schemas['NameOut']
 export type Seen = Schemas['Seen']
 
 export type Video = Schemas['Video']
-export type LibraryVideo = Schemas['LibraryVideo']
 export type LibraryPage = Schemas['LibraryPage']
 export type ReviewItem = Schemas['ReviewItem']
 export type MediaInfo = Schemas['MediaInfo']
@@ -50,6 +49,6 @@ export type MergeNote = Schemas['MergeNote']
 export type Remembered = Schemas['Remembered']
 export type AcceptedSpelling = Schemas['AcceptedSpelling']
 /** The views the server lists (`/api/library?view=`). */
-export type LibraryView = 'all' | 'unnamed' | 'duplicates'
-/** What the Library page can show: those, plus the parts-of-one sets. */
-export type LibraryScreen = LibraryView | 'parts'
+export type LibraryView = 'all' | 'unnamed'
+/** What the Library page can show: those, plus the sets of duplicates and of parts. */
+export type LibraryScreen = LibraryView | 'duplicates' | 'parts'

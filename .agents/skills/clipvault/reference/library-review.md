@@ -71,7 +71,10 @@ it. ⚠️ Advice, never a decision: the pipeline goes by `duplicate_verdict` wh
 each with its judgement and the bytes keeping that copy frees (nothing suggested: what keeping
 the largest frees; different pictures: 0). It judges on the database's facts; `/compare` with the
 set's ids adds ffprobe's. Files in Review are left out (they're decided there), though `-D` lists
-them. "Keep all" stores the set in `duplicate_dismissals`, whatever put it together.
+them. "Keep all" stores the set in `duplicate_dismissals`, whatever put it together
+(`/duplicates/dismiss`; `/duplicates/restore` takes it back). "Keep only this" is
+`/api/library/trash-many` with `keep`: ⚠️ nothing goes unless that copy's file is on the disk, so a
+row that's out of date can't cost a set its last copy.
 
 - `core.content_groups` compares every pair of about the same length: seconds on thousands of
   videos. `LibraryDB` keeps its answer while the ids, fingerprints and lengths are the same, and
@@ -84,7 +87,7 @@ them. "Keep all" stores the set in `duplicate_dismissals`, whatever put it toget
 `COMPARE_LIMIT`), for a pair the pipeline didn't catch (Library's selection bar, Compare, with
 exactly two ticked). Each gets the ffprobe facts as Review items do (`_with_media`), plus
 `same_picture` from `core.same_content` over every pair (None when it can't tell for one). The page shows
-Review's sides (`Side`, `facts`) and offers keep one, trash the other through the ordinary
+them as Review does (`CopyCompare`) and offers keep one, trash the other through the ordinary
 `/api/library/trash`, each confirmed; nothing is parked or recorded.
 
 ## Review tab (`Library.decide`)

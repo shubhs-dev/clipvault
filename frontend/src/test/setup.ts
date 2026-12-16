@@ -14,3 +14,6 @@ if (!window.matchMedia) {
       dispatchEvent: () => false,
     }) as MediaQueryList
 }
+
+// Nor pointer capture, which a toast takes when pressed.
+Element.prototype.setPointerCapture ??= () => {}

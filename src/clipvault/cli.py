@@ -124,7 +124,7 @@ Fingerprints only compare videos of nearly the same length (within 2 seconds or 
 used two ways. A file with the same name as a library video but a different picture is never
 swapped in for it: it's parked in _review/. And videos with the same picture but different
 names are listed under Duplicates on the page and by -D — reported only, never moved; on the
-page, "Not the same video" hides a wrong match.
+page, "Keep both" hides a wrong match.
 
 With -A FILE... (adopt), videos you already have in good shape join the library without
 being encoded: each is moved into the root (from anywhere — another disk, a library folder)

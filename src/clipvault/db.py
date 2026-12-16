@@ -750,6 +750,12 @@ class LibraryDB:
             self.conn.execute("INSERT INTO duplicate_dismissals (video_ids, at) VALUES (?, ?)",
                               (json.dumps(sorted(set(video_ids))), _now()))
 
+    def restore_duplicates(self, video_ids: list[int]) -> None:
+        """Undo dismiss_duplicates for exactly this set."""
+        with self.conn:
+            self.conn.execute("DELETE FROM duplicate_dismissals WHERE video_ids = ?",
+                              (json.dumps(sorted(set(video_ids))),))
+
     def duplicate_dismissals(self) -> list[frozenset[int]]:
         return [frozenset(json.loads(r[0]))
                 for r in self.conn.execute("SELECT video_ids FROM duplicate_dismissals")]

@@ -120,30 +120,8 @@ def test_browsing_and_filtering(client):
         "Bob and Alice - Day 1 - Lakes [720p].mp4", "Alice, Bob - Day 1 - Lakes [1080p].mp4"]
     assert client("GET", "/api/library?sort=colour")[0] == 409   # as an unknown view is
     assert client("GET", "/api/library?order=sideways")[0] == 400
-    dupes = client("GET", "/api/library?view=duplicates")[1]["videos"]
-    assert len(dupes) == 2 and {v["group"] for v in dupes} == {0}
     assert client("GET", "/api/library?view=bogus")[0] == 409
     assert client("GET", "/api/library?offset=x")[0] == 400
-
-
-def test_duplicates_say_why_and_a_picture_match_can_be_dismissed(client, library):
-    fp = ",".join(f"{0x0F0F0F0F0F0F0F0F + i:016x}" for i in range(12))
-    with LibraryDB.open(library) as db:
-        for path in ("Peaks/Carol - Summit - Peaks [720p Restored].mp4", "Odd name.mp4"):
-            row = db.get(path)
-            assert row is not None
-            row.duration, row.fingerprint = 300.0, fp
-            db.upsert(row)
-    dupes = client("GET", "/api/library?view=duplicates")[1]["videos"]
-    why = {v["filename"]: (v["why"], v["why_text"], len(v["group_ids"])) for v in dupes}
-    assert why["Odd name.mp4"] == ("picture", "same picture, different names", 2)
-    assert why["Bob and Alice - Day 1 - Lakes [720p].mp4"][0] == "name"
-    ids = next(v["group_ids"] for v in dupes if v["why"] == "picture")
-    assert client("POST", "/api/library/duplicates/dismiss", {"ids": ids})[0] == 200
-    left = client("GET", "/api/library?view=duplicates")[1]["videos"]
-    assert {v["why"] for v in left} == {"name"}
-    assert client("POST", "/api/library/duplicates/dismiss", {"ids": ["x"]})[0] == 400
-    assert client("POST", "/api/library/duplicates/dismiss", {"ids": [ids[0]]})[0] >= 400
 
 
 def test_a_review_item_shows_its_library_copy(client):
@@ -289,6 +267,21 @@ def test_trash_many_keeps_a_file_the_trash_refuses(client, library, monkeypatch)
     assert (library / "Odd name.mp4").read_bytes() == b"x" * 100     # untouched
     with LibraryDB.open(library) as db:
         assert db.get("Odd name.mp4") is not None
+
+
+def test_trash_many_moves_nothing_unless_the_copy_to_keep_is_there(client, library, own_trash):
+    ids = _ids(client)
+    keep, loses = ids[DAY_1], ids[DAY_1_720]
+    (library / DAY_1).rename(library.parent / "moved.mp4")       # gone, but its row isn't
+    status, err = client("POST", "/api/library/trash-many", {"ids": [loses], "keep": keep})
+    assert status == 409 and "copy to keep isn't there" in err["error"]
+    for wrong, code in ((loses, 409), (HUGE_ID, 404), (123456, 409)):
+        assert client("POST", "/api/library/trash-many", {"ids": [loses], "keep": wrong})[0] == code
+    assert (library / DAY_1_720).exists() and not own_trash.exists()
+    (library.parent / "moved.mp4").rename(library / DAY_1)
+    status, data = client("POST", "/api/library/trash-many", {"ids": [loses], "keep": keep})
+    assert status == 200 and data["results"][0]["ok"]
+    assert (library / DAY_1).exists() and (own_trash / DAY_1_720.split("/")[1]).exists()
 
 
 @pytest.mark.parametrize("ids", [[], list(range(1, 502))])
@@ -605,6 +598,7 @@ HUGE_ID = 99999999999999999999999
     ("POST", "/api/library/rename", {"id": HUGE_ID, "people": "A", "title": "B", "collection": "C"}),
     ("POST", "/api/library/trash", {"id": HUGE_ID}),
     ("POST", "/api/library/trash-many", {"ids": [HUGE_ID]}),
+    ("POST", "/api/library/trash-many", {"ids": [1], "keep": HUGE_ID}),
     ("POST", "/api/library/open", {"id": HUGE_ID}),
     ("POST", "/api/library/reveal", {"id": HUGE_ID}),
     ("POST", "/api/library/decide", {"id": HUGE_ID, "keep": "new"}),
@@ -722,6 +716,8 @@ def test_duplicate_sets_suggest_a_copy_and_the_space_it_frees(client, duplicates
     assert later["total"] == 2 and len(later["sets"]) == 1
     assert client("GET", "/api/library/duplicates?sort=colour")[0] == 409
     assert client("GET", "/api/library/duplicates?offset=-1")[0] == 400
+    for ids in (["x"], [summit["ids"][0]]):
+        assert client("POST", "/api/library/duplicates/dismiss", {"ids": ids})[0] >= 400
 
 
 def test_the_copy_preference_changes_the_suggestion_and_is_kept(client, duplicates):
@@ -750,6 +746,9 @@ def test_keep_all_hides_any_set_until_another_copy_joins(client, library, duplic
     assert day["why"] == "name"
     assert client("POST", "/api/library/duplicates/dismiss", {"ids": day["ids"]})[0] == 200
     assert _duplicates(client)["total"] == 1
+    assert client("POST", "/api/library/duplicates/restore", {"ids": day["ids"][::-1]})[0] == 200
+    assert _duplicates(client)["total"] == 2
+    assert client("POST", "/api/library/duplicates/dismiss", {"ids": day["ids"]})[0] == 200
     path = "Old/Alice, Bob - Day 1 - Lakes.mp4"
     (library / "Old").mkdir()
     (library / path).write_bytes(b"x" * 50)

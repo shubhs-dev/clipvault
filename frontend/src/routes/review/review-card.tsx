@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Link } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
@@ -66,7 +67,16 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
               {
                 label: 'In the library',
                 video: copy,
-                link: true,
+                link: copy.id != null && (
+                  <Button
+                    size="xs"
+                    variant="link"
+                    className="self-start px-0"
+                    render={<Link to="/library" search={{ video: copy.id }} />}
+                  >
+                    Open in the library
+                  </Button>
+                ),
                 action: <KeepOnly keep={copy} trash={[item]} onConfirm={() => decide('old')} />,
               },
             ]}
