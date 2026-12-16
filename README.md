@@ -335,6 +335,11 @@ another copy joins it. Files waiting in Review aren't listed here.
 each at its own resolution, in one spot: press the picture to flip to the next copy, step through
 twelve moments, and switch to full size to look at a detail.
 
+**Keys in Review and Duplicates**: `J` and `K` go to the next and previous card (the ringed one),
+`1`, `2`… keep only that copy, counted from the left, `B` keeps them all and `F` compares their
+frames. They press the card's own buttons, so anything that sends a file to the Trash still asks
+first.
+
 **Review on the page** — the **Review** tab (with a count when anything is waiting) shows each
 file parked in `_review/` beside the library copy it was compared with: what differs between
 them (everything with **Show all details**), the better value ticked, and which copy it suggests

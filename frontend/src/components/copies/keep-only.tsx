@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { cn } from '@/lib/utils'
+import { KEEP_ONE } from './card-keys'
 
 interface KeepOnlyProps {
   keep: Video
@@ -24,7 +25,7 @@ export function KeepOnly({ keep, trash, kept = 'The one you keep stays where it 
     <ConfirmDialog
       trigger={
         // Destructive: an outline trigger with a red icon; the red is kept for the confirm.
-        <Button type="button" variant="outline" size="sm" aria-label={`Keep only ${keep.filename}…`}>
+        <Button type="button" variant="outline" size="sm" aria-label={`Keep only ${keep.filename}…`} {...KEEP_ONE}>
           <Trash2 data-icon="inline-start" className="text-destructive" />
           Keep only this…
         </Button>

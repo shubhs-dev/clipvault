@@ -5,6 +5,8 @@ import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { DuplicateSet, Video } from '@/api/models'
 import { useDuplicates } from '@/api/queries'
+import { COPY_CARD, KEEP_ALL } from '@/components/copies/card-keys'
+import { CardKeys } from '@/components/copies/card-keys-hint'
 import { CopyCompare } from '@/components/copies/copy-compare'
 import { KeepOnly } from '@/components/copies/keep-only'
 import { CopyPreferenceSelect } from '@/components/copies/preference'
@@ -73,7 +75,12 @@ export function DuplicatesView({ q, sort, onSort, onOpen }: DuplicatesViewProps)
           <EmptyState icon={Copy} title="No duplicates" description="No two videos look like the same one." />
         )
       ) : (
-        sets.map((set) => <SetCard key={set.ids.join('-')} set={set} onOpen={onOpen} />)
+        <>
+          <CardKeys />
+          {sets.map((set) => (
+            <SetCard key={set.ids.join('-')} set={set} onOpen={onOpen} />
+          ))}
+        </>
       )}
       {hasNextPage && <LoadMore loading={isFetchingNextPage} onLoad={() => void fetchNextPage()} />}
     </>
@@ -96,7 +103,7 @@ function SetCard({ set, onOpen }: { set: DuplicateSet; onOpen: (video: Video) =>
   const frees = kept ? videos.reduce((sum, v) => sum + v.size, 0) - kept.size : set.frees
 
   return (
-    <Card ref={ref} role="region" aria-label={head?.title}>
+    <Card ref={ref} role="region" aria-label={head?.title} {...COPY_CARD} className="focus-within:ring-ring scroll-mt-16 outline-none focus-within:ring-2 dark:focus-within:ring-ring">
       <CardHeader>
         <CardTitle className="break-words">
           {head?.complete ? `${head.people.join(', ')} — ${head.title}` : head?.title}
@@ -161,7 +168,7 @@ function KeepAll({ ids }: { ids: number[] }) {
     },
   })
   return (
-    <Button type="button" variant="outline" size="sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+    <Button type="button" variant="outline" size="sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate()} {...KEEP_ALL}>
       {ids.length === 2 ? 'Keep both' : `Keep all ${ids.length}`}
     </Button>
   )
