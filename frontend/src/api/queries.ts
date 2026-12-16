@@ -44,8 +44,9 @@ export const useReviewCount = () => useLive<number>(keys.reviewCount)
 export const meQuery = queryOptions({ queryKey: keys.me, queryFn: endpoints.me, staleTime: Infinity })
 
 /** The library list, a page at a time: `fetchNextPage` appends the API's next `offset`. The
- * filters are part of the key, so a change starts again from the first page (the old list
- * stays on screen until the new one arrives). */
+ * filters are part of the key, so a change starts again from the first page. Within one view
+ * the old list stays on screen until the new one arrives; a different view starts empty, since
+ * another view's list would pass for this one's (Duplicates can take seconds to work out). */
 export const useLibrary = (query: LibraryQuery) =>
   useInfiniteQuery({
     queryKey: keys.library(query),
@@ -55,7 +56,8 @@ export const useLibrary = (query: LibraryQuery) =>
       const next = last.offset + last.videos.length
       return last.videos.length > 0 && next < last.total ? next : undefined
     },
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) =>
+      (previousQuery?.queryKey[2] as LibraryQuery | undefined)?.view === query.view ? keepPreviousData(previous) : undefined,
   })
 
 export const useLibraryVideo = (id: number) =>
