@@ -41,7 +41,7 @@ function pictureText(same: boolean | null | undefined): string {
  */
 export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialogProps) {
   const queryClient = useQueryClient()
-  const pair = useQuery({ queryKey: keys.compare(a, b), queryFn: () => endpoints.compare(a, b) })
+  const pair = useQuery({ queryKey: keys.compare([a, b]), queryFn: () => endpoints.compare([a, b]) })
   const [first, second] = pair.data?.videos ?? []
 
   const trash = async (video: Video) => {

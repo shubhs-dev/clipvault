@@ -351,3 +351,125 @@ def test_disk_level_follows_the_set_limits():
     warn = core.DiskWarn(low_percent=50, low_gb=0, critical_percent=0, critical_gb=0)
     assert core.disk_level(100 * core.GB, 40 * core.GB, warn) == "low"
     assert core.disk_level(100 * core.GB, 60 * core.GB, warn) == "ok"
+
+
+# ── judging copies side by side ───────────────────────────────────────
+
+def _copy(**facts):
+    """A 720p copy of a 100-second video, as the database knows it."""
+    return core.Copy(**{"height": 720, "size": 9_000_000, "duration": 100.0, **facts})
+
+
+def _probed(**facts):
+    """A 1080p copy ffprobe has read."""
+    return core.Copy(**{"height": 1080, "size": 5_000_000, "duration": 90.0, "probed": True,
+                        "video_codec": "H.264", "fps": 29.97, "video_bitrate": 4_000_000,
+                        "audio_tracks": 1, "audio_channels": 2, **facts})
+
+
+def _best(a, b, prefer="quality"):
+    return core.judge([a, b], prefer).best
+
+
+def test_best_facts_under_each_preference():
+    parked = _copy(height=1080, size=6_000_000, duration=120.0, bit_depth=10, has_sub=True)
+    assert _best(parked, _copy()) == [
+        ["resolution", "bit_depth", "length", "subtitles"], []]
+    # Size counts only for someone who wants smaller files, and quality's facts then don't.
+    small = _copy(size=6_000_000)
+    assert _best(small, _copy(height=1080)) == [[], ["resolution"]]
+    assert _best(small, _copy(height=1080), "size") == [["size"], []]
+
+
+def test_best_facts_leave_out_differences_that_mean_nothing():
+    assert _best(_copy(duration=100.8, size=8_900_000), _copy()) == [[], []]
+    assert _best(_copy(duration=100.8, size=8_900_000), _copy(), "size") == [[], []]
+    assert _best(_copy(height=1088), _copy(height=1080)) == [[], []]     # the same rung
+    assert _best(_probed(fps=30.0), _probed()) == [[], []]
+    assert _best(_probed(fps=60.0), _probed()) == [["frame_rate"], []]
+
+
+def test_video_bitrate_counts_only_at_the_same_codec_and_height():
+    low = _probed(video_bitrate=3_000_000)
+    assert _best(_probed(video_bitrate=6_000_000), low) == [["video_bitrate"], []]
+    assert _best(_probed(video_bitrate=6_000_000, video_codec="HEVC"), low) == [[], []]
+    assert _best(_probed(video_bitrate=6_000_000, height=1088), low) == [[], []]
+    assert _best(_probed(video_bitrate=3_200_000), low) == [[], []]
+    assert _best(_probed(video_bitrate=None), low) == [[], []]           # an estimate
+
+
+def test_audio_counts_only_when_nothing_about_it_is_worse():
+    base, two, surround = _probed(), _probed(audio_tracks=2), _probed(audio_channels=6)
+    assert _best(two, base) == [["audio"], []]
+    assert _best(surround, base) == [["audio"], []]
+    assert _best(two, surround) == [[], []]
+    # Both beat the plain one and neither beats the other, so both are best.
+    assert core.judge([base, two, surround]).best == [[], ["audio"], ["audio"]]
+
+
+def test_a_cut_short_copy_is_not_best_on_size():
+    assert core.judge([_copy(duration=50.0, size=1_000_000), _copy()], "size").best == [
+        [], ["length"]]
+
+
+@pytest.mark.parametrize("prefer, copies, suggested, why", [
+    # Quality: the resolution first, whatever the size.
+    ("quality", [_copy(), _copy(height=1080, size=90_000_000)], 1, "Higher resolution"),
+    ("quality", [_copy(), _copy(height=1080), _copy(height=2160)], 2, "Higher resolution"),
+    # Then what else is better, when nothing is worse.
+    ("quality", [_copy(bit_depth=10), _copy()], 0, "Higher bit depth"),
+    ("quality", [_probed(), _probed(fps=60.0, video_bitrate=8_000_000)], 1,
+     "Higher frame rate, higher video bitrate"),
+    ("quality", [_probed(audio_channels=6), _probed()], 0, "More audio"),
+    ("quality", [_copy(bit_depth=10), _copy(has_sub=True)], None,
+     "Too close to call: each is better at something"),
+    # Three copies: the worst one doesn't stand in the way of choosing between the others.
+    ("quality", [_copy(height=480), _copy(bit_depth=10), _copy()], 1, "Higher bit depth"),
+    ("quality", [_copy(), _copy(bit_depth=10), _copy(has_sub=True)], None,
+     "Too close to call: each is better at something"),
+    # As good on all counts: the smaller file, once ffprobe's facts say it's no worse.
+    ("quality", [_probed(), _probed(size=4_500_000, video_bitrate=3_800_000)], 1,
+     "As good, and a smaller file"),
+    ("quality", [_copy(), _copy(size=6_000_000)], None,
+     "Too close to call: they differ in size, but not clearly in quality"),
+    ("quality", [_probed(), _probed(size=2_500_000, video_codec="HEVC")], None,
+     "Too close to call: they differ in size, but not clearly in quality"),
+    # The same file twice: the one that's named properly, else either.
+    ("quality", [_copy(), _copy(named=True)], 1, "As good, and the one with a full name"),
+    ("quality", [_copy(named=True), _copy(named=True)], None, "Nothing to choose between them"),
+    # Length before resolution, both ways round.
+    ("quality", [_copy(height=1080, duration=60.0), _copy()], None,
+     "Too close to call: the higher-resolution copy is shorter"),
+    ("quality", [_copy(duration=60.0), _copy()], 1, "The longest copy"),
+    ("quality", [_copy(duration=60.0), _copy(), _copy(height=1080)], 2,
+     "Higher resolution, full length"),
+    # Smaller files: the smallest, whatever its resolution down to 720p …
+    ("size", [_copy(), _copy(height=1080, size=20_000_000)], 0, "Smallest file"),
+    ("size", [_copy(height=480, size=2_000_000), _copy(), _copy(height=1080, size=20_000_000)], 1,
+     "Smallest file at 720p or better"),
+    ("size", [_copy(height=480, size=2_000_000), _copy(height=360, size=1_000_000)], 1,
+     "Smallest file"),
+    # … but not one that's cut short, nor a small one standing in for the whole.
+    ("size", [_copy(duration=60.0, size=1_000_000), _copy()], 1, "Smallest full-length file"),
+    ("size", [_copy(height=1080, duration=60.0), _copy(height=480)], None,
+     "Too close to call: the longest copy is under 720p"),
+    ("size", [_copy(size=9_100_000), _copy(height=1080)], 1, "Higher resolution"),  # within 2%
+    # Not knowing is an answer.
+    ("quality", [_copy(duration=0.0), _copy(height=1080)], None,
+     "Too close to call: a copy's length isn't known"),
+    ("size", [_copy(size=0), _copy()], None, "Too close to call: a file's size isn't known"),
+    # What would be lost is said.
+    ("quality", [_copy(has_sub=True), _copy(height=1080)], 1,
+     "Higher resolution; it has no subtitles, another copy does"),
+    ("size", [_copy(has_sub=True), _copy(size=1_000_000)], 1,
+     "Smallest file; it has no subtitles, another copy does"),
+])
+def test_which_copy_to_keep(prefer, copies, suggested, why):
+    judged = core.judge(copies, prefer)
+    assert (judged.suggested, judged.why) == (suggested, why)
+
+
+@pytest.mark.parametrize("prefer", core.PREFERENCES)
+def test_nothing_is_suggested_when_the_pictures_differ(prefer):
+    judged = core.judge([_copy(), _copy(height=1080, size=1_000_000)], prefer, different=True)
+    assert judged.suggested is None and "pictures differ" in judged.why

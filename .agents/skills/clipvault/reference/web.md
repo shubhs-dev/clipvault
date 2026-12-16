@@ -142,8 +142,9 @@ and pass `RequestChecks`; the Vite dev proxy has to fake both (`frontend/vite.co
 library disk: logging in must work while the disk is unplugged, and the library's files
 shouldn't hold credentials. `config.json` holds `"password"`, `"hosts"` and
 `"download_limit_mbps"` (the Downloads page's speed cap) and `"download_auto_retry"` (its Auto
-retry switch; anything but `true` is off), both in `downloads.md`, and `"disk_warn"` (when free
-space warns, above). `config.json` is written
+retry switch; anything but `true` is off), both in `downloads.md`, `"disk_warn"` (when free
+space warns, above) and `"copy_preference"` (which of several copies to suggest,
+`library-review.md`). `config.json` is written
 atomically and `0600`, the folder `0700`. ⚠️ Tests never touch the real folder: an autouse
 fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir. Tests that
 start the page through `clipvault` take the `web_password` fixture; tests driving a

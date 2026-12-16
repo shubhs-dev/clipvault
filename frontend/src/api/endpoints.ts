@@ -1,7 +1,7 @@
 // One function per API call the page makes, each returning the server's typed answer or
 // throwing an ApiError. Writes with nothing to say send `{}` (the server takes JSON only).
 import { client, unwrap } from './client'
-import type { LibraryQuery, MoveTo, Role } from './models'
+import type { CopyPreference, DuplicatesQuery, LibraryQuery, MoveTo, Role } from './models'
 
 const empty = { body: {} }
 
@@ -52,6 +52,8 @@ export const endpoints = {
   setSiteMax: (body: { site?: string; max: number | null }) => unwrap(client.POST('/api/downloads/site-max', { body })),
   setDiskWarn: (body: { low_percent: number; low_gb: number; critical_percent: number; critical_gb: number }) =>
     unwrap(client.POST('/api/settings/disk', { body })),
+  /** Which of several copies to tick and suggest. */
+  setCopyPreference: (prefer: CopyPreference) => unwrap(client.POST('/api/settings/copies', { body: { prefer } })),
   newExtensionToken: () => unwrap(client.POST('/api/settings/extension/token', empty)),
   revokeExtensionToken: () => unwrap(client.POST('/api/settings/extension/revoke', empty)),
   suggest: (kind: 'people' | 'collections', q: string) =>
@@ -113,8 +115,10 @@ export const endpoints = {
   inProgress: () => unwrap(client.GET('/api/library/in-progress')).then((r) => r.items),
   video: (id: number) => unwrap(client.GET('/api/library/video', { params: { query: { id } } })),
   parts: () => unwrap(client.GET('/api/library/parts')).then((r) => r.groups),
-  /** Two library videos side by side, with what ffprobe reads from each. */
-  compare: (a: number, b: number) => unwrap(client.GET('/api/library/compare', { params: { query: { a, b } } })),
+  /** Two or more library videos side by side, with what ffprobe reads from each, and which to keep. */
+  compare: (ids: number[]) => unwrap(client.GET('/api/library/compare', { params: { query: { id: ids } } })),
+  /** The files that look like one video, a page of whole sets at a time. */
+  duplicates: (query: DuplicatesQuery = {}) => unwrap(client.GET('/api/library/duplicates', { params: { query } })),
   dismissDuplicates: (ids: number[]) => unwrap(client.POST('/api/library/duplicates/dismiss', { body: { ids } })),
   dismissParts: (ids: number[]) => unwrap(client.POST('/api/library/parts/dismiss', { body: { ids } })),
   mergePlan: (ids: number[]) => unwrap(client.POST('/api/library/merge/plan', { body: { ids } })),

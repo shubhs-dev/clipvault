@@ -9,6 +9,7 @@ from urllib.parse import quote
 import pytest
 from conftest import needs, session_cookie
 
+from clipvault import config, core
 from clipvault.db import LibraryDB, Video
 from clipvault.downloads import DownloadManager
 from clipvault.server import ClipvaultServer
@@ -651,12 +652,139 @@ def test_any_two_library_videos_can_be_compared(client, library):
     ids = _ids(client)
     a, b = (ids["Lakes/Alice, Bob - Day 1 - Lakes [1080p].mp4"],
             ids["Peaks/Carol - Summit - Peaks [720p Restored].mp4"])
-    status, data = client("GET", f"/api/library/compare?a={a}&b={b}")
+    status, data = client("GET", f"/api/library/compare?id={a}&id={b}")
     assert status == 200
     assert [v["id"] for v in data["videos"]] == [a, b]
     # The files are junk ffprobe can't read, and neither has a fingerprint: no error.
     assert [v["media"] for v in data["videos"]] == [None, None]
     assert data["same_picture"] is None
-    assert client("GET", f"/api/library/compare?a={a}&b={a}")[0] == 409
-    assert client("GET", f"/api/library/compare?a={a}&b=99999")[0] == 409
-    assert client("GET", f"/api/library/compare?a={a}")[0] == 400
+    assert client("GET", f"/api/library/compare?id={a}&id={a}")[0] == 409
+    assert client("GET", f"/api/library/compare?id={a}&id=99999")[0] == 409
+    assert client("GET", f"/api/library/compare?id={a}")[0] == 400
+    assert client("GET", f"/api/library/compare?id={a}&id={HUGE_ID}")[0] == 404
+    # Three at once; their lengths aren't known, so none is suggested.
+    c = ids["Odd name.mp4"]
+    data = client("GET", f"/api/library/compare?id={a}&id={b}&id={c}")[1]
+    assert [v["id"] for v in data["videos"]] == [a, b, c]
+    assert data["judgement"]["suggested"] is None
+    assert data["judgement"]["best"] == [["resolution"], [], []]
+
+
+FP = ",".join(f"{0x0F0F0F0F0F0F0F0F + i:016x}" for i in range(12))
+OTHER_FP = ",".join(f"{~(0x0F0F0F0F0F0F0F0F + i) & (2**64 - 1):016x}" for i in range(12))
+DAY_1 = "Lakes/Alice, Bob - Day 1 - Lakes [1080p].mp4"
+DAY_1_720 = "Lakes/Bob and Alice - Day 1 - Lakes [720p].mp4"
+SUMMIT = "Peaks/Carol - Summit - Peaks [720p Restored].mp4"
+
+
+def _set(library, path, **fields):
+    with LibraryDB.open(library) as db:
+        row = db.get(path)
+        assert row is not None
+        for name, value in fields.items():
+            setattr(row, name, value)
+        db.upsert(row)
+
+
+def _duplicates(client, query=""):
+    status, data = client("GET", f"/api/library/duplicates{query}")
+    assert status == 200, data
+    return data
+
+
+@pytest.fixture
+def duplicates(library):
+    """Day 1 twice by name (900 and 500 bytes), and Summit's picture as Odd name (300, 100)."""
+    for path in (DAY_1, DAY_1_720):
+        _set(library, path, duration=600.0)
+    for path in (SUMMIT, "Odd name.mp4"):
+        _set(library, path, duration=300.0, fingerprint=FP)
+    # Parked against Day 1 under the same name: Review's to settle, so never listed.
+    _set(library, "_review/Alice - Parked - Lakes.mp4", duration=300.0, fingerprint=FP)
+
+
+def test_duplicate_sets_suggest_a_copy_and_the_space_it_frees(client, duplicates):
+    data = _duplicates(client)
+    ids = _ids(client)
+    assert (data["total"], data["frees"], data["sort"]) == (2, 600, "space")
+    day, summit = data["sets"]
+    assert day["ids"] == [ids[DAY_1], ids[DAY_1_720]] and day["why"] == "name"
+    assert day["judgement"] == {"suggested": ids[DAY_1], "why": "Higher resolution",
+                                "best": [["resolution"], []]}
+    assert day["frees"] == 500
+    assert {v["path"] for v in summit["videos"]} == {SUMMIT, "Odd name.mp4"}
+    assert summit["why_text"] == "same picture, different names" and summit["frees"] == 100
+    assert [s["frees"] for s in _duplicates(client, "?sort=name")["sets"]] == [500, 100]
+    # A search finds the whole set by one of its names.
+    found = _duplicates(client, "?q=odd")
+    assert (found["total"], found["frees"], len(found["sets"][0]["videos"])) == (1, 100, 2)
+    later = _duplicates(client, "?offset=1")
+    assert later["total"] == 2 and len(later["sets"]) == 1
+    assert client("GET", "/api/library/duplicates?sort=colour")[0] == 409
+    assert client("GET", "/api/library/duplicates?offset=-1")[0] == 400
+
+
+def test_the_copy_preference_changes_the_suggestion_and_is_kept(client, duplicates):
+    ids = _ids(client)
+    assert client("GET", "/api/state")[1]["copy_preference"] == "quality"
+    assert client("POST", "/api/settings/copies", {"prefer": "size"}) == (200, {"prefer": "size"})
+    assert client("GET", "/api/state")[1]["copy_preference"] == "size"
+    day = _duplicates(client)["sets"][0]
+    assert day["judgement"]["suggested"] == ids[DAY_1_720] and day["frees"] == 900
+    compared = client("GET", f"/api/library/compare?id={ids[DAY_1]}&id={ids[DAY_1_720]}")[1]
+    assert compared["judgement"]["suggested"] == ids[DAY_1_720]
+    assert config.copy_preference(client.server.auth.folder) == "size"
+    assert client("POST", "/api/settings/copies", {"prefer": "prettiest"})[0] == 400
+
+
+def test_a_set_with_different_pictures_frees_nothing(client, library, duplicates):
+    _set(library, DAY_1, fingerprint=FP)
+    _set(library, DAY_1_720, fingerprint=OTHER_FP)
+    day = next(s for s in _duplicates(client)["sets"] if len(s["ids"]) == 2 and s["frees"] == 0)
+    assert day["why"] == "name, different picture"
+    assert day["judgement"]["suggested"] is None
+
+
+def test_keep_all_hides_any_set_until_another_copy_joins(client, library, duplicates):
+    day = _duplicates(client)["sets"][0]
+    assert day["why"] == "name"
+    assert client("POST", "/api/library/duplicates/dismiss", {"ids": day["ids"]})[0] == 200
+    assert _duplicates(client)["total"] == 1
+    path = "Old/Alice, Bob - Day 1 - Lakes.mp4"
+    (library / "Old").mkdir()
+    (library / path).write_bytes(b"x" * 50)
+    with LibraryDB.open(library) as db:
+        db.upsert(Video(path=path, height=480, size=50, duration=600.0))
+    assert len(_duplicates(client)["sets"][0]["ids"]) == 3
+
+
+def test_grouping_is_reused_and_never_offers_a_file_that_has_gone(client, library, duplicates,
+                                                                  monkeypatch):
+    runs = []
+    real = core.content_groups
+    monkeypatch.setattr(core, "content_groups", lambda items: runs.append(1) or real(items))
+    _duplicates(client)
+    _duplicates(client, "?q=odd")
+    assert len(runs) == 1
+    ids = _ids(client)
+    # A rename is seen without grouping again; a trashed file leaves its set at once.
+    assert client("POST", "/api/library/rename", {"id": ids["Odd name.mp4"], "people": "Dan",
+                                                  "title": "Ridge", "collection": "Peaks"})[0] == 200
+    names = {v["filename"] for s in _duplicates(client)["sets"] for v in s["videos"]}
+    assert "Odd name.mp4" not in names and any(n.startswith("Dan - Ridge") for n in names)
+    assert len(runs) == 1
+    assert client("POST", "/api/library/trash", {"id": ids[SUMMIT]})[0] == 200
+    assert [s["why"] for s in _duplicates(client)["sets"]] == ["name"]
+    assert len(runs) == 2
+
+
+def test_a_review_item_carries_the_judgement_against_its_copy(client, library):
+    parked = "_review/Alice - Parked - Lakes.mp4"
+    for path in (parked, DAY_1):
+        _set(library, path, duration=600.0)
+    item = client("GET", "/api/library/review")[1]["items"][0]
+    assert item["judgement"]["suggested"] == item["library_copy"]["id"]
+    assert item["judgement"]["best"] == [[], ["resolution"]]
+    _set(library, DAY_1, status="missing")
+    item = client("GET", "/api/library/review")[1]["items"][0]
+    assert item["library_copy"] is None and item["judgement"] is None
