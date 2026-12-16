@@ -5,6 +5,7 @@ import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { ReviewItem, Video } from '@/api/models'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { COPY_CARD, KEEP_ALL, KEEP_ONE } from '@/components/copies/card-keys'
 import { CopyCompare } from '@/components/copies/copy-compare'
 import { KeepOnly, KeepPreview } from '@/components/copies/keep-only'
 import { NamingSection } from '@/components/naming/naming-section'
@@ -43,7 +44,7 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
   const decide = useDecide(item)
 
   return (
-    <Card>
+    <Card role="region" aria-label={item.title} {...COPY_CARD} className="focus-within:ring-ring scroll-mt-16 outline-none focus-within:ring-2 dark:focus-within:ring-ring">
       <CardHeader>
         <CardTitle className="break-words">{item.complete ? `${item.people.join(', ')} — ${item.title}` : item.title}</CardTitle>
         <CardDescription>{verdictText(item.reason)}</CardDescription>
@@ -94,7 +95,7 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
           <KeepBoth item={item} copy={copy} decide={decide} />
         ) : (
           <ConfirmDialog
-            trigger={<Button type="button">Put it in the library…</Button>}
+            trigger={<Button type="button" {...KEEP_ONE}>Put it in the library…</Button>}
             title="Put this file in the library?"
             description="It goes back to the library root, where the pipeline files it."
             confirmLabel="Put it in the library"
@@ -132,7 +133,7 @@ function KeepBoth({ item, copy, decide }: { item: ReviewItem; copy: Video; decid
   return (
     <ConfirmDialog
       trigger={
-        <Button type="button" variant="outline">
+        <Button type="button" variant="outline" {...KEEP_ALL}>
           Keep both…
         </Button>
       }

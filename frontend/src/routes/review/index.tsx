@@ -1,5 +1,6 @@
 import { Inbox } from 'lucide-react'
 import { useReviewCount, useReviewItems } from '@/api/queries'
+import { CardKeys } from '@/components/copies/card-keys-hint'
 import { CopyPreferenceSelect } from '@/components/copies/preference'
 import { EmptyState } from '@/components/empty-state'
 import { PageBody, PageHeader } from '@/components/page-header'
@@ -35,7 +36,12 @@ export function ReviewPage() {
         ) : data.length === 0 ? (
           <EmptyState icon={Inbox} title="Nothing waiting for review" />
         ) : (
-          data.map((item) => <ReviewCard key={item.id ?? item.path} item={item} />)
+          <>
+            <CardKeys />
+            {data.map((item) => (
+              <ReviewCard key={item.id ?? item.path} item={item} />
+            ))}
+          </>
         )}
       </PageBody>
     </>

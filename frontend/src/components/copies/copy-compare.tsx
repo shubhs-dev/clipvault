@@ -5,6 +5,7 @@ import { Thumbnail } from '@/components/thumbnail'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { FRAMES } from './card-keys'
 import { factRows, mainRows } from './facts'
 import { FrameCompare } from './frame-compare'
 
@@ -108,7 +109,7 @@ export function CopyCompare({ copies, judgement }: CopyCompareProps) {
       </div>
       <div className="flex flex-wrap gap-2">
         {copies.length > 1 && (
-          <Button type="button" variant="outline" size="sm" onClick={() => setFrames(true)}>
+          <Button type="button" variant="outline" size="sm" onClick={() => setFrames(true)} {...FRAMES}>
             <Images data-icon="inline-start" aria-hidden />
             Compare frames
           </Button>

@@ -12,6 +12,9 @@ function topDialog(): Element | null {
   return open[open.length - 1] ?? null
 }
 
+/** Whether a dialog (or drawer, or confirm) is open: a page's own keys stay quiet then. */
+export const dialogOpen = () => topDialog() !== null
+
 /**
  * ⌘/Ctrl+Enter presses the top dialog's main button (PRIMARY_ACTION), from any field in it.
  * One listener for the whole app, so every dialog behaves alike; a dialog without a marked

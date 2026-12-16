@@ -66,6 +66,19 @@ describe('the Duplicates view', () => {
     expect(asked).toEqual(['|space|0'])
   })
 
+  it('opens the same confirm from the keyboard, and trashes nothing by itself', async () => {
+    Element.prototype.scrollIntoView = vi.fn()
+    view()
+    await screen.findByRole('region', { name: 'Day 1' })
+    await userEvent.keyboard('j2')
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByRole('button', { name: 'Move 2 to Trash' })).toBeInTheDocument()
+    expect(within(dialog).getAllByRole('listitem')[0]).toHaveTextContent('Keepstwo.mp4')
+    await userEvent.keyboard('1b{Escape}')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(posted).toEqual({})
+  })
+
   it('keeps one copy after one confirm that lists every file that goes', async () => {
     view()
     await userEvent.click(await screen.findByRole('button', { name: 'Keep only one.mp4…' }))

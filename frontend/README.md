@@ -209,6 +209,10 @@ the project's TypeScript 6.
     `frame-compare.tsx` (Compare frames, under the table) stacks the same second of each copy in
     one spot and flips between them; ⚠️ its images are keyed by URL, so a frame of the moment
     before never stands in for one still loading.
+    `card-keys.ts` is the keyboard of the pages of copy cards (Review, Duplicates; on and
+    explained by `card-keys-hint.tsx`'s `CardKeys`): J/K, 1 to 9, B and F press the focused card's
+    own marked buttons (`KEEP_ONE`, `KEEP_ALL`, `FRAMES`), so ⚠️ a key can't skip a confirm. With
+    no card focused a key only goes to one; typing and open dialogs silence them.
     `keep-only.tsx` is the button under a copy with its confirm; `use-trash-many.ts` trashes
     several and says which stayed; `preference.tsx` the choice of
     what to prefer, which `events.ts` refetches Review and the Library for when it changes.
