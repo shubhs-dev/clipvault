@@ -33,11 +33,11 @@ PAGE_SIZE = 60
 SETS_PER_PAGE = 20
 COMPARE_LIMIT = 12         # copies compared at once: each is an ffprobe run
 SET_SORTS = ("space", "name")
-VIEWS = ("all", "duplicates", "unnamed")
+VIEWS = ("all", "unnamed")
 
 # The Library tab's sort orders, each with the direction it starts in (True = descending).
 # "added" is the file's mtime: when it was downloaded or last encoded into the library —
-# clipvault doesn't know when a video was watched. The duplicates view keeps its grouping.
+# clipvault doesn't know when a video was watched.
 SORTS: dict[str, bool] = {
     "name": False, "added": True, "people": False, "collection": False, "size": True,
     "duration": True, "resolution": True,
@@ -164,27 +164,18 @@ class Library:
         if view not in VIEWS:
             raise LibraryError(f"view is one of {', '.join(VIEWS)}")
         with self.lock:
-            if view == "duplicates":
-                sets = self.db.duplicate_sets()
-                videos = [v for _why, g in sets for v in g]
-                group_of = {v.path: i for i, (_why, g) in enumerate(sets) for v in g}
-                why_of = {v.path: why for why, g in sets for v in g}
-                members_of = {v.path: [m.path for m in g] for _why, g in sets for v in g}
-            else:
-                # A person or collection picked from the page's lists is exactly that one,
-                # not every name containing it ("Ali" mustn't show Alice); one typed and
-                # searched for as it stands (`*_has`) matches part of a name. A picked one
-                # wins when both are given.
-                videos = self.db.search(
-                    person=person or person_has or None,
-                    collection=collection or collection_has or None,
-                    resolution=resolution or None, tag=tag or None,
-                    unnamed=view == "unnamed", exact_person=bool(person) or not person_has,
-                    exact_collection=bool(collection) or not collection_has)
-                group_of, why_of, members_of = {}, {}, {}
+            # A person or collection picked from the page's lists is exactly that one, not
+            # every name containing it ("Ali" mustn't show Alice); one typed and searched for
+            # as it stands (`*_has`) matches part of a name. A picked one wins when both are
+            # given.
+            videos = self.db.search(
+                person=person or person_has or None,
+                collection=collection or collection_has or None,
+                resolution=resolution or None, tag=tag or None,
+                unnamed=view == "unnamed", exact_person=bool(person) or not person_has,
+                exact_collection=bool(collection) or not collection_has)
             facets = self._facets()
-        if view in ("all", "unnamed"):
-            videos = [v for v in videos if v.status != "review"]
+        videos = [v for v in videos if v.status != "review"]
         if q.strip():
             needle = naming.loose_key(q)
             videos = [v for v in videos if needle in naming.loose_key(v.filename)]
@@ -192,18 +183,11 @@ class Library:
             raise LibraryError(f"sort is one of {', '.join(SORTS)}")
         if desc is None:
             desc = SORTS[sort]
-        if view != "duplicates":
-            videos = sort_videos(videos, sort, desc)
+        videos = sort_videos(videos, sort, desc)
         page = videos[offset:offset + limit]
         with self.lock:
             ids = self.db.all_video_ids()
-        rows = [_video_json(v, ids.get(v.path))
-                | ({"group": group_of[v.path], "why": why_of[v.path],
-                    "why_text": DUPLICATE_WHY[why_of[v.path]],
-                    # the whole set's ids, though a page may show only some of it
-                    "group_ids": [ids[m] for m in members_of[v.path] if m in ids]}
-                   if group_of else {})
-                for v in page]
+        rows = [_video_json(v, ids.get(v.path)) for v in page]
         return {"total": len(videos), "offset": offset, "videos": rows, "sort": sort,
                 "desc": desc, **facets}
 
@@ -385,10 +369,19 @@ class Library:
             self.db.log_event(row.path, "trashed", note)
             return row.path
 
-    def trash_many(self, video_ids: list[int]) -> list[dict[str, Any]]:
+    def trash_many(self, video_ids: list[int], keep: int | None = None) -> list[dict[str, Any]]:
         """Trash each video (by id) as `trash` does, one at a time, and say what became of
         each: one that can't go (unknown, gone, being encoded, in Review, the Trash refused
-        it) is reported and the rest still go. Review items are left to Review's decide."""
+        it) is reported and the rest still go. Review items are left to Review's decide.
+
+        *keep* is the copy these are being trashed in favour of: nothing goes unless its file
+        is there, so a set can't lose its last copy to a row that's out of date."""
+        if keep is not None:
+            if keep in video_ids:
+                raise LibraryError("that's the copy to keep")
+            if not (self.root / self.resolve(video_id=keep)).is_file():
+                raise LibraryError("the copy to keep isn't there any more, so nothing was moved "
+                                   "to the Trash")
         results: list[dict[str, Any]] = []
         for video_id in dict.fromkeys(video_ids):   # each once, in the order asked
             path = ""
@@ -486,6 +479,11 @@ class Library:
             raise LibraryError("pick at least two videos")
         with self.lock:
             self.db.dismiss_duplicates(video_ids)
+
+    def restore_duplicates(self, video_ids: list[int]) -> None:
+        """Take back a "Keep all": the set is listed again."""
+        with self.lock:
+            self.db.restore_duplicates(video_ids)
 
     def dismiss_parts(self, video_ids: list[int]) -> None:
         """Remember that these videos aren't parts of one, so the set isn't offered again."""
@@ -654,6 +652,9 @@ class Library:
         with self.lock:
             copy = self.db.get(row.compared_with) if row.compared_with else None
         if keep == "old":
+            if copy is None or not (self.root / copy.path).is_file():
+                raise LibraryError("the library's copy isn't there any more, so this file wasn't "
+                                   "moved to the Trash")
             move_to_trash(str(file))
             with self.lock:
                 self.db.remove(row.path)

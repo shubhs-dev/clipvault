@@ -1,10 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { toast } from 'sonner'
+import { useQuery } from '@tanstack/react-query'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
 import type { Video } from '@/api/models'
 import { CopyCompare } from '@/components/copies/copy-compare'
 import { KeepOnly } from '@/components/copies/keep-only'
+import { useTrashMany } from '@/components/copies/use-trash-many'
 import {
   ResponsiveDialog,
   ResponsiveDialogBody,
@@ -39,17 +39,15 @@ function pictureText(same: boolean | null | undefined): string {
  * the other, confirmed first. Done (⌘/Ctrl+Enter) or Esc closes it with both kept.
  */
 export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialogProps) {
-  const queryClient = useQueryClient()
+  const trashMany = useTrashMany()
   const pair = useQuery({ queryKey: keys.compare([a, b]), queryFn: () => endpoints.compare([a, b]) })
   const [first, second] = pair.data?.videos ?? []
 
-  const trash = async (video: Video) => {
+  const trash = async (video: Video, keep: Video) => {
     if (video.id == null) throw new Error('This video has no id yet')
-    await endpoints.trash(video.id)
-    toast.success(`Moved ${video.filename} to the Trash`)
+    await trashMany([video], keep)
     onTrashed(video.id)
     onClose()
-    await queryClient.invalidateQueries({ queryKey: keys.libraryAll })
   }
 
   return (
@@ -67,8 +65,8 @@ export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialog
           ) : first && second ? (
             <CopyCompare
               copies={[
-                { label: 'First', video: first, action: <KeepOnly keep={first} trash={[second]} onConfirm={() => trash(second)} /> },
-                { label: 'Second', video: second, action: <KeepOnly keep={second} trash={[first]} onConfirm={() => trash(first)} /> },
+                { label: 'First', video: first, action: <KeepOnly keep={first} trash={[second]} onConfirm={() => trash(second, first)} /> },
+                { label: 'Second', video: second, action: <KeepOnly keep={second} trash={[first]} onConfirm={() => trash(first, second)} /> },
               ]}
               judgement={pair.data?.judgement ?? null}
             />

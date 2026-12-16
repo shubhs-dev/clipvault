@@ -147,7 +147,7 @@ and at least 80% of the frames both can compare are within a few bits; flat fram
 single-colour title card) are left out. Copies of different lengths — an extra intro, a cut
 ending — can't be compared this way and are left to their names. Fingerprints are used to stop
 a same-named but different video replacing yours, and to list same-picture videos under
-Duplicates (`-D`, and the page, where **Not the same video** hides a wrong match). They never
+Duplicates (`-D`, and the page, where **Keep both** hides a wrong match). They never
 move or trash anything on their own.
 
 **Querying** — `-l/--list` prints the library's videos as a table (file, resolution, bit depth,
@@ -300,8 +300,8 @@ page with it: clipvault holds it awake only while something downloads or encodes
 Mac's sleep settings if the page goes away while clipvault is idle.
 
 **The library on the page** — the **Library** tab is a browsable view of the database: search
-by name, filter by person, collection and resolution, or switch to the duplicates, the badly
-named files (`-U`), what's waiting in `_review/`, or **Parts**: sets of videos that look like
+by name, filter by person, collection and resolution, or switch to **Duplicates** (below), the
+badly named files (`-U`), or **Parts**: sets of videos that look like
 parts of one (`P1`, `Part 2`, `Ep 3`, `Part II`, `2/3`, `Part 1-5`…), matched loosely by title
 whatever their people or collection, with gaps and doubled parts flagged and a **Not parts**
 button for a wrong guess. **Merge…** opens the merge screen: the parts in order (tick
@@ -323,6 +323,13 @@ Collection fields and suggestions as a download, keeping its `[tags]`, and moved
 collection's folder with its history — or **Move to Trash** (after a confirmation; never
 deleted outright). Only files the database knows can be touched, and the file the pipeline is
 working on is left alone.
+
+**Duplicates on the page** — a card for each set of files that look like one video, by name or by
+picture, the one that frees the most space first. The copies are side by side, as in Review, with
+the one it suggests keeping and why. **Keep only this** under a copy sends all the others to the
+Trash after one confirmation that lists them (nothing goes if the copy to keep isn't on the disk
+any more); **Keep both** (or **Keep all**) leaves them, and the set is listed again only if
+another copy joins it. Files waiting in Review aren't listed here.
 
 **Review on the page** — the **Review** tab (with a count when anything is waiting) shows each
 file parked in `_review/` beside the library copy it was compared with: what differs between

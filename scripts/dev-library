@@ -6,8 +6,8 @@
 FOLDER gets:
 
   library/   ffmpeg-generated clips with People - Title - Collection [tags] names in a few
-             collection folders, recorded in the library database: a duplicate pair, a
-             picture match under another name, a two-part set, a badly named clip, a Review
+             collection folders, recorded in the library database: a duplicate pair and a
+             set of three, a picture match under another name, a two-part set, a badly named clip, a Review
              item, one new file in the root for the pipeline to encode, and downloads in
              several states (finished, failed, cancelled, waiting to be named, waiting to go
              into the library)
@@ -53,6 +53,10 @@ VIDEOS: list[tuple[str, str, str, int, dict[str, Any]]] = [
     ("Clips/Unknown - Street Musician - Clips [480p].mp4", "cellauto=rule=90:seed=3", "854x480", 16, {}),
     # Badly named (no People - Title - Collection), and the same picture as Carol's Summit.
     ("Clips/random clip 0042.mp4", "mandelbrot", "1280x720", 10, {}),
+    # Three copies of one video: two names and one that's cut short.
+    ("City Walks/Dave - Tram Ride - City Walks [1080p].mp4", "testsrc2,hue=h=280", "1920x1080", 15, {}),
+    ("City Walks/Dave - Tram Ride - City Walks [720p].mp4", "testsrc2,hue=h=280", "1280x720", 15, {}),
+    ("Clips/Dave - Tram Ride - City Walks [480p].mp4", "testsrc2,hue=h=280", "854x480", 9, {}),
     # The Review item: parked against the 1080p library copy as a possible downgrade.
     ("_review/Alice - Sunset Paddle - Lakes.mp4", "smptehdbars,hue=h=40", "854x480", 10,
      {"status": "review", "reason": "downgrade",

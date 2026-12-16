@@ -22,7 +22,7 @@ function Names() {
         ))}
       </ul>
       <button onClick={() => setPerson('Bob')}>Bob</button>
-      <button onClick={() => setView('duplicates')}>Duplicates</button>
+      <button onClick={() => setView('unnamed')}>Badly named</button>
       {library.isPending && <p>Loading</p>}
       {library.hasNextPage && <button onClick={() => void library.fetchNextPage()}>more</button>}
     </>
@@ -86,21 +86,21 @@ describe('useLibrary', () => {
   })
 
   it("doesn't pass another view's list off as this one's while it loads", async () => {
-    let answerDuplicates = () => {}
+    let answerUnnamed = () => {}
     stubApi({
       'GET /api/library': (request) => {
-        const duplicates = new URL(request.url).searchParams.get('view') === 'duplicates'
-        const reply = json(200, page([libraryVideo(duplicates ? 7 : 1)], { total: 1 }))
-        if (!duplicates) return reply
-        return new Promise((resolve) => (answerDuplicates = () => resolve(reply)))
+        const unnamed = new URL(request.url).searchParams.get('view') === 'unnamed'
+        const reply = json(200, page([libraryVideo(unnamed ? 7 : 1)], { total: 1 }))
+        if (!unnamed) return reply
+        return new Promise((resolve) => (answerUnnamed = () => resolve(reply)))
       },
     })
     renderWithClient(<Names />)
     expect(await screen.findByText('Clip 1')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Duplicates' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Badly named' }))
     expect(await screen.findByText('Loading')).toBeInTheDocument()
     expect(screen.queryByText('Clip 1')).not.toBeInTheDocument()
-    answerDuplicates()
+    answerUnnamed()
     expect(await screen.findByText('Clip 7')).toBeInTheDocument()
   })
 })

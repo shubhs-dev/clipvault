@@ -19,6 +19,11 @@ export const SORT_LABEL: Record<Sort, string> = {
 }
 export const RESOLUTIONS = ['2160p', '1440p', '1080p', '720p', '480p', '360p'] as const
 
+/** How the Duplicates view orders its sets. */
+export const SET_SORTS = ['space', 'name'] as const
+export type SetSort = (typeof SET_SORTS)[number]
+export const SET_SORT_LABEL: Record<SetSort, string> = { space: 'Most space first', name: 'Name' }
+
 export interface LibrarySearch {
   /** Absent means "all". */
   view?: LibraryScreen
@@ -34,6 +39,8 @@ export interface LibrarySearch {
   sort?: Sort
   /** Absent: the sort's own starting direction, which the server decides and reports. */
   order?: 'asc' | 'desc'
+  /** The Duplicates view's order; absent is by space. */
+  sets?: SetSort
   /** The video whose dialog is open. */
   video?: number
 }
@@ -56,6 +63,7 @@ export function parseSearch(search: Record<string, unknown>): LibrarySearch {
     resolution: text(search.resolution),
     sort: SORTS.find((s) => s === search.sort),
     order: search.order === 'asc' || search.order === 'desc' ? search.order : undefined,
+    sets: search.sets === 'name' ? 'name' : undefined,
     video: Number.isInteger(id) && id > 0 ? id : undefined,
   }
 }
@@ -63,12 +71,13 @@ export function parseSearch(search: Record<string, unknown>): LibrarySearch {
 /** What the search box and pickers can change; `video` is the dialog's, not a filter. */
 export type FilterPatch = Partial<Omit<LibrarySearch, 'video'>>
 
-/** The API query for a list view. Duplicates keep their grouping and Parts are sets, so
- * neither takes a sort order; Parts has no list query at all. */
+/** Whether a view is a list of videos; Duplicates and Parts are sets, with queries of their own. */
+export const isList = (view: LibraryScreen | undefined) => view !== 'parts' && view !== 'duplicates'
+
+/** The API query for a list view. */
 export function toQuery(search: LibrarySearch): LibraryQuery {
-  const grouped = search.view === 'duplicates'
   return {
-    view: search.view === 'parts' ? undefined : (search.view ?? 'all'),
+    view: search.view === 'unnamed' ? 'unnamed' : 'all',
     q: search.q,
     person: search.person,
     person_has: search.person_has,
@@ -76,13 +85,13 @@ export function toQuery(search: LibrarySearch): LibraryQuery {
     collection_has: search.collection_has,
     tag: search.tag,
     resolution: search.resolution,
-    sort: grouped ? undefined : search.sort,
-    order: grouped ? undefined : search.order,
+    sort: search.sort,
+    order: search.order,
   }
 }
 
-/** Sorting and the person/collection/resolution filters don't apply to these views. */
-export const takesFilters = (view: LibraryScreen | undefined) => view !== 'parts' && view !== 'duplicates'
+/** Sorting and the person/collection/resolution filters are for the lists. */
+export const takesFilters = isList
 export const takesSearch = (view: LibraryScreen | undefined) => view !== 'parts'
 
 /** How many of the filters behind the "Filters" button are set. */

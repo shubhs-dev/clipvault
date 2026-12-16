@@ -1,6 +1,7 @@
-import { Check, Trash2 } from 'lucide-react'
+import { Check, Trash2, TriangleAlert } from 'lucide-react'
 import type { Video } from '@/api/models'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
 import { cn } from '@/lib/utils'
@@ -10,12 +11,14 @@ interface KeepOnlyProps {
   trash: Video[]
   /** What becomes of the file that's kept, when it isn't left where it is. */
   kept?: string
+  /** Shown in the confirm: why this may be the wrong thing to do. */
+  warning?: string
   onConfirm: () => Promise<unknown>
 }
 
 /** Under a compared copy: keep it and move every other one to the Trash, after a confirm that
  * lists them all. */
-export function KeepOnly({ keep, trash, kept = 'The one you keep stays where it is.', onConfirm }: KeepOnlyProps) {
+export function KeepOnly({ keep, trash, kept = 'The one you keep stays where it is.', warning, onConfirm }: KeepOnlyProps) {
   const others = trash.length === 1 ? 'the other' : `the other ${trash.length}`
   return (
     <ConfirmDialog
@@ -32,6 +35,12 @@ export function KeepOnly({ keep, trash, kept = 'The one you keep stays where it 
       destructive
       onConfirm={onConfirm}
     >
+      {warning && (
+        <Alert variant="destructive">
+          <TriangleAlert />
+          <AlertDescription>{warning}</AlertDescription>
+        </Alert>
+      )}
       <KeepPreview keep={keep} trash={trash} />
     </ConfirmDialog>
   )

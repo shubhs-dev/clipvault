@@ -29,11 +29,9 @@ describe('the Library URL', () => {
     expect(q).toMatchObject({ view: 'all', person: 'Alice', collection: 'Lakes', resolution: '1080p', sort: 'size', order: 'asc' })
   })
 
-  it('sends no sort for the grouped Duplicates view', () => {
-    const q = toQuery(parseSearch({ view: 'duplicates', sort: 'size', order: 'asc' }))
-    expect(q.view).toBe('duplicates')
-    expect(q.sort).toBeUndefined()
-    expect(q.order).toBeUndefined()
+  it("keeps the Duplicates view's own order, by space unless it's by name", () => {
+    expect(parseSearch({ view: 'duplicates', sets: 'name' }).sets).toBe('name')
+    expect(parseSearch({ view: 'duplicates', sets: 'space' }).sets).toBeUndefined()
   })
 
   it('counts the filters behind the Filters button', () => {

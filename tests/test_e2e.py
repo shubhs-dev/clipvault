@@ -249,6 +249,26 @@ def test_decide_a_review_item(page, clipvault):
     assert (root / "Lakes" / "Alice - Sunset Paddle - Lakes [1080p].mp4").exists()
 
 
+def test_keep_one_of_a_duplicate_set(page, clipvault):
+    url, root, trash = clipvault
+    keep = root / "City Walks" / "Dave - Tram Ride - City Walks [1080p].mp4"
+    others = [root / "City Walks" / "Dave - Tram Ride - City Walks [720p].mp4",
+              root / "Clips" / "Dave - Tram Ride - City Walks [480p].mp4"]
+    log_in(page, url)
+    page.goto(f"{url}/library?view=duplicates&q=Tram")
+    card = page.get_by_role("region", name="Tram Ride")
+    expect(card.get_by_role("columnheader")).to_have_count(3)
+    expect(card.get_by_role("columnheader", name=keep.name)).to_contain_text("Suggested")
+    card.get_by_role("button", name=f"Keep only {keep.name}").click()
+    dialog = page.get_by_role("alertdialog")
+    for file in others:
+        expect(dialog.get_by_text(file.name)).to_be_visible()
+    dialog.get_by_role("button", name="Move 2 to Trash").click()
+    expect(card).to_have_count(0)
+    assert keep.is_file() and not any(f.exists() for f in others)
+    assert all((trash / f.name).is_file() for f in others)
+
+
 def test_library_tabs_facets_and_trash_selected(page, clipvault):
     url, root, trash = clipvault
     log_in(page, url)

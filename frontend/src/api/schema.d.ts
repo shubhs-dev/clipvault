@@ -1005,6 +1005,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/duplicates/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Duplicates
+         * @description Take back a dismissal of exactly these `ids`; nothing to take back is fine.
+         */
+        post: operations["restore_duplicates_api_library_duplicates_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/parts/dismiss": {
         parameters: {
             query?: never;
@@ -1225,7 +1245,8 @@ export interface paths {
         /**
          * Trash Many
          * @description Move several videos to the Trash (never deleted), each as /api/library/trash
-         *     would; one that can't go is reported in its result and the others still go.
+         *     would; one that can't go is reported in its result and the others still go. With
+         *     `keep` (the copy they lose to), a 409 and nothing goes when its file isn't there.
          */
         post: operations["trash_many_api_library_trash_many_post"];
         delete?: never;
@@ -1690,8 +1711,11 @@ export interface components {
         DuplicateSet: {
             /** Ids */
             ids: number[];
-            /** Why */
-            why: string;
+            /**
+             * Why
+             * @enum {string}
+             */
+            why: "name" | "picture" | "name+picture" | "name, different picture";
             /** Why Text */
             why_text: string;
             /** Videos */
@@ -1897,7 +1921,7 @@ export interface components {
             /** Offset */
             offset: number;
             /** Videos */
-            videos: components["schemas"]["LibraryVideo"][];
+            videos: components["schemas"]["Video"][];
             /** Sort */
             sort: string;
             /** Desc */
@@ -1916,60 +1940,6 @@ export interface components {
             videos: number;
             /** Size */
             size: number;
-        } & {
-            [key: string]: unknown;
-        };
-        /** LibraryVideo */
-        LibraryVideo: {
-            /** Id */
-            id: number | null;
-            /** Path */
-            path: string;
-            /** Filename */
-            filename: string;
-            /** Folder */
-            folder: string;
-            /** People */
-            people: string[];
-            /** Title */
-            title: string;
-            /** Collection */
-            collection: string;
-            /** Tags */
-            tags: string[];
-            /** Complete */
-            complete: boolean;
-            /** Status */
-            status: string;
-            /** Resolution */
-            resolution: string;
-            /** Height */
-            height: number;
-            /** Bit Depth */
-            bit_depth: number;
-            /** Duration */
-            duration: number;
-            /** Size */
-            size: number;
-            /** Has Sub */
-            has_sub: boolean;
-            /** Reason */
-            reason: string;
-            /** Compared With */
-            compared_with: string;
-            /** Updated At */
-            updated_at: string;
-            /** Added */
-            added: number;
-            media?: components["schemas"]["MediaInfo"] | null;
-            /** Group */
-            group?: number | null;
-            /** Why */
-            why?: string | null;
-            /** Why Text */
-            why_text?: string | null;
-            /** Group Ids */
-            group_ids?: number[] | null;
         } & {
             [key: string]: unknown;
         };
@@ -2714,6 +2684,8 @@ export interface components {
         TrashManyIn: {
             /** Ids */
             ids: number[];
+            /** Keep */
+            keep?: number | null;
         };
         /**
          * TrashManyOut
@@ -7605,6 +7577,102 @@ export interface operations {
         };
     };
     dismiss_duplicates_api_library_duplicates_dismiss_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdsIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    restore_duplicates_api_library_duplicates_restore_post: {
         parameters: {
             query?: never;
             header?: never;

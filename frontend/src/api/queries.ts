@@ -1,7 +1,7 @@
 import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { endpoints } from './endpoints'
 import { keys } from './keys'
-import type { DownloadRow, LibraryQuery, Overall, Pipeline, State } from './models'
+import type { DownloadRow, DuplicatesQuery, LibraryQuery, Overall, Pipeline, State } from './models'
 
 /**
  * Read a value `useEvents()` keeps in the cache. The query never fetches by itself
@@ -46,9 +46,10 @@ export const meQuery = queryOptions({ queryKey: keys.me, queryFn: endpoints.me, 
 /** The library list, a page at a time: `fetchNextPage` appends the API's next `offset`. The
  * filters are part of the key, so a change starts again from the first page. Within one view
  * the old list stays on screen until the new one arrives; a different view starts empty, since
- * another view's list would pass for this one's (Duplicates can take seconds to work out). */
-export const useLibrary = (query: LibraryQuery) =>
+ * another view's list would pass for this one's. */
+export const useLibrary = (query: LibraryQuery, enabled = true) =>
   useInfiniteQuery({
+    enabled,
     queryKey: keys.library(query),
     initialPageParam: 0,
     queryFn: ({ pageParam }) => endpoints.library({ ...query, offset: String(pageParam) }),
@@ -62,6 +63,19 @@ export const useLibrary = (query: LibraryQuery) =>
 
 export const useLibraryVideo = (id: number) =>
   useQuery({ queryKey: keys.libraryVideo(id), queryFn: () => endpoints.video(id) })
+
+/** The duplicate sets, a page of whole sets at a time. */
+export const useDuplicates = (query: DuplicatesQuery) =>
+  useInfiniteQuery({
+    queryKey: keys.duplicates(query),
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => endpoints.duplicates({ ...query, offset: pageParam }),
+    getNextPageParam: (last) => {
+      const next = last.offset + last.sets.length
+      return last.sets.length > 0 && next < last.total ? next : undefined
+    },
+    placeholderData: keepPreviousData,
+  })
 
 export const usePartGroups = (enabled = true) =>
   useQuery({ queryKey: keys.parts, queryFn: endpoints.parts, enabled })

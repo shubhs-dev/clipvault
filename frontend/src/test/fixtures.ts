@@ -1,4 +1,4 @@
-import type { Draft, LibraryPage, LibraryVideo, MediaInfo, Video, VideoDetail } from '@/api/models'
+import type { Draft, LibraryPage, MediaInfo, Video, VideoDetail } from '@/api/models'
 
 /** A library video with sensible defaults; override what the test cares about. */
 export function video(id: number, over: Partial<Video> = {}): Video {
@@ -12,9 +12,9 @@ export function video(id: number, over: Partial<Video> = {}): Video {
 
 export const detail = (id: number, over: Partial<VideoDetail> = {}): VideoDetail => ({ ...video(id), ...over })
 
-export const libraryVideo = (id: number, over: Partial<LibraryVideo> = {}): LibraryVideo => ({ ...video(id), ...over })
+export const libraryVideo = (id: number, over: Partial<Video> = {}): Video => ({ ...video(id), ...over })
 
-export function page(videos: LibraryVideo[], over: Partial<LibraryPage> = {}): LibraryPage {
+export function page(videos: Video[], over: Partial<LibraryPage> = {}): LibraryPage {
   return {
     total: videos.length, offset: 0, videos, sort: 'name', desc: false,
     people: [{ name: 'Alice', count: 3 }, { name: 'Bob', count: 2 }],
