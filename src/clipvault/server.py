@@ -1001,6 +1001,17 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def strip(path: str = "", video_id: VideoId = None) -> Response:
         return image(path, video_id, strip=True)
 
+    @api.get("/api/frame", response_class=Response, responses=_JPEG)
+    def frame(path: str = "", video_id: VideoId = None,
+              at: float = Query(0, ge=0, allow_inf_nan=False,
+                                description="Seconds into the video")) -> Response:
+        """One frame at the file's own resolution, for comparing copies by eye."""
+        try:
+            data = lib.frame(lib.resolve(path, video_id), at)
+        except LibraryError as exc:
+            raise ApiError(HTTPStatus.NOT_FOUND, str(exc)) from exc
+        return Response(data, media_type="image/jpeg")
+
     @api.get("/api/library/download", response_class=FileResponse, responses={
         200: {"content": {"video/*": {}}, "description": "The whole file"},
         206: {"content": {"video/*": {}}, "description": "The byte range asked for"}})

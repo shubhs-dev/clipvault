@@ -206,6 +206,9 @@ the project's TypeScript 6.
     `copy-compare.tsx` is the table (a column per copy, a row per fact, so rows stay level
     however values wrap; it opens on what differs), `facts.ts` words the facts. ⚠️ The ticks, the
     suggestion and its reason come from the server (`Judgement`), never from the page.
+    `frame-compare.tsx` (Compare frames, under the table) stacks the same second of each copy in
+    one spot and flips between them; ⚠️ its images are keyed by URL, so a frame of the moment
+    before never stands in for one still loading.
     `keep-only.tsx` is the button under a copy with its confirm; `use-trash-many.ts` trashes
     several and says which stayed; `preference.tsx` the choice of
     what to prefer, which `events.ts` refetches Review and the Library for when it changes.
