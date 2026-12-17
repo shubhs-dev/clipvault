@@ -1,15 +1,15 @@
 # clipvault frontend
 
 React 19 + Vite + TypeScript (strict) + Tailwind v4 + shadcn/ui (`base-rhea`, Base UI),
-TanStack Query and Router. `npm run build` writes it into `../src/clipvault/data/app/`
+TanStack Query and Router. `pnpm run build` writes it into `../src/clipvault/data/app/`
 (git-ignored package data), where clipvault serves it at `/`; the release workflow builds it
 into the wheel. The rules for this folder are in the repo's `AGENTS.md` ("Frontend").
 
 ## Run
 
 ```bash
-npm ci
-npm run dev        # http://localhost:5173, /api proxied to http://127.0.0.1:8642
+pnpm install
+pnpm run dev        # http://localhost:5173, /api proxied to http://127.0.0.1:8642
 ```
 
 The backend is a clipvault on 8642. Develop against a fake library, never the real one:
@@ -39,7 +39,7 @@ without that every POST from `localhost:5173` would be a 403.
 |`check-api`|fails when the committed `schema.d.ts` is stale; run it locally before merging (not in CI)|
 
 `schema.d.ts` is generated and committed: after changing `src/clipvault/schemas.py` or a
-route, run `npm run api` and commit the result with the backend change.
+route, run `pnpm run api` and commit the result with the backend change.
 `--default-non-nullable false` keeps request fields that have a server-side default optional.
 openapi-typescript declares a TypeScript 5 peer; `overrides` in `package.json` lets it use
 the project's TypeScript 6.

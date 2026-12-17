@@ -291,7 +291,7 @@ def test_a_missing_build_says_so(server, tmp_path, monkeypatch):
     c = client(server)
     for path in ("/", "/login"):
         res = c.get(path)
-        assert res.status_code == 503 and b"npm run build" in res.content
+        assert res.status_code == 503 and b"pnpm run build" in res.content
     assert c.get("/api/me").status_code == 200
 
 

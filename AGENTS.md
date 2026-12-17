@@ -18,12 +18,12 @@ uv run python -m clipvault.cli --help                # run from source
 uv run ruff check src tests                          # all three must pass before a merge
 uv run pyright
 uv run pytest                                        # in parallel, a worker per core (pytest-xdist)
-(cd frontend && npm ci && npm run build)             # the web app, into src/clipvault/data/app/ (git-ignored)
+(cd frontend && pnpm install && pnpm run build)      # the web app, into src/clipvault/data/app/ (git-ignored)
 uv tool install --managed-python -e .                # install `clipvault` on PATH; --reinstall after pyproject.toml changes
 ```
 
 The server serves the built app from `src/clipvault/data/app/`. An editable install from a
-checkout has none until `npm run build`; until then `/` answers 503 with that instruction (and
+checkout has none until `pnpm run build`; until then `/` answers 503 with that instruction (and
 the terminal warns), while the API works. The server tests don't need the build: they point
 `server.app_dir` at a stand-in (`built_app` fixture).
 
@@ -64,11 +64,12 @@ source of the version (`clipvault -V` reads the installed metadata).
 
 1. PR that bumps `version` (`uv version X.Y.Z`, which also updates `uv.lock`), merged to `main`.
 2. The merge starts `.github/workflows/release.yml`: when `vX.Y.Z` has no release yet, it builds
-   the app (`npm ci && npm run build` into the package), runs `uv build`, checks the wheel holds
-   `clipvault/data/app/index.html`, and creates the GitHub release and the `vX.Y.Z` tag on the
-   merge commit, with the wheel and sdist. Don't tag by hand. ⚠️ The workflow creates the tag
-   because a tag pushed with a workflow's token starts no other workflow. A hand-pushed
-   `vX.Y.Z` tag still releases, and fails if it doesn't equal the version.
+   the app (`pnpm install --frozen-lockfile && pnpm run build` into the package), runs
+   `uv build`, checks the wheel holds `clipvault/data/app/index.html`, and creates the GitHub
+   release and the `vX.Y.Z` tag on the merge commit, with the wheel and sdist. Don't tag by
+   hand. ⚠️ The workflow creates the tag because a tag pushed with a workflow's token starts no
+   other workflow. A hand-pushed `vX.Y.Z` tag still releases, and fails if it doesn't equal the
+   version.
 3. On the server Mac: `clipvault -u`, then restart clipvault in its terminal. Rolling back is
    `clipvault -u X.Y.Z`.
 
@@ -137,7 +138,7 @@ src/clipvault/
 ├── update.py      # -u/--update: install a release's wheel with uv
 ├── status.py      # PipelineStatus, KeepAwake, merge queue, DiskMeter
 ├── instance.py    # LibraryLock
-└── data/app/      # the built web app (npm run build; git-ignored, in the wheel; package data)
+└── data/app/      # the built web app (pnpm run build; git-ignored, in the wheel; package data)
 ```
 
 Package data is declared in `[tool.setuptools.package-data]` and read with
@@ -147,24 +148,30 @@ site-packages once installed.
 ## Frontend (`frontend/`)
 
 React 19 + Vite + TypeScript + Tailwind v4 + shadcn/ui (`base-rhea` style, zinc + indigo theme, Base UI), TanStack
-Query and Router. `npm run build` writes the app into `src/clipvault/data/app/`, which the server
-serves at `/`. `npm run dev` proxies `/api` to a local clipvault on 8642; `npm run typecheck`,
+Query and Router. `pnpm run build` writes the app into `src/clipvault/data/app/`, which the server
+serves at `/`. `pnpm run dev` proxies `/api` to a local clipvault on 8642; `pnpm run typecheck`,
 `lint`, `test`, `build` and `check-api` must pass before merging, plus `tests/test_e2e.py` after
 a change that touches screens or the server. `frontend/README.md` has the rest.
 
 - The API types are generated: `src/api/schema.d.ts` comes from the backend's OpenAPI
-  description (`npm run api`, no server needed; `scripts/openapi.py`). A change to
-  `schemas.py` or a route regenerates it in the same PR; `npm run check-api` (local, not CI)
+  description (`pnpm run api`, no server needed; `scripts/openapi.py`). A change to
+  `schemas.py` or a route regenerates it in the same PR; `pnpm run check-api` (local, not CI)
   fails when it is stale. Calls go through openapi-fetch (`src/api/endpoints.ts`).
 - Develop and check screens against `uv run scripts/dev-library FOLDER`: a fake library with
   every case the screens show, a fake `yt-dlp` and a throwaway config folder with a password;
   it prints how to start clipvault on it. Check every screen at 375 px wide and on desktop.
+- pnpm, never npm: `packageManager` in `package.json` pins its version (`corepack enable`
+  provides it; CI's `pnpm/action-setup` reads it), and one-off tools run with `pnpm dlx`, not
+  `npx`. Settings live in `pnpm-workspace.yaml`: the TypeScript catalog entry, which the
+  `openapi-typescript>typescript` override reuses (it asks for TypeScript 5 as a peer), and any
+  `allowBuilds`. ⚠️ pnpm runs no dependency's install script unless `allowBuilds` names it;
+  none needs one (Vite bundles with rolldown, not esbuild).
 
 Rules (shadcn was misused in an earlier project):
 
-- Latest versions, checked with `npm view` when installing; TypeScript stays on the newest
+- Latest versions, checked with `pnpm view` when installing; TypeScript stays on the newest
   version typescript-eslint supports.
-- shadcn only through its CLI (`npx shadcn@latest add …`); never the old `shadcn-ui` package or
+- shadcn only through its CLI (`pnpm dlx shadcn@latest add …`); never the old `shadcn-ui` package or
   hand-copied components. `src/components/ui/*` stays as generated; app components compose them.
 - Theme only through shadcn's CSS variables (`bg-background`, `text-muted-foreground`, …); no
   hard-coded colours. Dark mode is the `.dark` class (next-themes).

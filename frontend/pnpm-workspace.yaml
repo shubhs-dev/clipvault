@@ -1,0 +1,7 @@
+# openapi-typescript asks for TypeScript 5 as a peer; it runs on the project's TypeScript, so the
+# override points it at the same catalog entry as package.json.
+catalog:
+  typescript: ~6.0
+
+overrides:
+  openapi-typescript>typescript: "catalog:"

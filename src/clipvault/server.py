@@ -463,7 +463,7 @@ class _Route(APIRoute):
 
 
 def app_dir() -> Path:
-    """Where the built web app lives (package data, made by `npm run build` in frontend/)."""
+    """Where the built web app lives (package data, made by `pnpm run build` in frontend/)."""
     return Path(str(files("clipvault").joinpath("data", "app")))
 
 
@@ -474,7 +474,7 @@ MISSING_APP = """<!doctype html>
 <h1>The web app isn't built</h1>
 <p>This clipvault was installed from a checkout without the web app. The API works; the page
 needs a build:</p>
-<pre>cd frontend &amp;&amp; npm ci &amp;&amp; npm run build</pre>
+<pre>cd frontend &amp;&amp; pnpm install &amp;&amp; pnpm run build</pre>
 <p>then reload. A release (<code>clipvault -u</code>) already includes the app.</p>
 </body></html>
 """

@@ -1970,7 +1970,7 @@ def web_ui(root: Path, args, dest: Path | None = None,
         server.start()
         if not (app_dir() / "index.html").is_file():
             warn("The web app isn't built, so the page will say so. Build it with "
-                 "`cd frontend && npm ci && npm run build`, or install a release (-u).")
+                 "`cd frontend && pnpm install && pnpm run build`, or install a release (-u).")
         ok(f"Web page at {server.url}")
         if not args.no_browser:
             webbrowser.open(server.url)

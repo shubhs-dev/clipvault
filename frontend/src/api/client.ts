@@ -1,5 +1,5 @@
-// The typed API client: openapi-fetch over `schema.d.ts`, which `npm run api` generates from
-// the backend's /openapi.json (`npm run check-api` fails when it is stale).
+// The typed API client: openapi-fetch over `schema.d.ts`, which `pnpm run api` generates from
+// the backend's /openapi.json (`pnpm run check-api` fails when it is stale).
 //
 // Rules the server enforces that shape this file:
 //  - every POST takes a JSON body (a cross-site form POST must not work), so writes with

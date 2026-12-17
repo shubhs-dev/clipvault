@@ -40,20 +40,25 @@ jobs:
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v5
+      # pnpm's version comes from packageManager in frontend/package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        if: steps.decide.outputs.release == 'true'
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
         if: steps.decide.outputs.release == 'true'
         with:
           node-version: lts/*
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
 
       # The app is built into the package (src/clipvault/data/app/), so the wheel needs no Node.
       - name: Build the web app
         if: steps.decide.outputs.release == 'true'
         working-directory: frontend
         run: |
-          npm ci
-          npm run build
+          pnpm install --frozen-lockfile
+          pnpm run build
 
       - if: steps.decide.outputs.release == 'true'
         run: uv build
