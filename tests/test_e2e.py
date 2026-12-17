@@ -1,7 +1,7 @@
 """End-to-end test of the web app in a real browser, against a real clipvault process.
 
 Skipped where Playwright isn't installed (CI doesn't install it); run it locally, after
-`cd frontend && npm run build`:
+`cd frontend && pnpm run build`:
 
     uv run --with playwright pytest tests/test_e2e.py
 
@@ -43,7 +43,7 @@ PASSWORD = "dev-library"
 pytestmark = [
     needs("ffmpeg", "ffprobe"),
     pytest.mark.skipif(not (app_dir() / "index.html").is_file(),
-                       reason="the app isn't built: cd frontend && npm ci && npm run build"),
+                       reason="the app isn't built: cd frontend && pnpm install && pnpm run build"),
 ]
 
 

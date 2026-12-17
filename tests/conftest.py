@@ -75,7 +75,7 @@ def fake_starts(log: Path) -> list[dict]:
 
 @pytest.fixture
 def built_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A stand-in for the built web app (`npm run build` makes the real one), so the server
+    """A stand-in for the built web app (`pnpm run build` makes the real one), so the server
     tests need no Node."""
     folder = tmp_path / "app"
     (folder / "assets").mkdir(parents=True)

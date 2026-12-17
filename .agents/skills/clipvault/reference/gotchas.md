@@ -95,7 +95,7 @@ fixture points `CLIPVAULT_CONFIG_DIR` into each test's tmp dir; a subprocess run
 through `sandbox_env`. Code that resolves the folder must go through `config.config_dir()`.
 → `web.md`
 
-## 15. The wheel holds only what `npm run build` made
+## 15. The wheel holds only what `pnpm run build` made
 
 `data/app/` is git-ignored, so `uv build` or an editable install from a fresh checkout has no
 app: the server answers 503 on `/` and warns. The release workflow builds the frontend first and

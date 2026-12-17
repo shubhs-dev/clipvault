@@ -29,5 +29,5 @@ claude-resources/
 .vidlib.lock
 .vidlib-cache/
 
-# The built app (npm run build): package data, made by the release workflow
+# The built app (pnpm run build): package data, made by the release workflow
 src/clipvault/data/app/

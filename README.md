@@ -32,18 +32,18 @@ is also how you roll back), and `clipvault -V` shows what is installed. Updating
 installed program only: restart a running clipvault in its terminal (Ctrl+C, then run it again)
 to use it.
 
-**From a checkout** (development): the web app is built with Node, into the package, before the
-page works:
+**From a checkout** (development): the web app is built with Node and pnpm (`corepack enable`
+gives the pnpm version `frontend/package.json` names), into the package, before the page works:
 
 ```bash
 git clone git@github.com:shubhs-dev/clipvault.git
 cd clipvault
-(cd frontend && npm ci && npm run build)
+(cd frontend && pnpm install && pnpm run build)
 uv tool install --managed-python -e .
 ```
 
 Source edits take effect at once; after a change to `pyproject.toml` run the install again with
-`--reinstall`, and after a change to `frontend/` run `npm run build` again. Without the build,
+`--reinstall`, and after a change to `frontend/` run `pnpm run build` again. Without the build,
 the page says the app isn't built (the API still works). See [AGENTS.md](AGENTS.md) for development.
 
 ## Usage

@@ -36,16 +36,20 @@ jobs:
       - run: uv run pyright
       - run: uv run pytest
 
-      - uses: actions/setup-node@v5
+      # pnpm's version comes from packageManager in frontend/package.json.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
         with:
           node-version: lts/*
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
       - name: Frontend checks
         working-directory: frontend
         run: |
-          npm ci
-          npm run typecheck
-          npm run lint
-          npm test -- --run
-          npm run build
+          pnpm install --frozen-lockfile
+          pnpm run typecheck
+          pnpm run lint
+          pnpm run test
+          pnpm run build

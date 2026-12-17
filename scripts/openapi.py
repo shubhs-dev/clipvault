@@ -1,5 +1,5 @@
 """Write clipvault's OpenAPI description (what /openapi.json serves) to a file, without a
-running server: the React page's `npm run api` generates its typed client from it.
+running server: the React page's `pnpm run api` generates its typed client from it.
 
     uv run python scripts/openapi.py OUT.json
 
