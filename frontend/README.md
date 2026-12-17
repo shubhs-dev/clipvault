@@ -41,8 +41,8 @@ without that every POST from `localhost:5173` would be a 403.
 `schema.d.ts` is generated and committed: after changing `src/clipvault/schemas.py` or a
 route, run `pnpm run api` and commit the result with the backend change.
 `--default-non-nullable false` keeps request fields that have a server-side default optional.
-openapi-typescript declares a TypeScript 5 peer; `overrides` in `package.json` lets it use
-the project's TypeScript 6.
+openapi-typescript declares a TypeScript 5 peer; the override in `pnpm-workspace.yaml` lets it
+use the project's TypeScript 6.
 
 ## What is here
 
