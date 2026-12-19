@@ -58,7 +58,9 @@ export function BulkPaste() {
                   placeholder={'https://…\nhttps://…'}
                   aria-invalid={fieldState.invalid}
                 />
-                <FieldDescription>One per line. Each one's title is fetched, then it waits under Needs a name.</FieldDescription>
+                <FieldDescription>
+                  One per line. Each one's title is fetched, then it waits under Needs a name.
+                </FieldDescription>
                 {fieldState.error && <FieldError errors={[fieldState.error]} />}
               </Field>
             )}

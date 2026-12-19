@@ -45,7 +45,10 @@ export function rememberNames(draft: Draft | undefined) {
   if (!draft) return
   const now = current ?? read()
   current = {
-    people: remember(now.people, draft.people.map((p) => p.text)),
+    people: remember(
+      now.people,
+      draft.people.map((p) => p.text),
+    ),
     collections: remember(now.collections, draft.collection ? [draft.collection.text] : []),
   }
   try {

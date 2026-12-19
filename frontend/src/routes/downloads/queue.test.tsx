@@ -1,5 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider, useSearch } from '@tanstack/react-router'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+  useSearch,
+} from '@tanstack/react-router'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -20,7 +27,11 @@ async function renderQueue(
   { onName = vi.fn(), onReAdd = vi.fn(), tab }: { onName?: () => void; onReAdd?: () => void; tab?: string } = {},
 ) {
   const root = createRootRoute()
-  const route = createRoute({ getParentRoute: () => root, path: '/downloads', component: () => <Page onName={onName} onReAdd={onReAdd} /> })
+  const route = createRoute({
+    getParentRoute: () => root,
+    path: '/downloads',
+    component: () => <Page onName={onName} onReAdd={onReAdd} />,
+  })
   const router = createRouter({
     routeTree: root.addChildren([route]),
     history: createMemoryHistory({ initialEntries: [tab ? `/downloads?tab=${tab}` : '/downloads'] }),
@@ -41,14 +52,32 @@ async function pick(item: HTMLElement, name: string) {
 }
 
 const row = (id: number, status: DownloadRow['status'], percent = 0): DownloadRow => ({
-  id, url: `https://devtube.example/${id}`, name: `Clip ${id}`, page_title: '', status, error: '', file: '',
-  library_path: '', added_at: '', fetching: false, percent, speed: '1MiB/s', eta: '00:10',
+  id,
+  url: `https://devtube.example/${id}`,
+  name: `Clip ${id}`,
+  page_title: '',
+  status,
+  error: '',
+  file: '',
+  library_path: '',
+  added_at: '',
+  fetching: false,
+  percent,
+  speed: '1MiB/s',
+  eta: '00:10',
 })
 
 const state = (downloads: DownloadRow[], autoRetry = false): State => ({
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads,
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
+  downloads,
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 },
-  pipeline: null, review_count: 0, index: null,
+  pipeline: null,
+  review_count: 0,
+  index: null,
   pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
   auto_retry: { on: autoRetry, max_retries: 5, delay: 30 },
 })
@@ -207,7 +236,11 @@ describe('Queue under live updates', () => {
     const item = await screen.findByTestId('download-4')
     await userEvent.setup().pointer({ keys: '[MouseRight]', target: item })
     const menu = await screen.findByRole('menu')
-    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Retry', 'Edit and re-add', 'Remove'])
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((m) => m.textContent),
+    ).toEqual(['Retry', 'Edit and re-add', 'Remove'])
     await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Edit and re-add' }))
     expect(onReAdd).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }))
   })
@@ -270,7 +303,9 @@ describe('Queue under live updates', () => {
     const user = userEvent.setup()
     await user.click(within(screen.getByTestId('download-3')).getByRole('button', { name: 'More actions' }))
     const menu = await screen.findByRole('menu')
-    const enabled = within(menu).getAllByRole('menuitem').filter((m) => !m.hasAttribute('data-disabled'))
+    const enabled = within(menu)
+      .getAllByRole('menuitem')
+      .filter((m) => !m.hasAttribute('data-disabled'))
     expect(enabled.map((m) => m.textContent)).toEqual(['Move down', 'Move to bottom']) // first in line
     await user.click(within(menu).getByRole('menuitem', { name: 'Move to bottom' }))
     expect(move).toHaveBeenCalledWith(3, 'bottom')
@@ -280,10 +315,13 @@ describe('Queue under live updates', () => {
     expect(move).toHaveBeenCalledWith(2, 'top')
   })
 
-  it('groups In progress by site, with each site\'s counts and speed, and moves within a site', async () => {
+  it("groups In progress by site, with each site's counts and speed, and moves within a site", async () => {
     const qc = createQueryClient()
     const at = (id: number, site: string, status: DownloadRow['status'], position = 0) => ({
-      ...row(id, status), url: `https://${site}/${id}`, site, position,
+      ...row(id, status),
+      url: `https://${site}/${id}`,
+      site,
+      position,
     })
     const base = state([
       at(1, 'fast.example', 'downloading'),
@@ -303,8 +341,16 @@ describe('Queue under live updates', () => {
     await renderQueue(qc)
     const fast = screen.getByRole('list', { name: 'fast.example: In progress' })
     const slow = screen.getByRole('list', { name: 'slow.example: In progress' })
-    expect(within(fast).getAllByRole('listitem').map((i) => i.dataset.testid)).toEqual(['download-1', 'download-3', 'download-4'])
-    expect(within(slow).getAllByRole('listitem').map((i) => i.dataset.testid)).toEqual(['download-2', 'download-5'])
+    expect(
+      within(fast)
+        .getAllByRole('listitem')
+        .map((i) => i.dataset.testid),
+    ).toEqual(['download-1', 'download-3', 'download-4'])
+    expect(
+      within(slow)
+        .getAllByRole('listitem')
+        .map((i) => i.dataset.testid),
+    ).toEqual(['download-2', 'download-5'])
     expect(screen.getByText('fast.example · 1 running · 2 waiting · 4.1 MB/s each')).toBeInTheDocument()
     expect(screen.getByText('held back by the site')).toBeInTheDocument()
     // The only waiting download of its site has nowhere to move.

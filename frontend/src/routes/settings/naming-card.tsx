@@ -88,8 +88,8 @@ export function NamingCard() {
                 Skipped parts of titles
               </h3>
               <p className="text-muted-foreground text-sm">
-                Parts of page titles you skipped ("Official Video", a channel's name): they're skipped next time, and left
-                out of people and collections the browser extension sends.
+                Parts of page titles you skipped ("Official Video", a channel's name): they're skipped next time, and
+                left out of people and collections the browser extension sends.
               </p>
               {data.skips.length === 0 ? (
                 <p className="text-muted-foreground text-sm italic">None yet.</p>

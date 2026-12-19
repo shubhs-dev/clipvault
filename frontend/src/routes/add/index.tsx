@@ -45,7 +45,7 @@ export function AddPage() {
   useEffect(() => {
     if (arrived > 0 && tab === 'many') void navigate({ to: '/add', search: {} })
     // Only on an arrival, not when the owner picks Many links afterwards.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [arrived])
 
   const sent = useSyncExternalStore(subscribeSent, getSent)
@@ -94,7 +94,10 @@ export function AddPage() {
     <>
       <PageHeader title="Add" />
       <PageBody className="mx-auto w-full max-w-6xl">
-        <PageTabs tabs={ADD_TABS.map((value) => ({ value, label: ADD_TAB_LABEL[value] }))} value={tab === 'many' ? 'many' : 'one'}>
+        <PageTabs
+          tabs={ADD_TABS.map((value) => ({ value, label: ADD_TAB_LABEL[value] }))}
+          value={tab === 'many' ? 'many' : 'one'}
+        >
           <TabsContent value="one" className="mt-4">
             <AddForm
               key={formKey}

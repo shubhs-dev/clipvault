@@ -71,7 +71,13 @@ export function ExtensionCard() {
                 className="font-mono"
                 onFocus={(e) => e.currentTarget.select()}
               />
-              <Button type="button" variant="outline" size="icon" aria-label="Copy the token" onClick={() => void copy()}>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label="Copy the token"
+                onClick={() => void copy()}
+              >
                 <Copy />
               </Button>
             </div>

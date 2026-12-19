@@ -103,7 +103,13 @@ function SetCard({ set, onOpen }: { set: DuplicateSet; onOpen: (video: Video) =>
   const frees = kept ? videos.reduce((sum, v) => sum + v.size, 0) - kept.size : set.frees
 
   return (
-    <Card ref={ref} role="region" aria-label={head?.title} {...COPY_CARD} className="focus-within:ring-ring scroll-mt-16 outline-none focus-within:ring-2 dark:focus-within:ring-ring">
+    <Card
+      ref={ref}
+      role="region"
+      aria-label={head?.title}
+      {...COPY_CARD}
+      className="focus-within:ring-ring scroll-mt-16 outline-none focus-within:ring-2 dark:focus-within:ring-ring"
+    >
       <CardHeader>
         <CardTitle className="break-words">
           {head?.complete ? `${head.people.join(', ')} — ${head.title}` : head?.title}
@@ -127,7 +133,14 @@ function SetCard({ set, onOpen }: { set: DuplicateSet; onOpen: (video: Video) =>
               label: `Copy ${i + 1}`,
               video,
               link: (
-                <Button type="button" size="xs" variant="link" className="self-start px-0" aria-label={`Open ${video.filename}`} onClick={() => onOpen(video)}>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="link"
+                  className="self-start px-0"
+                  aria-label={`Open ${video.filename}`}
+                  onClick={() => onOpen(video)}
+                >
                   Open
                 </Button>
               ),
@@ -136,7 +149,9 @@ function SetCard({ set, onOpen }: { set: DuplicateSet; onOpen: (video: Video) =>
                   keep={video}
                   trash={others}
                   warning={
-                    set.why === 'name, different picture' ? 'Their pictures differ: these may be different videos, not copies.' : undefined
+                    set.why === 'name, different picture'
+                      ? 'Their pictures differ: these may be different videos, not copies.'
+                      : undefined
                   }
                   onConfirm={() => trash(others, video)}
                 />
@@ -168,7 +183,14 @@ function KeepAll({ ids }: { ids: number[] }) {
     },
   })
   return (
-    <Button type="button" variant="outline" size="sm" disabled={dismiss.isPending} onClick={() => dismiss.mutate()} {...KEEP_ALL}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={dismiss.isPending}
+      onClick={() => dismiss.mutate()}
+      {...KEEP_ALL}
+    >
       {ids.length === 2 ? 'Keep both' : `Keep all ${ids.length}`}
     </Button>
   )

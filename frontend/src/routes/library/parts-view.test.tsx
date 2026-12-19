@@ -8,10 +8,20 @@ import { PartsView } from './parts-view'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const member = (id: number, n: number): PartMember => ({ ...video(id, { title: 'Ridge Walk' }), first: n, last: n, total: 3 })
+const member = (id: number, n: number): PartMember => ({
+  ...video(id, { title: 'Ridge Walk' }),
+  first: n,
+  last: n,
+  total: 3,
+})
 const group = (over: Partial<PartGroup> = {}): PartGroup => ({
-  sure: true, gaps: [], doubled: [], ids: [1, 2],
-  name: { people: 'Carol', title: 'Ridge Walk', collection: 'Peaks' }, members: [member(1, 1), member(2, 2)], ...over,
+  sure: true,
+  gaps: [],
+  doubled: [],
+  ids: [1, 2],
+  name: { people: 'Carol', title: 'Ridge Walk', collection: 'Peaks' },
+  members: [member(1, 1), member(2, 2)],
+  ...over,
 })
 
 function api(groups: PartGroup[]) {

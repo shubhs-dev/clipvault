@@ -19,7 +19,13 @@ function Form({ initial, answer }: { initial: NameValues; answer?: Draft }) {
   const [values, setValues] = useState(initial)
   return (
     <>
-      <NameFields idPrefix="t" values={values} onEdit={(patch) => setValues((v) => ({ ...v, ...patch }))} draft={answer} basis={values.title} />
+      <NameFields
+        idPrefix="t"
+        values={values}
+        onEdit={(patch) => setValues((v) => ({ ...v, ...patch }))}
+        draft={answer}
+        basis={values.title}
+      />
       <output data-testid="people">{values.people}</output>
       <output data-testid="collection">{values.collection}</output>
     </>
@@ -29,7 +35,7 @@ function Form({ initial, answer }: { initial: NameValues; answer?: Draft }) {
 beforeEach(() => {
   localStorage.clear()
   resetRecentCache()
-  stubApi({})   // nothing here may reach the server
+  stubApi({}) // nothing here may reach the server
 })
 afterEach(() => vi.unstubAllGlobals())
 
@@ -53,13 +59,21 @@ describe('recent names', () => {
     const people = screen.getByRole('group', { name: 'People in the title' })
     // Alice is in the field and Carol is the title's own pill: only Bob is a recent one. The
     // field holds a name, so no Unknown fill-in.
-    expect(within(people).getAllByRole('button').map((b) => b.textContent)).toEqual(['+ Carol', 'Bob'])
+    expect(
+      within(people)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['+ Carol', 'Bob'])
     await userEvent.click(within(people).getByRole('button', { name: 'Bob' }))
     expect(screen.getByTestId('people')).toHaveTextContent('Alice, Bob')
 
     const collections = screen.getByRole('group', { name: 'Collections in the title' })
     // The field is empty, so Clips is a fill-in already.
-    expect(within(collections).getAllByRole('button').map((b) => b.textContent)).toEqual(['Lakes', 'Unknown', 'Clips'])
+    expect(
+      within(collections)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Lakes', 'Unknown', 'Clips'])
     await userEvent.click(within(collections).getByRole('button', { name: 'Lakes' }))
     expect(screen.getByTestId('collection')).toHaveTextContent('Lakes')
   })
@@ -69,7 +83,9 @@ describe('the saved-as block', () => {
   it('shows the whole file name, copies it, and lists its problems', async () => {
     const writeText = vi.fn(() => Promise.resolve())
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-    renderWithClient(<NamePreview draft={draft('Alice - Day 1 - Lakes', { problems: ['Title is too long'] })} empty="—" ext=".mp4" />)
+    renderWithClient(
+      <NamePreview draft={draft('Alice - Day 1 - Lakes', { problems: ['Title is too long'] })} empty="—" ext=".mp4" />,
+    )
     const block = screen.getByRole('region', { name: 'Will be saved as' })
     expect(within(block).getByText('Alice - Day 1 - Lakes.mp4')).toBeInTheDocument()
     expect(within(block).getByText('Title is too long')).toBeInTheDocument()
@@ -95,7 +111,9 @@ describe('did you mean', () => {
       ],
       collection: { text: 'lemonade-stand', match: 'loose', suggestion: 'Lemonade Stand' },
     })
-    renderWithClient(<Form initial={{ people: 'Alice, Atri-oc', title: 'T', collection: 'lemonade-stand' }} answer={answer} />)
+    renderWithClient(
+      <Form initial={{ people: 'Alice, Atri-oc', title: 'T', collection: 'lemonade-stand' }} answer={answer} />,
+    )
     await userEvent.click(screen.getByRole('button', { name: 'did you mean Atrioc?' }))
     expect(screen.getByTestId('people')).toHaveTextContent('Alice, Atrioc')
     await userEvent.click(screen.getByRole('button', { name: 'did you mean Lemonade Stand?' }))
@@ -154,14 +172,17 @@ describe('title pills', () => {
       ],
     })
     renderWithClient(
-      <Form initial={{ people: '', title: 'Day 3 with TrailTV - Lakes / 20.02.2023', collection: 'Lakes' }} answer={answer} />,
+      <Form
+        initial={{ people: '', title: 'Day 3 with TrailTV - Lakes / 20.02.2023', collection: 'Lakes' }}
+        answer={answer}
+      />,
     )
     const pills = screen.getByRole('group', { name: 'Title suggestions' })
-    expect(within(pills).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Take out TrailTV',
-      'Take out Lakes',
-      'Take out 20.02.2023',
-    ])
+    expect(
+      within(pills)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Take out TrailTV', 'Take out Lakes', 'Take out 20.02.2023'])
     await userEvent.click(within(pills).getByRole('button', { name: 'Take out 20.02.2023' }))
     expect(screen.getByLabelText('Title')).toHaveValue('Day 3 with TrailTV - Lakes')
   })
@@ -177,6 +198,8 @@ describe('NamePreview', () => {
         empty=""
       />,
     )
-    expect(screen.getByText(/On its way into the library already \(Erin - Day 9 - Peaks, encoding\)/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/On its way into the library already \(Erin - Day 9 - Peaks, encoding\)/),
+    ).toBeInTheDocument()
   })
 })

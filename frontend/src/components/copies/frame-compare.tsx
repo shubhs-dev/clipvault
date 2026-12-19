@@ -64,7 +64,8 @@ export function FrameCompare({ copies, onClose }: FrameCompareProps) {
           <ResponsiveDialogTitle>Compare frames</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
             The same second of each copy. Press the picture to flip to the next one.
-            {mayNotLineUp(copies.map((c) => c.video)) && " Their lengths differ or aren't known, so the pictures may not line up."}
+            {mayNotLineUp(copies.map((c) => c.video)) &&
+              " Their lengths differ or aren't known, so the pictures may not line up."}
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody className="flex flex-col gap-3">
@@ -94,7 +95,13 @@ export function FrameCompare({ copies, onClose }: FrameCompareProps) {
             </ToggleGroup>
           </div>
           <div className="relative">
-            <div ref={box} className={cn('bg-muted aspect-video max-h-[62dvh] w-full rounded-md', full ? 'overflow-auto' : 'overflow-hidden')}>
+            <div
+              ref={box}
+              className={cn(
+                'bg-muted aspect-video max-h-[62dvh] w-full rounded-md',
+                full ? 'overflow-auto' : 'overflow-hidden',
+              )}
+            >
               <button
                 type="button"
                 aria-label="Show the next copy"
@@ -128,7 +135,14 @@ export function FrameCompare({ copies, onClose }: FrameCompareProps) {
         </ResponsiveDialogBody>
         <ResponsiveDialogFooter>
           <div className="flex items-center justify-center gap-2 sm:mr-auto">
-            <Button type="button" variant="outline" size="icon" aria-label="Earlier moment" disabled={moment === 0} onClick={() => setMoment(moment - 1)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              aria-label="Earlier moment"
+              disabled={moment === 0}
+              onClick={() => setMoment(moment - 1)}
+            >
               <ChevronLeft aria-hidden />
             </Button>
             <span className="text-muted-foreground min-w-24 text-center text-sm tabular-nums" aria-live="polite">

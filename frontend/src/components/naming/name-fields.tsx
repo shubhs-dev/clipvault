@@ -22,7 +22,8 @@ export type NameField = keyof NameValues
 
 // The fill-in the field holds wears the primary colour, as the form's other choices do: the
 // toggle's own pressed shade is too close to its neighbours' to read at a glance.
-const PRESSED_FILL = 'rounded-full aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground'
+const PRESSED_FILL =
+  'rounded-full aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground'
 
 // The user's own fill-ins for a field they can't name yet, beside what the title gives away.
 const FILL_INS: Record<NameField, string[]> = {

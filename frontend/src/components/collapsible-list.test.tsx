@@ -21,7 +21,10 @@ function List({ items, filter = true }: { items: string[]; filter?: boolean }) {
   )
 }
 
-const shown = () => within(screen.getByRole('list', { name: 'Names' })).getAllByRole('listitem').map((li) => li.textContent)
+const shown = () =>
+  within(screen.getByRole('list', { name: 'Names' }))
+    .getAllByRole('listitem')
+    .map((li) => li.textContent)
 
 describe('CollapsibleList', () => {
   it('shows a short list whole, with no button or filter', () => {

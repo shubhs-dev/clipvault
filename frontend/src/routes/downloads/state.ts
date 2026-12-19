@@ -84,7 +84,6 @@ export function paceLine(p: State['pace']): string {
   return `${at} · auto · ${(p.speed / 1_000_000).toFixed(1)} MB/s total`
 }
 
-
 const AUTO_RETRY_OFF: NonNullable<State['auto_retry']> = { on: false, max_retries: 5, delay: 30 }
 
 /** The auto-retry switch and its limits; off when the state doesn't say. */

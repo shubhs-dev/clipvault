@@ -149,7 +149,9 @@ describe('AddForm', () => {
     await userEvent.click(within(empty).getByRole('button', { name: 'Name it yourself' }))
     expect(screen.getByLabelText('People')).toBeInTheDocument()
     // No title, no name yet: Unknown is offered beside each empty field.
-    expect(within(screen.getByRole('group', { name: 'Title suggestions' })).getByRole('button', { name: 'Unknown' })).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('group', { name: 'Title suggestions' })).getByRole('button', { name: 'Unknown' }),
+    ).toBeInTheDocument()
   })
 
   it("lists the server's segments people → title → collection → skipped, and fills the fields from its answer", async () => {
@@ -172,7 +174,9 @@ describe('AddForm', () => {
     await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Tokyo Alleys'))
     expect(segmentOrder()).toEqual(['Erin', 'Tokyo Alleys', 'City Walks', 'TravelChannel42', 'DevTube'])
     // The server's same_as answer is shown as a warning, saying the tidied name counts too.
-    expect(await screen.findByText(/Already in the library as City Walks\/Erin.* \(names are compared as typed and tidied/)).toBeInTheDocument()
+    expect(
+      await screen.findByText(/Already in the library as City Walks\/Erin.* \(names are compared as typed and tidied/),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Tokyo Alleys: collection' }))
     await vi.waitFor(() => expect(asked.name.at(-1)).toEqual(['skip', 'people', 'collection', 'title', 'skip']))
@@ -449,11 +453,16 @@ describe('AddForm', () => {
     expect(screen.getByLabelText('People')).toHaveValue('Sam')
     expect(screen.getByLabelText('Collection')).toHaveValue('Trips')
     await vi.waitFor(() =>
-      expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent(/Sam - TravelChannel42 - Tokyo Alleys - Trips$/),
+      expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent(
+        /Sam - TravelChannel42 - Tokyo Alleys - Trips$/,
+      ),
     )
     await user.click(screen.getByRole('button', { name: 'Add to queue' }))
     await vi.waitFor(() => expect(asked.added).toHaveLength(1))
-    expect(asked.added[0]).toMatchObject({ name: 'Sam - TravelChannel42 - Tokyo Alleys - Trips', page_title: pageTitle })
+    expect(asked.added[0]).toMatchObject({
+      name: 'Sam - TravelChannel42 - Tokyo Alleys - Trips',
+      page_title: pageTitle,
+    })
 
     // A role picked by hand: the segments drive every field again.
     await user.click(screen.getByRole('button', { name: 'TravelChannel42: skip' }))
@@ -474,7 +483,7 @@ describe('AddForm', () => {
     await vi.waitFor(() => expect(asked.skipped).toEqual(['Sam']))
   })
 
-  it("takes an ignored person out of the Title too", async () => {
+  it('takes an ignored person out of the Title too', async () => {
     const asked = serve()
     const user = userEvent.setup()
     const sent = {

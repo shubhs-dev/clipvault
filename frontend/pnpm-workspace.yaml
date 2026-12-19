@@ -4,4 +4,4 @@ catalog:
   typescript: ~6.0
 
 overrides:
-  openapi-typescript>typescript: "catalog:"
+  openapi-typescript>typescript: 'catalog:'

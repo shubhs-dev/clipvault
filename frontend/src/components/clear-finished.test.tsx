@@ -7,15 +7,32 @@ import { json, posted, record, renderWithClient, resetPosted, stubApi } from '@/
 import { ClearFinishedButton } from './clear-finished'
 
 const PIPELINE: Pipeline = {
-  state: 'idle', detail: '', paused: false, batch_total: 0, batch_done: 0, waiting: [], recent: [],
-  next_poll: null, settings: {}, merges: [], current: null,
+  state: 'idle',
+  detail: '',
+  paused: false,
+  batch_total: 0,
+  batch_done: 0,
+  waiting: [],
+  recent: [],
+  next_poll: null,
+  settings: {},
+  merges: [],
+  current: null,
 }
 
 const state = (over: Partial<State> = {}): State => ({
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
+  downloads: [],
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 },
-  pipeline: PIPELINE, review_count: 0, index: null,
-  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null }, ...over,
+  pipeline: PIPELINE,
+  review_count: 0,
+  index: null,
+  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
+  ...over,
 })
 
 async function apply(queryClient: Parameters<typeof applyState>[0], next: State) {
@@ -73,7 +90,14 @@ describe('the sidebar Clear button', () => {
   it('counts downloads only in download-only mode', async () => {
     const user = userEvent.setup()
     const { queryClient } = renderWithClient(<ClearFinishedButton />)
-    await apply(queryClient, state({ mode: 'download-only', pipeline: null, downloads: [{ id: 1, status: 'imported' }] as State['downloads'] }))
+    await apply(
+      queryClient,
+      state({
+        mode: 'download-only',
+        pipeline: null,
+        downloads: [{ id: 1, status: 'imported' }] as State['downloads'],
+      }),
+    )
     await user.click(screen.getByRole('button', { name: 'Clear all finished' }))
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('Clear 1 download? Failed items are kept.')
   })

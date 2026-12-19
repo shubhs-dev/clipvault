@@ -86,11 +86,14 @@ export function NamePreview({ draft, empty, ext = '', size = 'default', tidied, 
           <span className="text-muted-foreground text-xs font-medium">Will be saved as</span>
           {copyButton}
         </div>
-        <output aria-live="polite" className={cn(
+        <output
+          aria-live="polite"
+          className={cn(
             'font-mono break-words',
             size === 'large' ? 'text-xl font-semibold sm:text-3xl' : 'text-base',
             !name && 'text-muted-foreground font-sans text-sm font-normal sm:text-sm',
-          )}>
+          )}
+        >
           {name || empty}
         </output>
         <FieldError className="mt-1" errors={problems.map((message) => ({ message }))} />
@@ -112,8 +115,9 @@ export function NameWarnings({ draft, tidied, className }: Pick<NamePreviewProps
         <Alert>
           <TriangleAlert />
           <AlertDescription>
-            Already in the library as {sameAs.join(', ')}{how}. clipvault will treat them as the same video and keep
-            only the better copy. If they're different videos, change the title.
+            Already in the library as {sameAs.join(', ')}
+            {how}. clipvault will treat them as the same video and keep only the better copy. If they're different
+            videos, change the title.
           </AlertDescription>
         </Alert>
       )}

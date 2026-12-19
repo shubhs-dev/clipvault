@@ -133,7 +133,13 @@ const isDownloadOnly = (s: State) => s.mode === 'download-only'
 
 const downloadCounts = (s: State): Record<DownloadTab, number> => {
   const g = groupDownloads(s)
-  return { naming: g.naming.length, active: g.active.length, waiting: g.waiting.length, failed: g.failed.length, done: g.done.length }
+  return {
+    naming: g.naming.length,
+    active: g.active.length,
+    waiting: g.waiting.length,
+    failed: g.failed.length,
+    done: g.done.length,
+  }
 }
 const encodingCounts = (s: State): Partial<Record<EncodingTab, number>> =>
   s.pipeline ? { merges: s.pipeline.merges.length, results: s.pipeline.recent.length } : {}
@@ -282,7 +288,9 @@ function NavItem({ label, icon: Icon, active, link, summary, sub, badge }: NavIt
     return (
       <SidebarMenuItem>
         {button}
-        {badge !== undefined && <SidebarMenuBadge className="bg-destructive/10 text-destructive">{badge}</SidebarMenuBadge>}
+        {badge !== undefined && (
+          <SidebarMenuBadge className="bg-destructive/10 text-destructive">{badge}</SidebarMenuBadge>
+        )}
         {summary}
       </SidebarMenuItem>
     )

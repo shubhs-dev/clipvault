@@ -1,7 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { vi } from 'vitest'
 import { createQueryClient } from '@/lib/query-client'
 import { Shell } from './shell'
@@ -71,7 +78,10 @@ export function renderWithRouter(
       component: () => (at === '/library' ? <Shell>{ui}</Shell> : <p>library page</p>),
     }),
   ])
-  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [`${at}?${new URLSearchParams(search)}`] }) })
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [`${at}?${new URLSearchParams(search)}`] }),
+  })
   return {
     queryClient,
     router,

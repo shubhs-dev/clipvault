@@ -38,7 +38,9 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
           variant="ghost"
           size="xs"
           className="-ml-2.5"
-          onClick={() => onSort(active ? { sort: column, order: desc ? 'asc' : 'desc' } : { sort: column, order: undefined })}
+          onClick={() =>
+            onSort(active ? { sort: column, order: desc ? 'asc' : 'desc' } : { sort: column, order: undefined })
+          }
         >
           {label}
           {active && <Arrow data-icon="inline-end" aria-hidden />}
@@ -90,7 +92,14 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
               />
             )
             return (
-              <VideoMenu key={v.path} video={v} onOpen={onOpen} selected={selected} onSelect={onSelect} onFacet={onFacet}>
+              <VideoMenu
+                key={v.path}
+                video={v}
+                onOpen={onOpen}
+                selected={selected}
+                onSelect={onSelect}
+                onFacet={onFacet}
+              >
                 <TableRow
                   data-state={selected ? 'selected' : undefined}
                   className="cursor-pointer"
@@ -110,7 +119,10 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
                   </TableCell>
                   <TableCell className="max-w-80 min-w-48 whitespace-normal">
                     <Hint label={v.filename} delay={500}>
-                      <button type="button" className="text-left font-medium break-words outline-none focus-visible:underline">
+                      <button
+                        type="button"
+                        className="text-left font-medium break-words outline-none focus-visible:underline"
+                      >
                         {v.complete ? v.title : v.filename}
                       </button>
                     </Hint>
@@ -122,7 +134,9 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
                       </div>
                     )}
                   </TableCell>
-                  <TableCell className="text-muted-foreground hidden max-w-48 whitespace-normal md:table-cell">{people}</TableCell>
+                  <TableCell className="text-muted-foreground hidden max-w-48 whitespace-normal md:table-cell">
+                    {people}
+                  </TableCell>
                   <TableCell className="hidden md:table-cell">{collection}</TableCell>
                   <TableCell className="tabular-nums">
                     {(RESOLUTIONS as readonly string[]).includes(v.resolution) ? (
@@ -141,7 +155,9 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
                   <TableCell className="hidden text-right tabular-nums sm:table-cell">
                     {v.duration ? humanDuration(v.duration) : ''}
                   </TableCell>
-                  <TableCell className="text-muted-foreground hidden pr-4 tabular-nums lg:table-cell">{added(v)}</TableCell>
+                  <TableCell className="text-muted-foreground hidden pr-4 tabular-nums lg:table-cell">
+                    {added(v)}
+                  </TableCell>
                 </TableRow>
               </VideoMenu>
             )

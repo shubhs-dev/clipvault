@@ -25,16 +25,41 @@ class FakeSource implements EventSourceLike {
 }
 
 const row = (id: number, percent: number): DownloadRow => ({
-  id, url: `https://example.com/${id}`, name: `Clip ${id}`, page_title: '', status: 'downloading',
-  error: '', file: '', library_path: '', added_at: '', fetching: false, percent, speed: '', eta: '',
+  id,
+  url: `https://example.com/${id}`,
+  name: `Clip ${id}`,
+  page_title: '',
+  status: 'downloading',
+  error: '',
+  file: '',
+  library_path: '',
+  added_at: '',
+  fetching: false,
+  percent,
+  speed: '',
+  eta: '',
 })
 
 const state = (downloads: DownloadRow[], review = 0): State => ({
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib',
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
   downloads,
-  overall: { total: downloads.length, done: 0, running: downloads.length, queued: 0, failed: 0,
-    naming: 0, percent: 0, speed: 0 },
-  pipeline: null, review_count: review, index: null,
+  overall: {
+    total: downloads.length,
+    done: 0,
+    running: downloads.length,
+    queued: 0,
+    failed: 0,
+    naming: 0,
+    percent: 0,
+    speed: 0,
+  },
+  pipeline: null,
+  review_count: review,
+  index: null,
   pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
 })
 
@@ -124,13 +149,31 @@ describe('refreshing the Library from the live state', () => {
   const withPipeline = (merges: number, recent = 1, review = 0): State => ({
     ...state([], review),
     pipeline: {
-      state: 'idle', detail: '', paused: false, batch_total: 0, batch_done: 0, current: null, waiting: [], next_poll: null,
+      state: 'idle',
+      detail: '',
+      paused: false,
+      batch_total: 0,
+      batch_done: 0,
+      current: null,
+      waiting: [],
+      next_poll: null,
       settings: {},
       recent: Array.from({ length: recent }, (_, i) => ({
-        file: 'a.mp4', status: 'sorted', reason: '', path: 'a.mp4', original_size: 1, compressed_size: 1, at: 100 + recent - i,
+        file: 'a.mp4',
+        status: 'sorted',
+        reason: '',
+        path: 'a.mp4',
+        original_size: 1,
+        compressed_size: 1,
+        at: 100 + recent - i,
       })),
       merges: Array.from({ length: merges }, (_, id) => ({
-        id, paths: ['a', 'b'], name: 'x', state: 'done' as const, detail: '', output: '',
+        id,
+        paths: ['a', 'b'],
+        name: 'x',
+        state: 'done' as const,
+        detail: '',
+        output: '',
       })),
     },
   })

@@ -12,13 +12,26 @@ const WARN = { low_percent: 10, low_gb: 50, critical_percent: 5, critical_gb: 20
 type Disk = NonNullable<State['disk']>['disks'][number]
 
 const disk = (free: number, level: Disk['level'], over: Partial<Disk> = {}): Disk => ({
-  label: 'Videos', path: '/Volumes/Videos', total: 2000 * GB, used: 2000 * GB - free * GB, free: free * GB, level, ...over,
+  label: 'Videos',
+  path: '/Volumes/Videos',
+  total: 2000 * GB,
+  used: 2000 * GB - free * GB,
+  free: free * GB,
+  level,
+  ...over,
 })
 
 const state = (disks: Disk[]): State => ({
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
+  downloads: [],
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 },
-  pipeline: null, review_count: 0, index: null,
+  pipeline: null,
+  review_count: 0,
+  index: null,
   pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
   disk: { disks, warn: WARN },
 })

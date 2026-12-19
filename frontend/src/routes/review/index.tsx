@@ -14,13 +14,7 @@ export function ReviewPage() {
 
   return (
     <>
-      <PageHeader
-        title={
-          <>
-            Review {count !== undefined && count > 0 && <Badge variant="secondary">{count}</Badge>}
-          </>
-        }
-      >
+      <PageHeader title={<>Review {count !== undefined && count > 0 && <Badge variant="secondary">{count}</Badge>}</>}>
         <CopyPreferenceSelect />
       </PageHeader>
       <PageBody className="mx-auto w-full max-w-3xl">

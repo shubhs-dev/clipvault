@@ -27,19 +27,13 @@ export function PartsView({ onOpen, onMerge }: PartsViewProps) {
   if (isPending) return <Skeleton className="h-40 w-full" />
   if (error) return <p className="text-destructive text-sm">{error.message}</p>
   if (data.length === 0)
-    return (
-      <EmptyState
-        icon={Puzzle}
-        title="No parts"
-        description="No videos look like parts of one."
-      />
-    )
+    return <EmptyState icon={Puzzle} title="No parts" description="No videos look like parts of one." />
   const sure = data.filter((g) => g.sure).length
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted-foreground text-sm">
-        {data.length} {data.length === 1 ? 'set' : 'sets'} of parts: {sure} with matching titles, {data.length - sure} with
-        similar ones.
+        {data.length} {data.length === 1 ? 'set' : 'sets'} of parts: {sure} with matching titles, {data.length - sure}{' '}
+        with similar ones.
       </p>
       {data.map((group) => (
         <PartSet key={group.ids.join('-')} group={group} onOpen={onOpen} onMerge={onMerge} />
@@ -67,7 +61,13 @@ function PartSet({ group: g, onOpen, onMerge }: { group: PartGroup } & PartsView
             .join(' · ')}
         </CardDescription>
         <CardAction>
-          <Hint label={g.sure ? 'The titles match apart from the part numbers' : 'Most of the words match: check these really belong together'}>
+          <Hint
+            label={
+              g.sure
+                ? 'The titles match apart from the part numbers'
+                : 'Most of the words match: check these really belong together'
+            }
+          >
             <Badge variant={g.sure ? 'secondary' : 'outline'}>{g.sure ? 'same title' : 'similar titles'}</Badge>
           </Hint>
         </CardAction>
@@ -81,16 +81,16 @@ function PartSet({ group: g, onOpen, onMerge }: { group: PartGroup } & PartsView
             </AlertDescription>
           </Alert>
         )}
-        {g.gaps.length > 0 && (
-          <p className="text-muted-foreground text-sm">Part {g.gaps.join(', ')} is missing.</p>
-        )}
+        {g.gaps.length > 0 && <p className="text-muted-foreground text-sm">Part {g.gaps.join(', ')} is missing.</p>}
         <CardGrid>
           {g.members.map((m) => (
             <VideoCard
               key={m.path}
               video={m}
               onOpen={onOpen}
-              badge={<span className="bg-background/90 rounded-md px-1.5 py-0.5 text-xs font-medium">{partLabel(m)}</span>}
+              badge={
+                <span className="bg-background/90 rounded-md px-1.5 py-0.5 text-xs font-medium">{partLabel(m)}</span>
+              }
             />
           ))}
         </CardGrid>
@@ -98,7 +98,13 @@ function PartSet({ group: g, onOpen, onMerge }: { group: PartGroup } & PartsView
           <Button type="button" size="sm" disabled={doubled} onClick={() => onMerge(g)}>
             Merge…
           </Button>
-          <Button type="button" size="sm" variant="outline" disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={dismiss.isPending}
+            onClick={() => dismiss.mutate()}
+          >
             Not parts
           </Button>
         </div>

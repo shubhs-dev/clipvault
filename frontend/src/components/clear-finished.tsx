@@ -44,7 +44,13 @@ export function ClearFinishedButton() {
       {/* A disabled button gets no pointer events, so its tooltip sits on a wrapper. */}
       <Hint label={total === 0 ? 'Nothing to clear' : 'Clear all finished'} side="right">
         <span className="inline-flex shrink-0" tabIndex={total === 0 ? 0 : undefined}>
-          <Button variant="secondary" size="icon" aria-label={label} disabled={total === 0} onClick={() => setOpen(true)}>
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label={label}
+            disabled={total === 0}
+            onClick={() => setOpen(true)}
+          >
             <BrushCleaning />
           </Button>
         </span>

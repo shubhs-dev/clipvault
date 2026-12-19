@@ -22,8 +22,12 @@ describe('library memory', () => {
   })
 
   it('survives blocked storage', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked') })
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
     expect(() => rememberLibrarySearch({ q: 'x' })).not.toThrow()
     expect(recalledLibrarySearch()).toEqual({})
     vi.restoreAllMocks()

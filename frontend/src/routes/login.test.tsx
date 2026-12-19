@@ -40,7 +40,8 @@ describe('LoginPage', () => {
   it('waits out a 429 before allowing another attempt', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     stubApi({
-      'POST /api/login': () => json(429, { error: 'too many wrong passwords — try again in 3 s' }, { 'Retry-After': '3' }),
+      'POST /api/login': () =>
+        json(429, { error: 'too many wrong passwords — try again in 3 s' }, { 'Retry-After': '3' }),
     })
     renderWithClient(<LoginPage />)
     await logIn('nope')

@@ -65,8 +65,16 @@ export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialog
           ) : first && second ? (
             <CopyCompare
               copies={[
-                { label: 'First', video: first, action: <KeepOnly keep={first} trash={[second]} onConfirm={() => trash(second, first)} /> },
-                { label: 'Second', video: second, action: <KeepOnly keep={second} trash={[first]} onConfirm={() => trash(first, second)} /> },
+                {
+                  label: 'First',
+                  video: first,
+                  action: <KeepOnly keep={first} trash={[second]} onConfirm={() => trash(second, first)} />,
+                },
+                {
+                  label: 'Second',
+                  video: second,
+                  action: <KeepOnly keep={second} trash={[first]} onConfirm={() => trash(first, second)} />,
+                },
               ]}
               judgement={pair.data?.judgement ?? null}
             />

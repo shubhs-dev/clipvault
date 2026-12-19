@@ -8,10 +8,26 @@ import { renderWithClient } from '@/test/render'
 import { SiteMaxCard } from './site-max-card'
 
 const state = (siteMaxes: Record<string, number>): State => ({
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
+  downloads: [],
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 },
-  pipeline: null, review_count: 0, index: null,
-  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null, sites: [], site_max: 3, site_maxes: siteMaxes },
+  pipeline: null,
+  review_count: 0,
+  index: null,
+  pace: {
+    count: 2,
+    ceiling: 4,
+    mode: 'auto',
+    speed: 0,
+    limit_mbps: null,
+    sites: [],
+    site_max: 3,
+    site_maxes: siteMaxes,
+  },
 })
 
 describe('the downloads-per-site settings', () => {

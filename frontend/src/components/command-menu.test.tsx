@@ -41,7 +41,14 @@ describe('the command menu', () => {
     stubApi({
       'GET /api/library': (request) => {
         expect(new URL(request.url).searchParams.get('q')).toBe('Clip')
-        return json(200, { videos: [video(7)], total: 1, has_more: false, total_size: 1, library_size: 1, library_count: 1 })
+        return json(200, {
+          videos: [video(7)],
+          total: 1,
+          has_more: false,
+          total_size: 1,
+          library_size: 1,
+          library_count: 1,
+        })
       },
     })
     const { router } = renderMenu()

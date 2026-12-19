@@ -77,7 +77,15 @@ interface AddFormProps {
  * naming itself is `useNaming`, as in every form that names a video; this form holds no
  * naming logic.
  */
-export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onViewDownloads, autoFocus = false }: AddFormProps) {
+export function AddForm({
+  naming,
+  reAdd = null,
+  sent = null,
+  onEdit,
+  onDone,
+  onViewDownloads,
+  autoFocus = false,
+}: AddFormProps) {
   const { control, handleSubmit, getValues } = useForm<AddValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -275,7 +283,13 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
                   Paste the page's title and clipvault works out the name: who's in it, the title and the collection.
                   Without one, the video keeps its own title.
                 </p>
-                <Button type="button" variant="outline" size="sm" className="mt-2 self-start" onClick={name.nameYourself}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-2 self-start"
+                  onClick={name.nameYourself}
+                >
                   Name it yourself
                 </Button>
               </section>
@@ -374,7 +388,12 @@ export function AddForm({ naming, reAdd = null, sent = null, onEdit, onDone, onV
               </DropdownMenu>
             </ButtonGroup>
           ) : (
-            <Button type="submit" form="add-form" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!ready || save.isPending}>
+            <Button
+              type="submit"
+              form="add-form"
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              disabled={!ready || save.isPending}
+            >
               Save and queue
             </Button>
           )}

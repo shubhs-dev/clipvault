@@ -7,15 +7,28 @@ import { CompareDialog } from './compare-dialog'
 
 afterEach(() => vi.unstubAllGlobals())
 
-const first = video(1, { filename: 'Alice - Sunset - Lakes [1080p].mp4', height: 1080, resolution: '1080p', size: 9_000_000 })
-const second = video(2, { filename: 'Alice - Sunset Again - Lakes.mp4', height: 720, resolution: '720p', size: 4_000_000 })
+const first = video(1, {
+  filename: 'Alice - Sunset - Lakes [1080p].mp4',
+  height: 1080,
+  resolution: '1080p',
+  size: 9_000_000,
+})
+const second = video(2, {
+  filename: 'Alice - Sunset Again - Lakes.mp4',
+  height: 720,
+  resolution: '720p',
+  size: 4_000_000,
+})
 
 function setup(same: boolean | null = true) {
   resetPosted()
   stubApi({
     'GET /api/library/compare': () =>
       json(200, {
-        videos: [{ ...first, media: mediaInfo() }, { ...second, media: null }],
+        videos: [
+          { ...first, media: mediaInfo() },
+          { ...second, media: null },
+        ],
         same_picture: same,
         judgement: { suggested: 1, why: 'Higher resolution', best: [['resolution'], []] },
       }),

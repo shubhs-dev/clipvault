@@ -19,7 +19,13 @@ interface KeepOnlyProps {
 
 /** Under a compared copy: keep it and move every other one to the Trash, after a confirm that
  * lists them all. */
-export function KeepOnly({ keep, trash, kept = 'The one you keep stays where it is.', warning, onConfirm }: KeepOnlyProps) {
+export function KeepOnly({
+  keep,
+  trash,
+  kept = 'The one you keep stays where it is.',
+  warning,
+  onConfirm,
+}: KeepOnlyProps) {
   const others = trash.length === 1 ? 'the other' : `the other ${trash.length}`
   return (
     <ConfirmDialog
@@ -59,7 +65,17 @@ export function KeepPreview({ keep, trash }: { keep: Video; trash: Video[] }) {
   )
 }
 
-function PreviewItem({ icon: Icon, label, video, destructive = false }: { icon: typeof Check; label: string; video: Video; destructive?: boolean }) {
+function PreviewItem({
+  icon: Icon,
+  label,
+  video,
+  destructive = false,
+}: {
+  icon: typeof Check
+  label: string
+  video: Video
+  destructive?: boolean
+}) {
   return (
     <Item role="listitem" variant="outline" size="xs">
       <ItemMedia variant="icon">

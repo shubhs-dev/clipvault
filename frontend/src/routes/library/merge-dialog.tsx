@@ -67,7 +67,8 @@ export function MergeDialog({ request, onClose, onQueued }: MergeDialogProps) {
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Merge videos</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Joins the ticked videos, in this order, into one file. The parts go to the Trash only after the join checks out.
+            Joins the ticked videos, in this order, into one file. The parts go to the Trash only after the join checks
+            out.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         {first.data ? (
@@ -199,7 +200,10 @@ function MergeForm({
             ))}
           </ItemGroup>
 
-          <AddPart have={new Set(items.map((i) => i.video.path))} onAdd={(video) => setItems((list) => [...list, { video, include: true }])} />
+          <AddPart
+            have={new Set(items.map((i) => i.video.path))}
+            onAdd={(video) => setItems((list) => [...list, { video, include: true }])}
+          />
 
           {plan.data && plan.data.notes.length > 0 && (
             <div role="list" aria-label="What the merge will do" className="flex flex-col gap-2">
@@ -241,7 +245,8 @@ function MergeForm({
           onConfirm={queue}
         >
           <p className="text-sm break-words">
-            {ids.length} videos → <code className="bg-muted rounded px-1.5 py-0.5 break-all">{`${draft?.stem ?? ''}${plan.data?.ext ?? ''}`}</code>
+            {ids.length} videos →{' '}
+            <code className="bg-muted rounded px-1.5 py-0.5 break-all">{`${draft?.stem ?? ''}${plan.data?.ext ?? ''}`}</code>
           </p>
         </ConfirmDialog>
       </ResponsiveDialogFooter>
@@ -278,7 +283,13 @@ function AddPart({ have, onAdd }: { have: Set<string>; onAdd: (video: Video) => 
   return (
     <Field>
       <FieldLabel htmlFor="merge-add">Add another video</FieldLabel>
-      <Input id="merge-add" type="search" placeholder="Search names" value={text} onChange={(e) => setText(e.target.value)} />
+      <Input
+        id="merge-add"
+        type="search"
+        placeholder="Search names"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
       {q !== '' && data !== undefined && found.length === 0 && (
         <p className="text-muted-foreground text-sm">No other video matches “{q}”.</p>
       )}
@@ -290,7 +301,16 @@ function AddPart({ have, onAdd }: { have: Set<string>; onAdd: (video: Video) => 
                 <ItemTitle className="line-clamp-2 font-normal break-words">{v.filename}</ItemTitle>
               </ItemContent>
               <ItemActions>
-                <Button type="button" variant="outline" size="sm" aria-label={`Add ${v.filename}`} onClick={() => { onAdd(v); setText('') }}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Add ${v.filename}`}
+                  onClick={() => {
+                    onAdd(v)
+                    setText('')
+                  }}
+                >
                   <Plus data-icon="inline-start" />
                   Add
                 </Button>

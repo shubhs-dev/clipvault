@@ -25,7 +25,11 @@ function useDecide(item: ReviewItem) {
     if (item.id == null) throw new Error('This file has no id yet')
     await endpoints.decide(item.id, keep, fields)
     toast.success(
-      keep === 'new' ? 'Kept this one' : keep === 'old' ? "Kept the library's copy" : 'Kept both: the pipeline will file it',
+      keep === 'new'
+        ? 'Kept this one'
+        : keep === 'old'
+          ? "Kept the library's copy"
+          : 'Kept both: the pipeline will file it',
     )
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: keys.review }),
@@ -44,9 +48,16 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
   const decide = useDecide(item)
 
   return (
-    <Card role="region" aria-label={item.title} {...COPY_CARD} className="focus-within:ring-ring scroll-mt-16 outline-none focus-within:ring-2 dark:focus-within:ring-ring">
+    <Card
+      role="region"
+      aria-label={item.title}
+      {...COPY_CARD}
+      className="focus-within:ring-ring scroll-mt-16 outline-none focus-within:ring-2 dark:focus-within:ring-ring"
+    >
       <CardHeader>
-        <CardTitle className="break-words">{item.complete ? `${item.people.join(', ')} — ${item.title}` : item.title}</CardTitle>
+        <CardTitle className="break-words">
+          {item.complete ? `${item.people.join(', ')} — ${item.title}` : item.title}
+        </CardTitle>
         <CardDescription>{verdictText(item.reason)}</CardDescription>
       </CardHeader>
       <CardContent>
@@ -96,7 +107,11 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
           <KeepBoth item={item} copy={copy} decide={decide} />
         ) : (
           <ConfirmDialog
-            trigger={<Button type="button" {...KEEP_ONE}>Put it in the library…</Button>}
+            trigger={
+              <Button type="button" {...KEEP_ONE}>
+                Put it in the library…
+              </Button>
+            }
             title="Put this file in the library?"
             description="It goes back to the library root, where the pipeline files it."
             confirmLabel="Put it in the library"
@@ -124,7 +139,9 @@ function KeepBoth({ item, copy, decide }: { item: ReviewItem; copy: Video; decid
       if (!settled || !draft?.complete) throw new Error('Fill in the name first')
       // Naming the same people and title again is the same video to duplicate detection.
       if (draft.same_as.length > 0) {
-        throw new Error("That name is the same video as one already in the library. Change the title or the people so it's a video of its own.")
+        throw new Error(
+          "That name is the same video as one already in the library. Change the title or the people so it's a video of its own.",
+        )
       }
       await decide('both', values)
       rememberNames(draft)
@@ -143,7 +160,12 @@ function KeepBoth({ item, copy, decide }: { item: ReviewItem; copy: Video; decid
       confirmLabel="Keep both"
       onConfirm={() => submit.mutateAsync()}
     >
-      <form className="-mx-1 flex max-h-[45dvh] flex-col gap-4 overflow-y-auto px-1 py-1" autoComplete="off" aria-label="Name this copy" onSubmit={(e) => e.preventDefault()}>
+      <form
+        className="-mx-1 flex max-h-[45dvh] flex-col gap-4 overflow-y-auto px-1 py-1"
+        autoComplete="off"
+        aria-label="Name this copy"
+        onSubmit={(e) => e.preventDefault()}
+      >
         <NamingSection
           naming={naming}
           idPrefix={`both-${item.id}`}

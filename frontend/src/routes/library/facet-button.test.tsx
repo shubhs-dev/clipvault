@@ -17,7 +17,14 @@ describe('a facet', () => {
       },
     })
     const onClick = vi.fn()
-    renderWithClient(<FacetButton label="Lakes" title="Show the Lakes collection" filter={{ collection: 'Lakes' }} onClick={onClick} />)
+    renderWithClient(
+      <FacetButton
+        label="Lakes"
+        title="Show the Lakes collection"
+        filter={{ collection: 'Lakes' }}
+        onClick={onClick}
+      />,
+    )
     const user = userEvent.setup()
     await user.hover(screen.getByRole('button', { name: 'Lakes' }))
     expect(await screen.findByText('2 videos', {}, { timeout: 2000 })).toBeInTheDocument()

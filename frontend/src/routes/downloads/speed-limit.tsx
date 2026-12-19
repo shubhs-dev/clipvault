@@ -7,7 +7,13 @@ import { endpoints } from '@/api/endpoints'
 import type { State } from '@/api/models'
 import { useLiveSelect } from '@/api/queries'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+} from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { paceLine } from './state'
 
@@ -23,7 +29,9 @@ const ITEMS = [
 const pace = (state: State) => state.pace
 
 const schema = z.object({
-  limit: z.string().refine((v) => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) > 0, 'Enter a speed above 0 MB/s.'),
+  limit: z
+    .string()
+    .refine((v) => v.trim() !== '' && Number.isFinite(Number(v)) && Number(v) > 0, 'Enter a speed above 0 MB/s.'),
 })
 type CustomValues = z.infer<typeof schema>
 

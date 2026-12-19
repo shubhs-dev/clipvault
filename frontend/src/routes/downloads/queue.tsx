@@ -1,5 +1,16 @@
 import { useMutation } from '@tanstack/react-query'
-import { CheckCheck, ChevronRight, Download, EllipsisVertical, FolderInput, Pause, PenLine, Play, RotateCcw, TriangleAlert } from 'lucide-react'
+import {
+  CheckCheck,
+  ChevronRight,
+  Download,
+  EllipsisVertical,
+  FolderInput,
+  Pause,
+  PenLine,
+  Play,
+  RotateCcw,
+  TriangleAlert,
+} from 'lucide-react'
 import { memo, useState } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
@@ -12,9 +23,24 @@ import { PageTabs } from '@/components/page-tabs'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item'
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemFooter,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from '@/components/ui/item'
 import { Progress } from '@/components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -46,9 +72,17 @@ interface QueueProps {
 const EMPTY: Record<DownloadTab, { icon: typeof Download; title: string; description: string }> = {
   naming: { icon: PenLine, title: 'Nothing needs a name', description: 'Links added without a name show up here.' },
   active: { icon: Download, title: 'Nothing downloading', description: 'Add a link on the Add page.' },
-  waiting: { icon: FolderInput, title: 'Nothing waiting', description: 'Downloads that are not in the library yet show up here.' },
+  waiting: {
+    icon: FolderInput,
+    title: 'Nothing waiting',
+    description: 'Downloads that are not in the library yet show up here.',
+  },
   failed: { icon: TriangleAlert, title: 'Nothing failed', description: 'Downloads that went wrong show up here.' },
-  done: { icon: CheckCheck, title: 'Nothing finished yet', description: 'Imported and cancelled downloads show up here.' },
+  done: {
+    icon: CheckCheck,
+    title: 'Nothing finished yet',
+    description: 'Imported and cancelled downloads show up here.',
+  },
 }
 
 /** The Downloads page: every download, in tabs by what it's waiting for. `tab` is the one in
@@ -315,12 +349,22 @@ export const DownloadItem = memo(function DownloadItem({
             </Button>
           </Hint>
         )}
-        <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.cancel(id))}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={act.isPending}
+          onClick={() => act.mutate(() => endpoints.downloads.cancel(id))}
+        >
           Cancel
         </Button>
       </>
     ) : row.status === 'failed' || row.status === 'cancelled' ? (
-      <Button size="sm" variant="outline" disabled={act.isPending} onClick={() => act.mutate(() => endpoints.downloads.retry(id))}>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={act.isPending}
+        onClick={() => act.mutate(() => endpoints.downloads.retry(id))}
+      >
         Retry
       </Button>
     ) : null
@@ -378,7 +422,10 @@ export const DownloadItem = memo(function DownloadItem({
       <ContextMenuContent className="w-48">
         {row.status === 'naming' && <ContextMenuItem onClick={() => onName(row)}>Name</ContextMenuItem>}
         {active && (
-          <ContextMenuItem disabled={act.isPending || row.pausing} onClick={() => act.mutate(() => endpoints.downloads.pause(id))}>
+          <ContextMenuItem
+            disabled={act.isPending || row.pausing}
+            onClick={() => act.mutate(() => endpoints.downloads.pause(id))}
+          >
             Pause
           </ContextMenuItem>
         )}

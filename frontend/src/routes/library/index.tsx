@@ -76,7 +76,13 @@ export function LibraryPage() {
       return next
     })
   const filtered = Boolean(
-    search.q || search.person || search.person_has || search.collection || search.collection_has || search.resolution || search.tag,
+    search.q ||
+    search.person ||
+    search.person_has ||
+    search.collection ||
+    search.collection_has ||
+    search.resolution ||
+    search.tag,
   )
   const clearFilters = () =>
     change({
@@ -91,7 +97,9 @@ export function LibraryPage() {
 
   let body: ReactNode
   if (view === 'parts')
-    body = <PartsView onOpen={open} onMerge={(group: PartGroup) => setMerge({ members: group.members, gaps: group.gaps })} />
+    body = (
+      <PartsView onOpen={open} onMerge={(group: PartGroup) => setMerge({ members: group.members, gaps: group.gaps })} />
+    )
   else if (view === 'duplicates')
     body = (
       <DuplicatesView
@@ -107,7 +115,8 @@ export function LibraryPage() {
     body = (
       <>
         <p className="text-muted-foreground text-sm" aria-live="polite">
-          {last && `${last.total} shown of ${last.library.videos} videos · ${humanSize(last.library.size)} in the library`}
+          {last &&
+            `${last.total} shown of ${last.library.videos} videos · ${humanSize(last.library.size)} in the library`}
         </p>
         {videos.length === 0 ? (
           <EmptyState
@@ -146,7 +155,9 @@ export function LibraryPage() {
             ))}
           </CardGrid>
         )}
-        {library.hasNextPage && <LoadMore loading={library.isFetchingNextPage} onLoad={() => void library.fetchNextPage()} />}
+        {library.hasNextPage && (
+          <LoadMore loading={library.isFetchingNextPage} onLoad={() => void library.fetchNextPage()} />
+        )}
       </>
     )
 
@@ -203,13 +214,7 @@ export function LibraryPage() {
           />
         )}
         {compare && <CompareDialog ids={compare} onClose={() => setCompare(null)} onTrashed={(id) => unpick([id])} />}
-        {merge && (
-          <MergeDialog
-            request={merge}
-            onClose={() => setMerge(null)}
-            onQueued={() => setPicked(new Map())}
-          />
-        )}
+        {merge && <MergeDialog request={merge} onClose={() => setMerge(null)} onQueued={() => setPicked(new Map())} />}
       </PageBody>
     </>
   )

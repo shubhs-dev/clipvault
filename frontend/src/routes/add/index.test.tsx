@@ -15,15 +15,30 @@ import { AddPage } from '.'
 import { clearHandoff, getHandoff, handOff } from './handoff'
 
 const STATE: State = {
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
+  downloads: [],
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 },
-  pipeline: null, review_count: 0, index: null,
+  pipeline: null,
+  review_count: 0,
+  index: null,
   pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
 }
 
 const NAME: NameOut = {
-  segments: [], people: [], title: '', collection: null, stem: '', problems: [], complete: false,
-  same_as: [], found: [], fields: { people: '', title: '', collection: '' },
+  segments: [],
+  people: [],
+  title: '',
+  collection: null,
+  stem: '',
+  problems: [],
+  complete: false,
+  same_as: [],
+  found: [],
+  fields: { people: '', title: '', collection: '' },
 }
 
 beforeEach(() => {
@@ -69,7 +84,10 @@ async function renderPage(state: State = STATE, path = '/add') {
       </Shell>
     ),
   })
-  const router = createRouter({ routeTree: root.addChildren([add]), history: createMemoryHistory({ initialEntries: [path] }) })
+  const router = createRouter({
+    routeTree: root.addChildren([add]),
+    history: createMemoryHistory({ initialEntries: [path] }),
+  })
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -84,8 +102,20 @@ async function renderPage(state: State = STATE, path = '/add') {
 }
 
 const row = (id: number, status: DownloadRow['status'], over: Partial<DownloadRow> = {}): DownloadRow => ({
-  id, url: `https://devtube.example/${id}`, name: '', page_title: '', status, error: '', file: '',
-  library_path: '', added_at: '', fetching: false, percent: 0, speed: '', eta: '', ...over,
+  id,
+  url: `https://devtube.example/${id}`,
+  name: '',
+  page_title: '',
+  status,
+  error: '',
+  file: '',
+  library_path: '',
+  added_at: '',
+  fetching: false,
+  percent: 0,
+  speed: '',
+  eta: '',
+  ...over,
 })
 
 const link = () => screen.getByLabelText<HTMLInputElement>('Link')
@@ -219,7 +249,9 @@ describe('the tabs', () => {
     expect(screen.getByRole('tab', { name: 'Many links' })).toHaveAttribute('aria-selected', 'true')
     send('https://devtube.example/11', 'Eleventh')
     await vi.waitFor(() => expect(router.state.location.search).toEqual({}))
-    await vi.waitFor(() => expect(screen.getByRole('tab', { name: 'One link' })).toHaveAttribute('aria-selected', 'true'))
+    await vi.waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'One link' })).toHaveAttribute('aria-selected', 'true'),
+    )
     expect(link().value).toBe('https://devtube.example/11')
   })
 })

@@ -13,11 +13,18 @@ const copies = [
   video(3, { title: 'Day 1', filename: 'three.mp4', resolution: '480p', size: 1_000_000 }),
 ]
 const three: DuplicateSet = {
-  ids: [1, 2, 3], why: 'name', why_text: 'same name', videos: copies, frees: 3_000_000,
+  ids: [1, 2, 3],
+  why: 'name',
+  why_text: 'same name',
+  videos: copies,
+  frees: 3_000_000,
   judgement: { suggested: 1, why: 'Higher resolution', best: [['resolution'], [], []] },
 }
 const differing: DuplicateSet = {
-  ids: [8, 9], why: 'name, different picture', why_text: 'same name, but the pictures differ', frees: 0,
+  ids: [8, 9],
+  why: 'name, different picture',
+  why_text: 'same name, but the pictures differ',
+  frees: 0,
   videos: [video(8, { title: 'Ridge', filename: 'eight.mp4' }), video(9, { title: 'Ridge', filename: 'nine.mp4' })],
   judgement: { suggested: null, why: 'Their pictures differ: they may be different videos', best: [[], []] },
 }
@@ -35,7 +42,11 @@ beforeEach(() => {
       const q = new URL(request.url).searchParams
       asked.push(`${q.get('q') ?? ''}|${q.get('sort')}|${q.get('offset')}`)
       const answer: DuplicatesOut = {
-        total: sets.length, frees: sets.reduce((sum, s) => sum + s.frees, 0), offset: 0, sort: 'space', sets,
+        total: sets.length,
+        frees: sets.reduce((sum, s) => sum + s.frees, 0),
+        offset: 0,
+        sort: 'space',
+        sets,
       }
       return json(200, answer)
     },
@@ -60,7 +71,9 @@ describe('the Duplicates view', () => {
     view()
     const card = await screen.findByRole('region', { name: 'Day 1' })
     expect(within(card).getAllByRole('columnheader')).toHaveLength(3)
-    expect(within(card).getByRole('columnheader', { name: /one\.mp4/ })).toHaveTextContent('SuggestedHigher resolution.')
+    expect(within(card).getByRole('columnheader', { name: /one\.mp4/ })).toHaveTextContent(
+      'SuggestedHigher resolution.',
+    )
     expect(within(card).getByText('Frees 2.9 MB')).toBeInTheDocument()
     expect(screen.getByText('1 set of copies · keeping one of each frees 2.9 MB')).toBeInTheDocument()
     expect(asked).toEqual(['|space|0'])
@@ -83,9 +96,11 @@ describe('the Duplicates view', () => {
     view()
     await userEvent.click(await screen.findByRole('button', { name: 'Keep only one.mp4…' }))
     const sure = await screen.findByRole('alertdialog', { name: 'Keep this one and trash the other 2?' })
-    expect(within(sure).getAllByRole('listitem').map((i) => i.textContent)).toEqual([
-      'Keepsone.mp4', 'Trashestwo.mp4', 'Trashesthree.mp4',
-    ])
+    expect(
+      within(sure)
+        .getAllByRole('listitem')
+        .map((i) => i.textContent),
+    ).toEqual(['Keepsone.mp4', 'Trashestwo.mp4', 'Trashesthree.mp4'])
     expect(posted.trash).toBeUndefined()
     await userEvent.click(within(sure).getByRole('button', { name: 'Move 2 to Trash' }))
     await waitFor(() => expect(posted.trash).toEqual([{ ids: [2, 3], keep: 1 }]))
@@ -94,7 +109,12 @@ describe('the Duplicates view', () => {
 
   it('says which files stayed and why, and keeps the dialog open when none went', async () => {
     trashed = () =>
-      json(200, { results: [{ id: 2, path: '2', ok: true, error: '' }, { id: 3, path: '3', ok: false, error: 'being encoded' }] })
+      json(200, {
+        results: [
+          { id: 2, path: '2', ok: true, error: '' },
+          { id: 3, path: '3', ok: false, error: 'being encoded' },
+        ],
+      })
     view()
     await userEvent.click(await screen.findByRole('button', { name: 'Keep only one.mp4…' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Move 2 to Trash' }))
@@ -104,7 +124,9 @@ describe('the Duplicates view', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'Keep only one.mp4…' }))
     await userEvent.click(await screen.findByRole('button', { name: 'Move 2 to Trash' }))
-    expect(await within(await screen.findByRole('alertdialog')).findByText(/copy to keep isn't there/)).toBeInTheDocument()
+    expect(
+      await within(await screen.findByRole('alertdialog')).findByText(/copy to keep isn't there/),
+    ).toBeInTheDocument()
   })
 
   it('keeps all of a set, with a way back', async () => {
@@ -133,7 +155,9 @@ describe('the Duplicates view', () => {
       'GET /api/library/compare': (request) => {
         expect(new URL(request.url).searchParams.getAll('id')).toEqual(['1', '2'])
         return json(200, {
-          videos: probed, same_picture: true, judgement: { suggested: 2, why: 'Higher frame rate', best: [[], ['frame_rate']] },
+          videos: probed,
+          same_picture: true,
+          judgement: { suggested: 2, why: 'Higher frame rate', best: [[], ['frame_rate']] },
         })
       },
     })
