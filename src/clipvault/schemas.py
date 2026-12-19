@@ -238,6 +238,7 @@ class Storage(Model):
     backup_error: str                 # why the last backup or preview copy failed, '' = it didn't
     conflict: Conflict | None
     resolving: Literal["mac", "disk"] | None   # the pick being carried out
+    switching: Literal["mac", "disk"] | None   # where the database is being moved to
 
 
 class State(Model):

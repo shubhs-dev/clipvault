@@ -38,6 +38,7 @@ class LibraryLock:
         self.store = root if isinstance(root, LibraryStore) else LibraryStore.for_root(root)
         self.path = self.store.lock_path
         self._fd: int | None = None
+        self._note = ""
 
     def acquire(self) -> LibraryLock:
         # In disk mode O_CREAT makes only the file itself: if the disk was unplugged the root
@@ -53,11 +54,25 @@ class LibraryLock:
                 raise LibraryBusy(read_note(self.path)) from None
             raise
         self._fd = fd
-        self.note(f"pid {os.getpid()}")
+        self.note(self._note or f"pid {os.getpid()}")
         return self
+
+    def take_over(self, held: LibraryLock) -> None:
+        """Become *held* (another store's lock, already acquired) and let go of this one: a
+        library switching where its database lives (backup.Keeper) takes the new lock first
+        and gives up the old one only once the switch is done, so neither place is ever
+        unlocked while config.json could still point there. The note carries over."""
+        if held._fd is None:
+            raise ValueError("take_over needs a lock that's held")
+        self.release()
+        self.store, self.path, self._fd = held.store, held.path, held._fd
+        held._fd = None
+        if self._note:
+            self.note(self._note)
 
     def note(self, text: str) -> None:
         """Replace the note in the lock file."""
+        self._note = text
         if self._fd is None:
             return
         data = b"\n" + text.encode() + b"\n"

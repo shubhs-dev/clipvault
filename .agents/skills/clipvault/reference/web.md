@@ -87,8 +87,9 @@ inline above the videos: they always start at the top of the page.
 `State.storage` (`schemas.Storage`) is `backup.Keeper.snapshot()`, or `backup.storage_state` where
 no keeper runs: `mode` (`disk`/`mac`), `database` (its path), `backed_up` and `backup_error`
 (the last backup this run), `conflict` (the reason, and `mac`/`disk` `CopyFacts`: schema, row
-counts, last change, which writer and Mac wrote it, when) and `resolving` (a pick being
-carried out). `State.hold` lists why the download queue is held (`db_conflict`, `reopening`, `disk_away`). The page's conflict banner
+counts, last change, which writer and Mac wrote it, when), `resolving` (a pick being
+carried out) and `switching` (where the database is being moved: `Keeper.request_switch`,
+`db.md`). `State.hold` lists why the download queue is held (`db_conflict`, `reopening`, `disk_away`). The page's conflict banner
 calls `Keeper.resolve_conflict(keep)` (`ResolveError` → 409; it blocks up to `RESOLVE_WAIT`,
 then `TimeoutError` while the pipeline's thread is still at it). `db.md` has the rest.
 
@@ -217,7 +218,9 @@ just moves the page.
 
 - An OS lock (`flock`) on the library's lock file (`LibraryStore.lock_path`: `.clipvault.lock`
   in the root, or `clipvault.lock` in its Mac folder, made as needed), so a crash releases it and
-  the leftover file never blocks. In Mac mode it's taken without the disk.
+  the leftover file never blocks. In Mac mode it's taken without the disk. A switch between
+  the two (`db.md`) takes the new file's lock before letting go of the old (`take_over`), so
+  neither place is free while config.json may still name it.
 - The file holds a note (pid, page URL) for the refusal message.
 - Every run takes it, before the database is opened, except `read_only` runs: a dry run,
   reports and queries. `-A` takes it only to file what it adopted (`pipeline.md`).

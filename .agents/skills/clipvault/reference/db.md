@@ -88,6 +88,21 @@ and mtime_ns. `reconcile.decide` (strict, no I/O):
 - Keeping the disk's copy also trashes the `_incoming/<id>/` folders of downloads only the
   Mac's copy had (`trash_dropped_jobs`), unless the folder's marker names the kept copy's
   download with that id (gotchas §20).
+- **Switching** where the database lives, under a running clipvault (the Settings toggle):
+  `Keeper.request_switch("mac" | "disk")` from a server thread, carried out by `apply_decision`
+  on the pipeline's thread like a pick, refused (`ResolveError`) without the disk, the run's
+  lock, or while in conflict. Every web run has a keeper (disk mode too, idle until a switch),
+  holding the run's `LibraryLock`. Both ways take the new place's lock first, `reopen` at the
+  new path, hand the new store out (`on_store`, under the locks, before anything resumes,
+  gotchas §22), record the mode in config.json, then `take_over` the lock.
+
+  |To|The swap|After|
+  |---|---|---|
+  |`mac`|`copy_into_mac`: the disk's copy (in step from the start) and cache into the Mac folder|the disk's copy stays as the first backup|
+  |`disk`|a last `write_backup` and cache mirror; refused unless the copies are `in_step` or `first_backup` (it would overwrite the disk's changes)|the copy is stamped as disk mode's, and the Mac folder (copy, cache, lock file) goes to the Trash|
+
+  A failed swap leaves the library where it was: connections reopened at the old path, the
+  new lock let go, config.json unchanged. Disk → Mac → disk keeps one library ID.
 
 ## Identity: the match key
 
@@ -166,12 +181,13 @@ Duplicate lookup (`resolve_duplicate`) is library-wide by match key, ignoring `_
 The pipeline's connection lives on the main thread. The download manager opens its own
 `LibraryDB(shared=True)` connection, used only under its lock, and the Library tab shares it.
 
-`Keeper.reopen(swap)` changes the file under a running clipvault: every registered
+`Keeper.reopen(swap, path, after)` changes the file under a running clipvault: every registered
 `Participant` pauses (the downloads: `hold(HOLD_REOPEN)` then `settle`, which waits for the
 stopped ones to end and kills them after `STOP_GRACE`), then its lock is taken (the manager's;
 the pipeline's connection needs none, being on the calling thread), every connection closes,
-`swap()` runs, each `LibraryDB.reopen()`s (`mode=rw`: a missing file is refused, never
-created) and `reload`s (`DownloadManager.reload` reads the queue again), the locks go, and each
-resumes. Lock order: participants' locks in registration order, then what `reload` takes under
-them; the keeper's own lock is a leaf, never held while calling out. A failed swap still
-reopens on whatever is there, then raises.
+`swap()` runs, each `LibraryDB.reopen()`s at *path* (or where it was; `mode=rw`: a missing
+file is refused, never created) and `reload`s (`DownloadManager.reload` reads the queue again),
+`after()` runs (a switch hands out its store), the locks go, and each resumes. Lock order:
+participants' locks in registration order, then what `reload` and `after` take under them; the
+keeper's own lock is a leaf, never held while calling out. A failed swap reopens where the
+connections were, skips `after`, then raises.

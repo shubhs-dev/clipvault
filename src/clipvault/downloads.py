@@ -307,6 +307,23 @@ class DownloadManager:
             if changed:
                 self._bump()
 
+    def set_store(self, store: LibraryStore) -> None:
+        """The library's database moved (backup.Keeper's switch): take its new store, and the
+        Mac download folder that goes with it (none in disk mode; a Mac-mode library gets back
+        the one it had). Called under the lock, before the queue is released, so nothing
+        starts on the old one."""
+        with self.lock:
+            self.store = store
+            try:
+                self.folder = store_mod.download_folder(self.library)
+            except (StoreError, config.ConfigError) as exc:
+                warn(f"{exc} — downloads won't go to a folder on this Mac")
+                self.folder = None
+            self._check_hold()
+            self._bump()
+        if self.folder_changed is not None:
+            self.folder_changed()
+
     def _check_hold(self) -> None:
         assert self.store is not None   # set by __post_init__
         nowhere = (self.store.mode == "mac" and self.disk != "present"

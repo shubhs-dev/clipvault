@@ -172,3 +172,14 @@ carries on there after the disk returns. Its finished file waits there (`downloa
 (§18) with no one watching. The download folder must stay clear of the library, the Mac data
 folder and every other library's folder, because job folders and their markers (§20) are keyed
 by download id alone. → `downloads.md`
+
+## 22. Everything that holds a `LibraryStore` must follow a switch
+
+A `LibraryStore` is frozen: where the database, lock and cache are. A running clipvault can
+move its database between the disk and the Mac (`Keeper.request_switch`, `db.md`), so anything
+that keeps one (the download manager, `Library`, the `Indexer`, the keeper, the run's
+`LibraryLock`, the pipeline loop) must take the new one: web_ui's `on_store` hook does it under
+the manager's lock before the queue is released, and `cli.run` reads `keeper.store` each poll.
+A new holder that keeps its own copy goes on working on the old place: writing previews into a
+trashed Mac folder, or judging the disk by the wrong mode (§18). Read it from a holder that
+follows, or add it to the hook. → `db.md`
