@@ -951,3 +951,53 @@ def test_the_running_page_follows_a_switch(tmp_path):
             assert storage["mode"] == "mac" and storage["database"] == str(on_mac.db_path)
             assert storage["switching"] is None
         assert keeper.on_store == []                    # unhooked on the way out
+
+
+def test_the_storage_and_keep_routes(tmp_path, switching):
+    """The Settings toggle and the conflict banner's buttons: each queues the keeper's work,
+    which the pipeline's thread (this one, as in cli.run) carries out while the route waits
+    on a server thread."""
+    from fastapi.testclient import TestClient
+
+    from clipvault.server import ClipvaultServer
+
+    on_disk = disk_library(tmp_path / "lib")
+    run, keeper, clock, _ = switching(on_disk)
+    server = ClipvaultServer(run.manager, port=0)
+
+    def waited(path: str, body: dict):
+        """POST from a server thread, the pipeline's work done here meanwhile."""
+        answers = []
+        call = threading.Thread(target=lambda: answers.append(http.post(path, json=body)))
+        call.start()
+        while call.is_alive():
+            keeper.apply_decision()
+            time.sleep(0.02)
+        call.join()
+        return answers[0]
+
+    try:
+        http = TestClient(server.app, base_url=f"http://127.0.0.1:{server.port}",
+                          headers=session_cookie(server))
+        assert http.post("/api/settings/storage", json={"mode": "mac"}).status_code == 409
+        server.keeper = keeper
+        answer = waited("/api/settings/storage", {"mode": "mac"})
+        assert answer.status_code == 200, answer.text
+        assert answer.json()["mode"] == "mac" and answer.json()["switching"] is None
+        again = http.post("/api/settings/storage", json={"mode": "mac"})
+        assert again.status_code == 409 and "already" in again.json()["error"]
+        assert http.post("/api/settings/storage", json={"mode": "cloud"}).status_code == 400
+
+        nothing = http.post("/api/storage/keep", json={"keep": "mac"})
+        assert nothing.status_code == 409 and "disagree" in nothing.json()["error"]
+        keeper.poll()
+        written_on_disk(keeper.store)
+        clock.now += 61
+        keeper.poll()
+        assert http.get("/api/state").json()["storage"]["conflict"] is not None
+        kept = waited("/api/storage/keep", {"keep": "disk"})
+        assert kept.status_code == 200, kept.text
+        assert kept.json()["conflict"] is None
+        assert DISK_ONLY in live_paths(run.pipeline_db)
+    finally:
+        server.socket.close()

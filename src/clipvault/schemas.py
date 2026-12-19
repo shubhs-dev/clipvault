@@ -241,6 +241,10 @@ class Storage(Model):
     switching: Literal["mac", "disk"] | None   # where the database is being moved to
 
 
+class DownloadFolderOut(Model):
+    download_folder: str | None   # the folder as stored, or None: none
+
+
 class State(Model):
     version: int
     library: str

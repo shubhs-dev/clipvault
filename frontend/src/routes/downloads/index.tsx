@@ -2,6 +2,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import type { DownloadRow } from '@/api/models'
 import { PageBody, PageHeader } from '@/components/page-header'
+import { DiskAwayNotice } from '@/components/storage-notices'
 import { handOff } from '@/routes/add/handoff'
 import { Queue } from './queue'
 
@@ -24,6 +25,7 @@ export function DownloadsPage() {
     <>
       <PageHeader title="Downloads" />
       <PageBody className="mx-auto w-full max-w-6xl">
+        <DiskAwayNotice page="downloads" />
         <Queue tab={tab} onName={onName} onReAdd={onReAdd} />
       </PageBody>
     </>

@@ -533,3 +533,37 @@ def test_download_only_mode_is_gone(flag, capsys):
     assert exc.value.code == 2
     assert "unrecognized arguments" in capsys.readouterr().err
     assert "-X" not in (clipvault.__doc__ or "")
+
+
+def test_the_download_folder_route(home, manager):
+    found = mac_library(home / "Volumes" / "Lib")
+    mgr = manager(found)
+    server = ClipvaultServer(mgr, port=0)
+    try:
+        http = TestClient(server.app, base_url=f"http://127.0.0.1:{server.port}",
+                          headers=session_cookie(server))
+        folder = home / "Downloads" / "clipvault"
+        answer = http.post("/api/settings/download-folder", json={"path": "~/Downloads/clipvault"})
+        assert answer.status_code == 200 and answer.json() == {"download_folder": str(folder)}
+        assert http.get("/api/state").json()["download_folder"] == str(folder)
+        refused = http.post("/api/settings/download-folder", json={"path": str(found.root)})
+        assert refused.status_code == 400 and "library" in refused.json()["error"]
+        assert mgr.folder == folder                     # unchanged by the refusal
+        cleared = http.post("/api/settings/download-folder", json={"path": None})
+        assert cleared.json() == {"download_folder": None} and mgr.folder is None
+    finally:
+        server.socket.close()
+
+
+def test_a_disk_mode_library_has_no_download_folder(home, manager):
+    root = home / "Volumes" / "Lib"
+    root.mkdir(parents=True)
+    mgr = manager(LibraryStore.disk(root))
+    server = ClipvaultServer(mgr, port=0)
+    try:
+        http = TestClient(server.app, base_url=f"http://127.0.0.1:{server.port}",
+                          headers=session_cookie(server))
+        answer = http.post("/api/settings/download-folder", json={"path": "~/Downloads"})
+        assert answer.status_code == 400 and "on this Mac" in answer.json()["error"]
+    finally:
+        server.socket.close()
