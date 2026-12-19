@@ -181,9 +181,11 @@ the rest.
   it prints how to start clipvault on it. Check every screen at 375 px wide and on desktop.
 - pnpm, never npm: `packageManager` in `package.json` pins its version (`corepack enable`
   provides it; CI's `pnpm/action-setup` reads it), and one-off tools run with `pnpm dlx`, not
-  `npx`. Settings live in `pnpm-workspace.yaml`: the TypeScript catalog entry, which the
-  `openapi-typescript>typescript` override reuses (it asks for TypeScript 5 as a peer), and any
-  `allowBuilds`. ⚠️ pnpm runs no dependency's install script unless `allowBuilds` names it;
+  `npx`. Settings live in `pnpm-workspace.yaml`: the TypeScript catalog entry and any
+  `allowBuilds`. ⚠️ openapi-typescript (`pnpm run api`) drives TypeScript's compiler API, which
+  TypeScript 7.0 doesn't have: `.pnpmfile.cjs` gives it a TypeScript 6 of its own in place of its
+  peer (which would resolve to the project's 7). CI doesn't run `check-api`, so a break there
+  shows only locally. Drop the hook once openapi-typescript runs on the project's TypeScript. ⚠️ pnpm runs no dependency's install script unless `allowBuilds` names it;
   none needs one (Vite bundles with rolldown, not esbuild).
 
 Rules (shadcn was misused in an earlier project):
