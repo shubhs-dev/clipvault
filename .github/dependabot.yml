@@ -1,0 +1,36 @@
+# One block per ecosystem; npm covers pnpm, and uv reads uv.lock.
+# Security updates ignore the schedule and the cooldown.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    # The toolbox pin is bumped by hand, in the same sitting as the toolbox change (AGENTS.md).
+    ignore:
+      - dependency-name: shubhs-toolbox
+    groups:
+      uv-minor-and-patch:
+        update-types: [minor, patch]

@@ -80,10 +80,18 @@ takes the release's `.whl` and runs `uv tool install --managed-python --force <w
 
 ## CI
 
-`.github/workflows/ci.yml`: one macOS job (where it runs) on pushes to `main` only, since
-nothing waits for it: `uv sync --locked`, ruff, pyright, pytest, with ffmpeg and HandBrakeCLI
-from Homebrew, then the frontend's typecheck, lint, Vitest and build. `release.yml` runs on merges to `main` that change `pyproject.toml`, and on version tags. No Windows or Linux runners, no Dependabot.
-Never skip or disable a test to get green.
+`.github/workflows/ci.yml`: one macOS job (where it runs) on pushes to `main` and on
+Dependabot's PRs, never on other PRs, since nothing waits for it: `uv sync --locked`, ruff,
+pyright, pytest, with ffmpeg and HandBrakeCLI from Homebrew, then the frontend's typecheck, lint,
+Vitest and build. `release.yml` runs on merges to `main` that change `pyproject.toml`, and on
+version tags. No Windows or Linux runners. Never skip or disable a test to get green.
+
+- Dependabot (`.github/dependabot.yml`) opens one grouped PR a month for each ecosystem
+  (`github-actions`, `uv`, and `npm` in `frontend/`, which covers pnpm) with its minor and patch
+  updates, after a 7-day cooldown; security updates come at once. It ignores `shubhs-toolbox`,
+  whose pin is bumped by hand (see above). CI's `merge-dependabot` job merges a minor or patch PR
+  once `check` passes; major updates wait for the owner. ⚠️ It merges with `GITHUB_TOKEN`, so no
+  workflow starts on `main` for the merge: the next push runs CI there.
 
 - ruff is a linter only. ⚠️ No `ruff format`: it would explode the paired argument layout
   (`"-o", template,` on one line) that keeps subprocess command lists readable. The rule set is
