@@ -15,8 +15,8 @@ dependencies = [
     # toolbox's _common modules and concatvid (see AGENTS.md for the pin and how to bump it)
     "shubhs-toolbox @ git+https://github.com/shubhs-dev/toolbox@v0.2.0",
     "rich>=15",
-    "fastapi>=0.165.0",
-    "uvicorn>=0.55.0",
+    "fastapi>=0.168.0",
+    "uvicorn>=0.56.0",
 ]
 
 [project.scripts]
@@ -34,7 +34,7 @@ dev = [
     "pyright[nodejs]>=1.1.414",
     "pytest>=9.2",
     "pytest-xdist>=3.9.0",
-    "ruff>=0.17",
+    "ruff>=0.17.7",
 ]
 
 [tool.pytest.ini_options]
