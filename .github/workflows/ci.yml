@@ -1,10 +1,12 @@
 name: CI
 
-# main only: changes merge once the checks pass locally, without waiting for CI (AGENTS.md),
-# so a PR run would only be the same run twice.
+# main, and Dependabot's PRs only: other changes merge once the checks pass locally, without
+# waiting for CI (AGENTS.md), so a PR run would only be the same run twice. Nobody checks a
+# Dependabot PR locally, so CI does, and merge-dependabot merges it when the checks pass.
 on:
   push:
     branches: [main]
+  pull_request:
 
 permissions:
   contents: read
@@ -16,6 +18,7 @@ concurrency:
 jobs:
   check:
     name: checks (macOS)
+    if: github.event_name == 'push' || github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: macos-latest
     # A whole run takes a couple of minutes; anything near this is a hang, not slowness.
     timeout-minutes: 20
@@ -53,3 +56,29 @@ jobs:
           pnpm run lint
           pnpm run test
           pnpm run build
+
+  merge-dependabot:
+    name: merge Dependabot minor and patch updates
+    needs: [check]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # Fails unless the commits are Dependabot's own. A group reports its largest bump.
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: update
+      - if: >-
+          steps.update.outputs.update-type == 'version-update:semver-minor' ||
+          steps.update.outputs.update-type == 'version-update:semver-patch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        # GitHub's delete-on-merge setting skips merges made with this token.
+        run: gh pr merge "$PR" -R "$GITHUB_REPOSITORY" --merge --delete-branch --match-head-commit "$HEAD"
