@@ -464,7 +464,7 @@ def test_already_done(status, pref, depth, done):
 
 @pytest.fixture
 def fake_downloader(tmp_path):
-    """A bin dir with stand-ins for yt-dlp and aria2c, so -X gets past require_tool."""
+    """A bin dir with stand-ins for yt-dlp and aria2c, so the page starts without warnings."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for name in ("yt-dlp", "aria2c"):
@@ -474,22 +474,14 @@ def fake_downloader(tmp_path):
     return bin_dir
 
 
-@pytest.mark.parametrize("extra", [["-W"], ["-n"], ["-O"], ["-l"], ["-a", "x"], ["-D"]])
-def test_download_only_refuses_the_terminal_only_modes(tmp_path, run_cli, extra):
-    result = run_cli("clipvault", [str(tmp_path), "-X", str(tmp_path), *extra])
-    assert result.returncode == 1
-    assert "can't be combined" in result.stderr
+@pytest.mark.parametrize("flag", ["-X", "--download-only"])
+def test_download_only_mode_is_gone(tmp_path, run_cli, flag):
+    result = run_cli("clipvault", [str(tmp_path), flag, str(tmp_path)])
+    assert result.returncode == 2
+    assert "unrecognized arguments" in result.stderr
 
 
-def test_download_only_needs_another_folder(tmp_path, run_cli, fake_downloader, web_password):
-    import os
-    path = f"{fake_downloader}{os.pathsep}{os.environ['PATH']}"
-    result = run_cli("clipvault", [str(tmp_path), "-X", str(tmp_path), "-b"],
-                     env_extra={"PATH": path})
-    assert result.returncode == 1
-    assert "other than the library root" in result.stderr
-
-
+@needs("ffprobe", "HandBrakeCLI")
 def test_a_busy_port_moves_the_page_to_the_next_one(tmp_path, sandbox_env, fake_downloader,
                                                     web_password):
     import os
@@ -503,11 +495,8 @@ def test_a_busy_port_moves_the_page_to_the_next_one(tmp_path, sandbox_env, fake_
         busy.bind(("127.0.0.1", 0))
         busy.listen()
         port = busy.getsockname()[1]
-        dest = tmp_path / "dl"
-        dest.mkdir()
         proc = subprocess.Popen(
-            [sys.executable, "-m", "clipvault.cli", str(tmp_path), "-X", str(dest),
-             "-b", "-P", str(port)],
+            [sys.executable, "-m", "clipvault.cli", str(tmp_path), "-b", "-P", str(port)],
             env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True, encoding="utf-8")
         assert proc.stdout is not None

@@ -35,7 +35,6 @@ const row = (id: number, status: DownloadRow['status']): DownloadRow => ({
 
 const STATE: State = {
   version: 1,
-  mode: 'library',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',

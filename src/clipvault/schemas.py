@@ -242,10 +242,11 @@ class Storage(Model):
 
 class State(Model):
     version: int
-    mode: Literal["library", "download-only"]
     library: str
     library_name: str
-    target: str
+    target: str                       # where a download started now is saved: the Mac download folder while the disk is away and there is one, else the library
+    library_disk: Literal["present", "missing", "foreign", "unidentified"] = "present"   # always sent; the library disk's state (store.DiskState)
+    download_folder: str | None = None   # the library's Mac download folder; always sent
     downloads: list[DownloadRow]
     overall: Overall
     pace: Pace
@@ -256,7 +257,7 @@ class State(Model):
     disk: DiskState | None = None    # always sent
     copy_preference: Literal["quality", "size"] = "quality"    # always sent
     storage: Storage | None = None   # always sent
-    hold: list[str] = []             # why the download queue is held ("db_conflict", "reopening"); always sent
+    hold: list[str] = []             # why the download queue is held ("db_conflict", "reopening", "disk_away"); always sent
 
 
 # ── the login ────────────────────────────────────────────────────────

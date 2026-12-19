@@ -9,7 +9,6 @@ import shutil
 import sys
 import threading
 import time
-from pathlib import Path
 from urllib.parse import quote
 
 import pytest
@@ -115,14 +114,14 @@ def library(tmp_path):
 
 @pytest.fixture
 def serve(library):
-    """Start a server on a free port: serve(dest=None) → (client, manager)."""
+    """Start a server on a free port: serve() → (client, manager)."""
     started = []
 
-    def start(dest: Path | None = None, title_fetcher=None, hosts=(), listen=False,
+    def start(title_fetcher=None, hosts=(), listen=False,
               pipeline: PipelineStatus | None = None):
         db = LibraryDB.open(library, shared=True)
         kwargs = {"title_fetcher": title_fetcher} if title_fetcher else {}
-        manager = DownloadManager(library, db, dest=dest, workers=2, **kwargs)
+        manager = DownloadManager(library, db, workers=2, **kwargs)
         server = ClipvaultServer(manager, port=0, hosts=hosts, pipeline=pipeline)
         manager.start()
         if listen:
@@ -675,7 +674,7 @@ def test_the_recent_results_can_be_cleared(serve):
 def test_clearing_recent_results_without_a_pipeline_is_refused(serve):
     client, _ = serve()
     status, body = client.post("/api/pipeline/clear-recent")
-    assert status == 409 and "download-only" in body["error"]
+    assert status == 409 and "no pipeline" in body["error"]
 
 
 def _seed_finished_downloads(manager):
@@ -706,33 +705,11 @@ def test_clear_all_drops_finished_work_and_keeps_failures(serve):
     assert client.post("/api/clear")[1] == {"downloads": 0, "results": 0, "merges": 0}
 
 
-def test_clear_all_in_download_only_mode_clears_downloads_only(serve):
+def test_clear_all_without_a_pipeline_clears_downloads_only(serve):
     client, manager = serve()
     _seed_finished_downloads(manager)
     assert client.post("/api/clear")[1] == {"downloads": 2, "results": 0, "merges": 0}
     assert [d["status"] for d in client.state()["downloads"]] == ["failed"]
-
-
-# ── download-only mode ─────────────────────────────────────────────────
-
-
-def test_download_only_waits_in_its_folder_until_moved(serve, library, tmp_path, fake_ytdlp):
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    client, _ = serve(dest=elsewhere)
-    assert client.state()["mode"] == "download-only"
-    assert client.state()["library_name"] == library.name
-    client.post("/api/downloads", {"url": "https://x/a", "name": "A - B - C"})
-    until(lambda: client.downloads()[0]["status"] == "downloaded")
-    row = client.downloads()[0]
-    assert row["file"] == str(elsewhere / "A - B - C.mp4") and row["error"] == ""
-    assert not (library / "A - B - C.mp4").exists()
-    assert client.state()["overall"]["percent"] == 100.0
-    assert client.post("/api/downloads/import")[1] == {"moved": 1, "problems": []}
-    row = client.downloads()[0]
-    assert row["status"] == "imported" and row["library_path"] == "A - B - C.mp4"
-    assert (library / "A - B - C.mp4").read_text() == "https://x/a"
-    assert not (elsewhere / "A - B - C.mp4").exists()
 
 
 # ── moving files ───────────────────────────────────────────────────────

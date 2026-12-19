@@ -22,7 +22,6 @@ const PIPELINE: Pipeline = {
 
 const state = (over: Partial<State> = {}): State => ({
   version: 1,
-  mode: 'library',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',
@@ -87,13 +86,12 @@ describe('the sidebar Clear button', () => {
     await vi.waitFor(() => expect(posted.clear).toHaveLength(1))
   })
 
-  it('counts downloads only in download-only mode', async () => {
+  it('counts downloads only without a pipeline', async () => {
     const user = userEvent.setup()
     const { queryClient } = renderWithClient(<ClearFinishedButton />)
     await apply(
       queryClient,
       state({
-        mode: 'download-only',
         pipeline: null,
         downloads: [{ id: 1, status: 'imported' }] as State['downloads'],
       }),

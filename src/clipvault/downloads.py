@@ -2,13 +2,17 @@
 downloads into the library.
 
 Every download is a row in the library database's `downloads` table, so history lives with
-the library. Each one runs in its own folder, `<dest>/_incoming/<id>/`, and is moved out once
-yt-dlp finishes:
+the library. Each one runs in its own folder, `<base>/_incoming/<id>/`, and is moved out once
+yt-dlp finishes. The base is chosen when the job starts (`_place`) and kept for its life:
 
-- normal mode (dest is the library root): straight into the root, where the pipeline picks
-  it up as new input — status `imported`;
-- download-only mode (dest is another folder, e.g. a disk with room): into that folder —
-  status `downloaded` — until import_waiting() moves it into the library.
+- the library's disk is there: the library root. The file goes straight into the root, where
+  the pipeline picks it up as new input — status `imported`;
+- the disk is away and the library has a download folder on the Mac (store.py): that folder.
+  The file goes into it — status `downloaded` — and waits until import_waiting() ("Move into
+  library", once the disk is back) moves it into the root.
+
+A library whose database is on the Mac and which has no download folder holds its downloads
+while the disk is away (`HOLD_DISK_AWAY`, `disk_seen`).
 
 A file whose name is already taken where it's going stays where it is, `downloaded` with the
 reason in `error`, for import_waiting() to retry once the clash is sorted out. Nothing is
@@ -55,9 +59,9 @@ from urllib.parse import urlsplit, urlunsplit
 from toolboxcli._common.console import warn
 from toolboxcli._common.trash import move_to_trash
 
-from clipvault import core, fetcher, lanes, naming, pacing
+from clipvault import config, core, fetcher, lanes, naming, pacing, store as store_mod
 from clipvault.db import INCOMING_DIR, Download, LibraryDB
-from clipvault.store import LibraryStore
+from clipvault.store import DiskState, LibraryStore, StoreError
 
 # The statuses where a download is waiting on, or running in, the engine.
 ACTIVE = ("queued", "downloading")
@@ -69,6 +73,9 @@ FINISHED = ("imported", "cancelled")
 MAX_RETRIES = 5
 RETRY_DELAY = 30.0
 SAVE_SPEEDS_EVERY = 60   # pace ticks (seconds) between saving what the lanes learnt
+# The hold reason (hold/release) while the library's disk is away and it has nowhere else to
+# download to. Lives here, not in backup.py: backup.py imports this module.
+HOLD_DISK_AWAY = "disk_away"
 
 
 _YOUTUBE_ID = re.compile(r"(?:v=|youtu\.be/|/shorts/|/live/|/embed/)([\w-]{11})")
@@ -185,7 +192,6 @@ class DownloadManager:
 
     library: Path                       # the library root
     db: LibraryDB                       # opened with shared=True; used under self.lock only
-    dest: Path | None = None            # download-only: where files go; None = the library
     workers: int = 2                    # the most downloads at once (-j); the Pacer picks how many
     limit_mbps: float | None = None     # cap on the total download speed, MB/s; None = none
     title_fetcher: Callable[[str], str] = fetcher.fetch_title
@@ -200,10 +206,24 @@ class DownloadManager:
     site_max: int = lanes.SITE_MAX      # the most at once from one site…
     site_maxes: dict[str, int] = field(default_factory=lambda: dict[str, int]())  # … per site
     store: LibraryStore | None = None   # where the library's database is; None: looked up
+    # The Mac folder downloads go to while the library's disk is away (store.py); None: none.
+    # Read from config.json when not given; set_download_folder() changes it.
+    folder: Path | None = None
+    # Called (not under the lock) after set_download_folder, e.g. to re-measure free space.
+    folder_changed: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
         if self.store is None:
             self.store = LibraryStore.for_root(self.library)
+        if self.folder is None:
+            try:
+                self.folder = store_mod.download_folder(self.library)
+            except (StoreError, config.ConfigError) as exc:
+                warn(f"{exc} — downloads won't go to a folder on this Mac")
+        # What the library's disk looked like when last asked (disk_seen): the page shows it.
+        self.disk: DiskState = "present"
+        # Where each download's job started this run: the base folder it keeps for its life.
+        self._places: dict[int, Path] = {}
         self.changed = threading.Condition(self.lock)
         self.items: dict[int, Download] = {}
         self.live: dict[int, _Live] = {}
@@ -244,23 +264,66 @@ class DownloadManager:
         self._closing = False
 
     @property
-    def download_only(self) -> bool:
-        return self.dest is not None
+    def staging(self) -> Path:
+        """The library root's `_incoming/`, where downloads run while the disk is there."""
+        return self.library / INCOMING_DIR
 
     @property
     def target(self) -> Path:
-        """Where finished downloads go: the download-only folder, or the library root."""
-        return self.dest if self.dest is not None else self.library
+        """Where a download that started now would be saved: the Mac folder while the disk
+        is away and there is one, else the library root."""
+        if self.disk != "present" and self.folder is not None:
+            return self.folder
+        return self.library
 
-    @property
-    def staging(self) -> Path:
-        return self.target / INCOMING_DIR
+    # ── the Mac download folder, and the disk being away ──
+
+    def set_download_folder(self, path: str | Path | None) -> Path | None:
+        """Set (or, with None, clear) the library's Mac download folder: validated and written
+        to config.json (store.set_download_folder: StoreError, a ValueError for the route's
+        409, says why not). Downloads held for lack of one are released. Running downloads
+        keep the folder they started in."""
+        if self.store is None or self.store.mode != "mac":
+            raise StoreError("A download folder on this Mac is for libraries that keep their "
+                             "database on this Mac")
+        found = store_mod.set_download_folder(self.library, path)
+        with self.lock:
+            self.folder = found
+            self._check_hold()
+            self._bump()
+        if self.folder_changed is not None:
+            self.folder_changed()
+        return found
+
+    def disk_seen(self, state: DiskState) -> None:
+        """The library's disk is (now) in *state*. Called by the pipeline's loop each poll and
+        at start. A Mac-mode library with no download folder holds its downloads while the
+        disk is away and lets them go when it's back; one with a folder carries on into it
+        (each job decides where it goes when it starts: `_place`)."""
+        with self.lock:
+            changed = state != self.disk
+            self.disk = state
+            self._check_hold()
+            if changed:
+                self._bump()
+
+    def _check_hold(self) -> None:
+        assert self.store is not None   # set by __post_init__
+        nowhere = (self.store.mode == "mac" and self.disk != "present"
+                   and self.folder is None)
+        if nowhere and HOLD_DISK_AWAY not in self.holds:
+            self.hold(HOLD_DISK_AWAY)
+        elif not nowhere and HOLD_DISK_AWAY in self.holds:
+            self.release(HOLD_DISK_AWAY)
 
     # ── lifecycle ──
 
     def start(self) -> None:
         """Load the queue and start what's queued."""
         with self.lock:
+            assert self.store is not None
+            self.disk = self.store.disk_state()   # before anything is submitted: may hold it
+            self._check_hold()
             for dl in self.db.downloads():
                 assert dl.id is not None
                 if dl.status == "downloading":   # interrupted: yt-dlp resumes its .part
@@ -832,6 +895,7 @@ class DownloadManager:
             self.holding.clear()
             self.held.clear()
             self._generation += 1
+            self._places.clear()   # ids may name other downloads in the other copy
             for dl in self.db.downloads():
                 assert dl.id is not None
                 if dl.status == "downloading":   # left running by whoever wrote this copy
@@ -863,6 +927,7 @@ class DownloadManager:
         """Off the list. A download that got somewhere stays on record, so the same link
         pasted again can say so; the rest go."""
         assert dl.id is not None
+        self._places.pop(dl.id, None)
         if dl.status in ("downloaded", "imported"):
             self.db.clear_download(dl.id)
         else:
@@ -928,7 +993,7 @@ class DownloadManager:
 
     def on_the_way(self) -> list[dict[str, Any]]:
         """Named downloads not in the library yet and not in its root: queued, downloading,
-        or downloaded elsewhere (download-only mode, a name clash) waiting to be imported."""
+        or downloaded elsewhere (the Mac download folder, a name clash) waiting to be imported."""
         with self.lock:
             return [{"name": d.name, "stage": d.status, "download_id": i,
                      "percent": self.live.get(i, _Live()).percent if d.status == "downloading"
@@ -947,17 +1012,23 @@ class DownloadManager:
             return len(done)
 
     def waiting(self) -> list[Download]:
-        """Downloaded files not yet in the library (download-only mode, or a name clash)."""
+        """Downloaded files not yet in the library (in the Mac download folder, or a name clash)."""
         with self.lock:
             return [d for d in self.items.values()
                     if d.status == "downloaded" and d.file and Path(d.file).is_file()]
 
     def import_waiting(self) -> tuple[int, list[str]]:
-        """Move every waiting download into the library root: (moved, problems)."""
+        """Move every waiting download, and its sidecar files, into the library root:
+        (moved, problems; a sidecar that couldn't move is a problem, its video still moved). ValueError
+        (the page's 409) while the library's disk isn't there to move them onto."""
+        problem = self._library_problem()
+        if problem:
+            raise ValueError(f"Nothing can be moved into the library while its disk is away: "
+                             f"{problem}")
         moved, problems = 0, []
         for dl in self.waiting():
             try:
-                self._import(dl, Path(dl.file))
+                problems.extend(self._import(dl, Path(dl.file)))
                 moved += 1
             except OSError as exc:
                 problems.append(str(exc))
@@ -973,33 +1044,50 @@ class DownloadManager:
         assert self.store is not None   # set by __post_init__
         return self.store.disk_problem()
 
-    def _import(self, dl: Download, file: Path) -> None:
-        """Move *file* (and any sidecars beside it in its job folder) into the library root."""
+    def _import(self, dl: Download, file: Path) -> list[str]:
+        """Move *file* into the library root, and the sidecars that belong to it: those left
+        in its job folder (the root's `_incoming/<id>/`, or the one a Mac download folder keeps
+        beside the video, `_deliver`). The video's move decides the row; a sidecar that can't
+        move stays where it is, and its reason is returned (and noted on the row)."""
         problem = self._library_problem()
         if problem:
             raise OSError(problem)
-        folder = file.parent
+        sidecars: Path | None = None
+        if file.parent.parent == self.staging:
+            sidecars = file.parent
+        else:   # a Mac folder's video: its sidecars wait in its job folder beside it
+            mine = file.parent / INCOMING_DIR / str(dl.id)
+            try:
+                if (mine / fetcher.JOB_MARKER).read_text(encoding="utf-8") == job_owner(dl):
+                    sidecars = mine
+            except OSError:
+                pass   # none (made before sidecars were kept, or another download's folder)
         final = move_file(file, self.library)
-        if folder.parent == self.staging:
-            self._move_sidecars(folder, self.library)
+        notes = self._move_sidecars(sidecars, self.library) if sidecars is not None else []
         with self.lock:
-            dl.status, dl.error, dl.file = "imported", "", ""
+            dl.status, dl.error, dl.file = "imported", "; ".join(notes), ""
             dl.library_path = final.relative_to(self.library).as_posix()
             self.db.save_download(dl)
+        return notes
 
-    def _move_sidecars(self, folder: Path, dest_dir: Path) -> None:
+    def _move_sidecars(self, folder: Path, dest_dir: Path) -> list[str]:
+        """Move a job folder's other files into *dest_dir*, never overwriting; returns why
+        any couldn't move (a subtitle isn't worth failing the video over). Removes the folder
+        once nothing but its marker is left."""
+        notes: list[str] = []
         for extra in fetcher.finished_files(folder):
             try:
                 move_file(extra, dest_dir)
-            except OSError:
-                pass   # a subtitle or thumbnail that can't move isn't worth failing over
+            except OSError as exc:
+                notes.append(f"{extra.name} stayed in {folder}: {exc}")
         try:
             if any(p.name != fetcher.JOB_MARKER for p in folder.iterdir()):
-                return   # something stayed: its marker keeps it this download's
+                return notes   # something stayed: its marker keeps it this download's
             (folder / fetcher.JOB_MARKER).unlink(missing_ok=True)
             folder.rmdir()
         except OSError:
             pass
+        return notes
 
     # ── the engine ──
 
@@ -1014,12 +1102,56 @@ class DownloadManager:
         if self.holds:   # nothing starts while held: release() submits it
             self.held.add(dl.id)
             return
-        folder, owner = self.staging / str(dl.id), job_owner(dl)
-        job = fetcher.Job(id=dl.id, url=dl.url, folder=folder, name=dl.name or None,
-                          blocked=None if self.download_only else self._library_problem,
-                          claim=lambda: self._claim(folder, owner))
+        owner = job_owner(dl)
+        # The folder is the root's until the job starts: _place (asked first) settles it.
+        job = fetcher.Job(id=dl.id, url=dl.url, folder=self.staging / str(dl.id),
+                          name=dl.name or None)
+        job.blocked = lambda: self._place(job)
+        job.claim = lambda: self._claim(job.folder, owner)
         self.jobs[dl.id] = job
         self.engine.submit(job)
+
+    def _place(self, job: fetcher.Job) -> str:
+        """Job.blocked: choose where the job runs, when it starts (and again on each restart).
+        Returns why it can't ('' = it can). Runs on the job's thread, so it takes no lock.
+
+        In order: a download whose job folder on the Mac already holds its files (the marker
+        names it: it started there, maybe before a restart) goes on there; one that started
+        in the library root this run goes on there, so a disk that's away fails it as it
+        always did; otherwise the root while the disk is there, else the Mac folder, else
+        nothing: the disk's reason. (After a restart a download whose partial files are on the
+        away disk starts afresh in the Mac folder; the old ones stay in the root's
+        `_incoming/<id>/` untouched.)"""
+        assert isinstance(job.id, int) and self.store is not None
+        dl = self.items.get(job.id)
+        folder = self.folder
+        base = self._places.get(job.id)
+        state = self.store.disk_state()
+        if base is None and folder is not None and dl is not None:
+            mine = folder / INCOMING_DIR / str(job.id)
+            try:
+                if ((mine / fetcher.JOB_MARKER).read_text(encoding="utf-8") == job_owner(dl)
+                        and any(p.name != fetcher.JOB_MARKER for p in mine.iterdir())):
+                    base = folder
+            except OSError:
+                pass
+        if base is None:
+            if state == "present":
+                base = self.library
+            elif folder is not None:
+                base = folder
+        if base is None or (base == self.library and state != "present"):
+            return self.store.disk_problem(state)
+        if base != self.library:
+            try:
+                store_mod.ensure_download_folder(base)
+            except OSError as exc:
+                return f"Can't use the download folder {base}: {exc}"
+        problem = self._library_problem() if base == self.library else ""
+        if not problem:
+            self._places[job.id] = base
+            job.folder = base / INCOMING_DIR / str(job.id)
+        return problem
 
     def _claim(self, folder: Path, owner: str) -> str:
         """Job.claim: the folder is this download's before it starts (claim_folder)."""
@@ -1114,31 +1246,38 @@ class DownloadManager:
             elif job.returncode != 0:
                 dl.status = "failed"
                 dl.error = job.tail[-1] if job.tail else f"yt-dlp exited {job.returncode}"
-                if not self.target.is_dir():
-                    dl.error = f"{self.target} isn't there — is its disk connected?"
+                base = job.folder.parent.parent
+                if not base.is_dir():
+                    dl.error = f"{base} isn't there — is its disk connected?"
             else:
                 self.holding.discard(dl.id)
                 self._deliver(dl, job.folder)
             if dl.status == "failed":
                 self._schedule_retry(dl)
+            if dl.status in ("downloaded", "imported", "cancelled"):
+                self._places.pop(dl.id, None)
             self.db.save_download(dl)
             self._bump()
 
     def _deliver(self, dl: Download, folder: Path) -> None:
-        """A finished job's file, out of its folder: into the library, or the download-only
-        folder. Called under the lock."""
+        """A finished job's file, out of its folder: into the library root (it ran there), or
+        its Mac download folder. Called under the lock."""
         video = _video_of(fetcher.finished_files(folder))
         if video is None:
             dl.status, dl.error = "failed", "yt-dlp finished but left no video file"
             return
         dl.status, dl.error, dl.file = "downloaded", "", str(video)
         try:
-            if self.dest is None:
+            base = folder.parent.parent
+            if base == self.library:
                 self._import(dl, video)
                 return
-            final = move_file(video, self.dest)
-            self._move_sidecars(folder, self.dest)
+            final = move_file(video, base)
             dl.file = str(final)
+            # Its sidecars stay in the job folder, with its marker, as this download's: "Move
+            # into library" takes them along. Nothing else left: the folder goes.
+            if not fetcher.finished_files(folder):
+                self._move_sidecars(folder, base)
         except OSError as exc:
             dl.error = f"{exc} — left in {folder}"
 
@@ -1165,10 +1304,11 @@ class DownloadManager:
                 })
             return {
                 "version": self.version,
-                "mode": "download-only" if self.download_only else "library",
                 "library": str(self.library),
                 "library_name": self.library.name or str(self.library),
                 "target": str(self.target),
+                "library_disk": self.disk,
+                "download_folder": str(self.folder) if self.folder is not None else None,
                 "downloads": rows,
                 "overall": _overall(rows),
                 "pace": self._pace(),

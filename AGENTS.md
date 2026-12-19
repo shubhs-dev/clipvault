@@ -134,13 +134,13 @@ src/clipvault/
 ├── cli.py         # argparse, the pipeline loop, queries; main() is the entry point
 ├── core.py        # filename parsing, tags, encoder choice, duplicate verdicts, disk levels (strict, no I/O)
 ├── db.py          # the library database, schema migrations
-├── store.py       # where a library's database, lock and cache live: its disk, or a folder on the Mac (strict)
+├── store.py       # where a library's database, lock, cache and Mac download folder live: its disk, or the Mac (strict)
 ├── reconcile.py   # which copy of a Mac-mode library's database to trust: the disk's backup or the Mac's (strict)
 ├── backup.py      # backing a Mac-mode library up to its disk, restoring, settling a conflict, reopening connections
 ├── naming.py      # page title → People - Title - Collection (strict)
 ├── parts.py       # finding videos that are parts of one (strict)
 ├── fetcher.py     # yt-dlp + aria2c jobs
-├── downloads.py   # the download queue, move_file
+├── downloads.py   # the download queue, move_file, where a download goes while the disk is away
 ├── pacing.py      # how many downloads at once: adapts to their total speed, or a speed cap fixes it
 ├── lanes.py       # one download lane per site: per-site speed and class, which download starts next (strict)
 ├── index.py       # thumbnails, filmstrips, content fingerprints; the background Indexer

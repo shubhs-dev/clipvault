@@ -7,7 +7,8 @@ unreliable.
 ## Where it lives (`store.py`)
 
 `LibraryStore.for_root(root)` says where a library's database, lock and preview cache are, from
-config.json's `"libraries"` (keyed by the root's resolved path; `store.record_mode` writes it).
+config.json's `"libraries"` (keyed by the root's resolved path; `store.record_mode` writes it, and
+keeps the entry's `"downloads"`, a Mac-mode library's Mac download folder, `downloads.md`).
 `LibraryDB.open`, `LibraryLock`, `Library`, `DownloadManager` and the `Indexer` take a store, or
 look one up from a root.
 
@@ -38,7 +39,7 @@ the database as `.clipvault.db` (the name disk mode opens) and a mirror of the M
 `.clipvault-cache/`. `backup.Keeper` writes it on the pipeline's thread (`cli.run` calls `poll`
 before each poll): at the first poll that finds the disk (start, or plugged back in), at most
 every `BACKUP_EVERY` (300 s) after that, and on a clean exit (`final`). Runs that don't loop
-(`-l`, `-r`, `-D`, `-n`, `-s`, `-I`, `-A`, `-X`) don't back up.
+(`-l`, `-r`, `-D`, `-n`, `-s`, `-I`, `-A`) don't back up.
 
 |Step|Why|
 |---|---|

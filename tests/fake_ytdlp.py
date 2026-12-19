@@ -7,7 +7,8 @@ from `--limit-rate` (or aria2c's `--max-download-limit=`), and prints an aria2c 
 with the speed it's going at. A `.part` already there is resumed from its size, as yt-dlp
 and aria2c do. Each start appends `{"url", "limit", "offset"}` as a JSON line to the file
 named by FAKE_YTDLP_LOG, so a test can see what it was started with. `fail=N` makes the
-first N starts of that URL (counted in the log) print an error and exit 1.
+first N starts of that URL (counted in the log) print an error and exit 1. `sub=1` also
+leaves a `<name>.en.srt` beside the video.
 """
 
 from __future__ import annotations
@@ -66,6 +67,8 @@ def main() -> None:
             pct = 100 * done // size
             print(f"[#fa4e {done}B/{size}B({pct}%) CN:1 DL:{rate}B ETA:1s]", flush=True)
     partial.rename(out)
+    if query.get("sub"):
+        out.with_suffix(".en.srt").write_text("1\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

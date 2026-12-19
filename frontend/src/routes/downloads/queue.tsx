@@ -161,8 +161,8 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
           <TabsContent key={value} value={value} className="mt-4 flex flex-col gap-3">
             {value === 'waiting' && groups.waiting.length > 0 && (
               <p className="text-muted-foreground text-xs">
-                {groups.downloadOnly
-                  ? `Saved in ${groups.target}. Move them once the library has room.`
+                {groups.downloadFolder
+                  ? `Saved in ${groups.downloadFolder}. Move them into the library once its disk is connected.`
                   : "These couldn't be moved into the library root, usually because a file of that name is already there."}
               </p>
             )}

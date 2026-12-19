@@ -18,7 +18,7 @@ from conftest import needs
 
 from clipvault import cli as clipvault, config, fetcher, store
 from clipvault.db import LibraryDB, Video
-from clipvault.downloads import DownloadManager
+from clipvault.downloads import HOLD_DISK_AWAY, DownloadManager
 from clipvault.instance import LibraryBusy, LibraryLock
 from clipvault.library import Library, LibraryError
 from clipvault.status import PipelineStatus
@@ -232,6 +232,10 @@ def test_downloads_never_write_to_another_librarys_disk(tmp_path):
     mgr.start()
     try:
         dl = mgr.add("https://x/a", "Alice - Day 2 - Lakes")
+        # With nowhere else to go the download waits for the right disk; lifting that hold
+        # by hand (a race the hold can't see) still can't write to the wrong one.
+        assert mgr.items[dl.id or 0].status == "queued" and mgr.holds == {HOLD_DISK_AWAY}
+        mgr.release(HOLD_DISK_AWAY)
         end = time.monotonic() + 15
         while time.monotonic() < end and mgr.items[dl.id or 0].status != "failed":
             time.sleep(0.02)

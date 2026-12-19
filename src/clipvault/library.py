@@ -81,6 +81,11 @@ class LibraryError(Exception):
     """A request the library can't carry out; the message says why, for the page."""
 
 
+class DiskAway(LibraryError):
+    """The library's disk isn't there (or isn't this library's), so what needs its files is
+    refused: the Library tab is read-only while it's away. A 409 on every route."""
+
+
 def _video_json(v: Video, video_id: int | None) -> dict[str, Any]:
     name = v.name
     return {
@@ -243,7 +248,7 @@ class Library:
         or (with the database on the Mac) a disk holding another library, is never touched."""
         problem = self._store.disk_problem()
         if problem:
-            raise LibraryError(problem)
+            raise DiskAway(f"The library is read-only while its disk is away. {problem}")
 
     def _known(self, path: str) -> tuple[Video, Path]:
         """The row and file for a root-relative path the database knows, or LibraryError."""
@@ -289,6 +294,8 @@ class Library:
         return thumb.is_file()
 
     def _image(self, path: str, strip: bool) -> bytes:
+        if not self._store.disk_ready():
+            return self._cached_image(path, strip)
         row, file = self._known(path)
         st = file.stat()
         thumb_file, strip_file = index.cache_paths(self._store.cache_dir, st.st_size, st.st_mtime)
@@ -304,6 +311,20 @@ class Library:
                         index.make_thumbnail(file, row.duration, wanted)
         if not wanted.is_file():
             raise LibraryError("ffmpeg couldn't read a frame from it")
+        return wanted.read_bytes()
+
+    def _cached_image(self, path: str, strip: bool) -> bytes:
+        """A thumbnail or filmstrip with the library's disk away: only what's already in the
+        cache (on the Mac with the database in Mac mode), found by the size and modified time
+        the row recorded, since the file can't be looked at. Nothing is made."""
+        with self.lock:
+            row = self.db.get(path)
+        if row is None or row.status == "missing":
+            raise LibraryError("the library doesn't know that file")
+        thumb_file, strip_file = index.cache_paths(self._store.cache_dir, row.size, row.mtime)
+        wanted = strip_file if strip else thumb_file
+        if not wanted.is_file():
+            raise LibraryError("no preview is saved for it, and the library's disk is away")
         return wanted.read_bytes()
 
     def file(self, path: str) -> tuple[Path, str]:
@@ -406,6 +427,7 @@ class Library:
 
         *keep* is the copy these are being trashed in favour of: nothing goes unless its file
         is there, so a set can't lose its last copy to a row that's out of date."""
+        self._disk()
         if keep is not None:
             if keep in video_ids:
                 raise LibraryError("that's the copy to keep")
@@ -508,11 +530,13 @@ class Library:
         Duplicates view until another video joins it."""
         if len(set(video_ids)) < 2:
             raise LibraryError("pick at least two videos")
+        self._disk()
         with self.lock:
             self.db.dismiss_duplicates(video_ids)
 
     def restore_duplicates(self, video_ids: list[int]) -> None:
         """Take back a "Keep all": the set is listed again."""
+        self._disk()
         with self.lock:
             self.db.restore_duplicates(video_ids)
 
@@ -520,6 +544,7 @@ class Library:
         """Remember that these videos aren't parts of one, so the set isn't offered again."""
         if len(set(video_ids)) < 2:
             raise LibraryError("a set of parts has at least two videos")
+        self._disk()
         with self.lock:
             self.db.dismiss_parts(video_ids)
 
@@ -595,7 +620,7 @@ class Library:
                     collection: str) -> dict[str, Any]:
         """Queue the merge on the pipeline, which runs it between encodes."""
         if self.pipeline is None:
-            raise LibraryError("nothing is merged in download-only mode")
+            raise LibraryError("there is no pipeline to merge with")
         plan = self.merge_plan(ids)
         if plan["blocking"]:
             raise LibraryError(next(n["text"] for n in plan["notes"] if n["level"] == "block"))
@@ -610,7 +635,7 @@ class Library:
     def discard_merge(self, job_id: int) -> None:
         """Send an unverified join (its parts were kept) to the Trash."""
         if self.pipeline is None:
-            raise LibraryError("nothing is merged in download-only mode")
+            raise LibraryError("there is no pipeline to merge with")
         try:
             job = self.pipeline.merge(job_id)
         except KeyError as exc:
@@ -658,8 +683,10 @@ class Library:
 
     def _with_media(self, v: Video, video_id: int | None) -> dict[str, Any]:
         """A video's answer plus what ffprobe reads from its file (cached; None when the file
-        is gone or unreadable). The path is a database row's, so it's inside the library."""
-        return _video_json(v, video_id) | {"media": self._media.get(self.root / v.path)}
+        is gone or unreadable, or the library's disk is away: nothing on it is read then). The path
+        is a database row's, so it's inside the library."""
+        media = self._media.get(self.root / v.path) if self._store.disk_ready() else None
+        return _video_json(v, video_id) | {"media": media}
 
     def _judge(self, rows: list[Video], answers: list[dict[str, Any]]) -> dict[str, Any]:
         """core.judge for copies already read by _with_media, *best* in the order given."""
@@ -754,7 +781,14 @@ class Library:
         return {"videos": answers, "same_picture": same, "judgement": self._judge(rows, answers)}
 
     def video(self, path: str) -> dict[str, Any]:
-        row, _ = self._known(path)
+        if self._store.disk_ready():
+            row, _ = self._known(path)
+        else:   # read-only: what the database says (a parked file's probe facts are None)
+            with self.lock:
+                found = self.db.get(path)
+            if found is None or found.status == "missing":
+                raise LibraryError("the library doesn't know that file")
+            row = found
         if row.status != "review":
             return _video_json(row, self._id(row.path))
         # A parked video is shown against its library copy, so both get the ffprobe facts.

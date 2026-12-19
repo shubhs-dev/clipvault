@@ -2,8 +2,7 @@ import { DiskWarnings } from '@/components/disk-meter'
 import { Link, Outlet } from '@tanstack/react-router'
 import { Cpu, Download, Film, Inbox, Plus } from 'lucide-react'
 import { useEvents } from '@/api/events'
-import type { State } from '@/api/models'
-import { useLiveSelect, useReviewCount } from '@/api/queries'
+import { useReviewCount } from '@/api/queries'
 import { AppSidebar } from '@/components/app-sidebar'
 import { CommandMenuProvider } from '@/components/command-menu'
 import { ActivityBadge, TabTitle } from '@/components/nav-activity'
@@ -21,20 +20,17 @@ const BOTTOM_NAV = [
   { to: '/review', label: 'Review', icon: Inbox },
 ] as const
 
-const isDownloadOnly = (s: State) => s.mode === 'download-only'
-
 /** The phone's bottom nav (quicker one-handed than the sidebar's sheet): the pages, with a
- * percent on Downloads and Encoding while they run. No Encoding in download-only mode. */
+ * percent on Downloads and Encoding while they run. */
 export function BottomNav() {
   const reviewCount = useReviewCount() ?? 0
-  const downloadOnly = useLiveSelect(isDownloadOnly)
   const librarySearch = useLibraryLinkSearch()
   return (
     <nav
       aria-label="Pages"
       className="bg-sidebar fixed inset-x-0 bottom-0 z-20 flex border-t pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      {BOTTOM_NAV.filter(({ to }) => !(to === '/encoding' && downloadOnly)).map(({ to, label, icon: Icon }) => (
+      {BOTTOM_NAV.map(({ to, label, icon: Icon }) => (
         <Link
           key={to}
           to={to}

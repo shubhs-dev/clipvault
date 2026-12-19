@@ -5,6 +5,17 @@
 - **⚠️ Path safety:** every action takes a root-relative path and first checks the *database*
   knows it (`_known`), so a crafted path (`../x`) can never reach a file outside the library.
   Download (`Library.file`) also refuses any path with `..` or an absolute one before that.
+- **Read-only while the disk is away** (Mac mode, or any run whose `disk_state()` isn't
+  `present`). Lists, search, filters, duplicates, parts, the Review list and a video's details
+  come from the database (a Review item's ffprobe facts are `None`: nothing on the disk is read,
+  and never a *foreign* disk's file at the same path). Thumbnails and filmstrips
+  (`_cached_image`) are looked up in the cache by the row's recorded `size` + `mtime`, since the
+  file can't be stat'ed; a preview never made answers 404 (nothing is generated away). Everything
+  that needs a file or writes one — Play/Download, Show in Finder, frames, rename, trash,
+  merge, Review decisions — and the DB-only "Keep all"/dismiss/restore calls raise `DiskAway`
+  (a `LibraryError`, so 409; `/api/library/download` and `/api/frame` map it to 409 too, their
+  other `LibraryError`s are 404): "The library is read-only while its disk is away. …" plus
+  `LibraryStore.disk_problem`.
 - **Identity:** a video's `id` (the `videos` row id) is its identity across the API. Every video
   answer carries it and every route that takes a `path` also takes an `id` (`Library.resolve`;
   the old page sends paths). `db.move` updates the row in place, so a rename or a hand move
@@ -144,7 +155,7 @@ neither track count nor widest channel count is lower. Never codec, container or
 - **`Indexer`** is the page's background worker: a daemon thread with a killable `Runner`, low
   priority via `nice` (`preexec_fn` isn't thread-safe). It skips a pass while the disk is
   unplugged and doesn't retry an unreadable file in the same run. `clipvault -I` is the same pass in
-  the terminal. Not in download-only mode, and not for files in the root: those are pipeline
+  the terminal. Not for files in the root: those are pipeline
   input, fingerprinted when processed, and a file held open by the
   indexer shouldn't be renamed to `.processing`.
 

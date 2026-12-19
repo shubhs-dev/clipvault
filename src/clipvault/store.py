@@ -16,9 +16,15 @@ clipvault knows the disk at that path is this library's: a disk carrying another
 is treated as away and never touched, since syncing the Mac's database against another
 library's files would mark every video missing and take theirs for its own.
 
-Resolving a store never writes anything; record_mode() writes config.json and, entering Mac
-mode, the ID file (never the root or its parents). Copying a database between the two places
-is the caller's job.
+A Mac-mode library may also have a **download folder** on the Mac, `"downloads"` in the same
+entry: where its downloads go while its disk is away (downloads.py). It has no flag or
+environment variable: the page writes it per library, and `set_download_folder` is the one
+place that validates it (inside the user's home, apart from the library, the Mac data folder
+and every other library's download folder).
+
+Resolving a store never writes anything; record_mode() and set_download_folder() write
+config.json and, entering Mac mode, the ID file (never the root or its parents). Copying a
+database between the two places is the caller's job.
 """
 
 from __future__ import annotations
@@ -44,6 +50,8 @@ LIBRARIES_KEY = "libraries"
 MAC_DB = "clipvault.db"
 MAC_LOCK = "clipvault.lock"
 MAC_CACHE = "cache"
+# A library entry's download folder on the Mac (Mac mode only).
+DOWNLOADS_KEY = "downloads"
 
 Mode = Literal["disk", "mac"]
 MODES: tuple[Mode, ...] = ("disk", "mac")
@@ -252,7 +260,115 @@ def record_mode(root: Path, mode: Mode, folder: Path | None = None) -> str:
     else:
         on_disk = read_id(root) if root.is_dir() else None
         library_id = known or (on_disk if on_disk and valid_id(on_disk) else "")
-    entries[key] = {"id": library_id, "db": mode} if library_id else {"db": mode}
+    entry: dict[str, Any] = {"id": library_id, "db": mode} if library_id else {"db": mode}
+    old: Any = entries.get(key)
+    if isinstance(old, dict) and (kept := cast(dict[str, Any], old).get(DOWNLOADS_KEY)):
+        entry[DOWNLOADS_KEY] = kept   # the folder outlives a switch back to disk mode
+    entries[key] = entry
     data[LIBRARIES_KEY] = entries
     config.save(data, folder)
     return library_id
+
+
+def _downloads(entries: dict[str, Any], key: str) -> Path | None:
+    """The download folder written in *key*'s entry, as written (no checks), or None."""
+    entry: Any = entries.get(key)
+    if not isinstance(entry, dict):
+        return None
+    value: Any = cast(dict[str, Any], entry).get(DOWNLOADS_KEY)
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise config.ConfigError(f'"{LIBRARIES_KEY}" → "{key}" → "{DOWNLOADS_KEY}" in '
+                                 f"{config.CONFIG_FILE} must be a folder's path")
+    return Path(value)
+
+
+def _overlaps(a: Path, b: Path) -> bool:
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+
+
+def check_download_folder(path: str | Path, root: Path, *, entries: dict[str, Any] | None = None,
+                          data: Path | None = None, home: Path | None = None,
+                          folder: Path | None = None) -> Path:
+    """*path* as a download folder for the library at *root*: absolute (a leading `~` is
+    expanded), resolved, or StoreError saying why not. It must be inside the user's home
+    folder (not the home itself), and clear of: the library root, the Mac data folder, the
+    config folder, and every other library's download folder (two libraries in one folder would
+    take each other's `_incoming/<id>/` job folders for their own). It needn't exist yet:
+    it's created when first used (ensure_download_folder)."""
+    home_dir = (home or Path.home()).resolve()
+    text = str(path)
+    given = home_dir / text[2:] if text.startswith("~/") else Path(text)
+    if text == "~":
+        given = home_dir
+    if not given.is_absolute():
+        raise StoreError(f"The download folder must be an absolute path, not {path}")
+    found = given.resolve()
+    if found == home_dir or not found.is_relative_to(home_dir):
+        raise StoreError(f"The download folder must be a folder inside your home folder "
+                         f"({home_dir}), not {found}")
+    if _overlaps(found, root.expanduser().resolve()):
+        raise StoreError(f"The download folder can't be the library's own folder or inside "
+                         f"it (or hold it): {found}")
+    for kept, label in ((data or data_dir(), "the folder clipvault keeps its databases in"),
+                        (folder or config.config_dir(), "clipvault's settings folder")):
+        if _overlaps(found, kept.expanduser().resolve()):
+            raise StoreError(f"The download folder can't be inside {label} ({kept}), or hold it")
+    if found.exists() and not found.is_dir():
+        raise StoreError(f"{found} is a file, not a folder")
+    mine = library_key(root)
+    libraries = entries if entries is not None else _entries(config.load(folder))
+    for other in libraries:
+        theirs = None if other == mine else _downloads(libraries, other)
+        if theirs is not None and _overlaps(found, theirs.expanduser().resolve()):
+            raise StoreError(f"{other} already downloads into {theirs}: each library needs "
+                             "a folder of its own")
+    return found
+
+
+def download_folder(root: Path, folder: Path | None = None, *, data: Path | None = None,
+                    home: Path | None = None) -> Path | None:
+    """The Mac download folder of the library at *root*, or None: none set, or the library
+    keeps its database on its disk (it then has no such folder). Reads only; a value that no
+    longer passes check_download_folder (config.json edited by hand) raises StoreError."""
+    entries = _entries(config.load(folder))
+    key = library_key(root)
+    mode, _ = _entry(entries, key)
+    written = _downloads(entries, key)
+    if mode != "mac" or written is None:
+        return None
+    return check_download_folder(written, root, entries=entries, data=data, home=home,
+                                 folder=folder)
+
+
+def set_download_folder(root: Path, path: str | Path | None, folder: Path | None = None, *,
+                        data: Path | None = None, home: Path | None = None) -> Path | None:
+    """Make *path* the Mac download folder of the library at *root* (None or "" clears it) and
+    write config.json. Returns the folder as stored. The library must already keep its
+    database on the Mac (record_mode): disk-mode libraries have no download folder. Creates
+    nothing; the folder is made when a download first goes there."""
+    cfg = config.load(folder)
+    entries = _entries(cfg)
+    key = library_key(root)
+    mode, _ = _entry(entries, key)
+    if mode != "mac":
+        raise StoreError("A download folder on this Mac is for libraries that keep their "
+                         "database on this Mac: switch this library to it first")
+    entry = cast(dict[str, Any], entries[key])
+    if path is None or str(path) == "":
+        entry.pop(DOWNLOADS_KEY, None)
+        found = None
+    else:
+        found = check_download_folder(path, root, entries=entries, data=data, home=home,
+                                      folder=folder)
+        entry[DOWNLOADS_KEY] = str(found)
+    cfg[LIBRARIES_KEY] = entries
+    config.save(cfg, folder)
+    return found
+
+
+def ensure_download_folder(path: Path) -> None:
+    """Create the Mac download folder, parents included (it's inside the user's home, on the
+    Mac's own disk, so a stray folder can't shadow a mount point)."""
+    path.mkdir(parents=True, exist_ok=True)

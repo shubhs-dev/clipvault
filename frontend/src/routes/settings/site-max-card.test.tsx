@@ -9,7 +9,6 @@ import { SiteMaxCard } from './site-max-card'
 
 const state = (siteMaxes: Record<string, number>): State => ({
   version: 1,
-  mode: 'library',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',

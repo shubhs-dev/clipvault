@@ -69,7 +69,6 @@ const row = (id: number, status: DownloadRow['status'], percent = 0): DownloadRo
 
 const state = (downloads: DownloadRow[], autoRetry = false): State => ({
   version: 1,
-  mode: 'library',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',

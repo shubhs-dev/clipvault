@@ -68,7 +68,7 @@ use the project's TypeScript 6.
   opened from the page header. The sidebar: the library's name and live dot, the disk meter
   (`disk-meter.tsx`: used/free per disk, amber when low, red when critical; one toast per
   session as it gets worse; on phones the Library page shows a low disk instead), Add, Search…, then Downloads,
-  Encoding (not in download-only mode), Library and Review, with Settings at the foot; all but
+  Encoding, Library and Review, with Settings at the foot; all but
   Review open (only by their chevron, never by opening the page) to list their
   tabs (`lib/tabs.ts`) as links into `?tab=` (the Library's `?view=`), with counts. The footer
   menu (`nav-user.tsx`) holds the theme (follows the device until picked) and Log out.

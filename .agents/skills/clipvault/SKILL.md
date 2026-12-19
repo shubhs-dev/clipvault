@@ -17,7 +17,7 @@ file for the area you're changing before you change it.
 |`reference/pipeline.md`|The shape (one process, localhost), the encode/sort loop, filename tags, encoder choice, bit depth, subtitles, `-A`, queries, `PipelineStatus`|
 |`reference/db.md`|`.clipvault.db` and where it lives (disk or Mac, `store.py`), a Mac-mode library's backup on its disk and settling which copy to keep (`backup.py`, `reconcile.py`): match keys, schema versions and migrations, `sync_library`, `_incoming/`, ignore markers (including the old `.vidlib-ignore`)|
 |`reference/naming-and-parts.md`|Turning a page title into `People - Title - Collection`; finding and merging parts|
-|`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c), `downloads.py` (the queue, `move_file`, download-only mode) and `pacing.py` (how many at once, the speed cap)|
+|`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c), `downloads.py` (the queue, `move_file`, the Mac download folder while the disk is away) and `pacing.py` (how many at once, the speed cap)|
 |`reference/web.md`|`server.py` (FastAPI, Host/Origin/JSON checks, SSE, port fallback), the login (`auth.py`, `config.py`), the built app and its routes, `LibraryLock`|
 |`reference/library-review.md`|The Library and Review tabs, thumbnails and filmstrips (`index.py`), content fingerprints|
 
@@ -48,6 +48,9 @@ remains (`reference/db.md`).
 - **A Mac-mode library's disk is a full backup.** Its `.clipvault.db` is trusted only while its
   `copy_token` is the one this Mac wrote; anything else is a conflict the owner settles, one
   copy to the Trash, never merged (gotchas §19).
+- **A Mac-mode library's downloads while its disk is away** go to its own download folder on the
+  Mac (inside the user's home, set from the page), or wait (`HOLD_DISK_AWAY`): never to a
+  disk that isn't `present`, and into the library only by the owner's "Move into library".
 - **A Mac-mode library touches only its own disk.** Paths to the database, lock and cache come
   from its `LibraryStore`, never `root / ...`; its files only while `disk_ready()` (gotchas §18).
 - **The page asks the server.** The app holds no naming logic; the Host/Origin/JSON checks in
@@ -58,6 +61,7 @@ remains (`reference/db.md`).
   long form.
 - **Configurable paths follow flag → env var → default** (`CLIPVAULT_GPU`, `CLIPVAULT_LIBRARY`;
   the config and data folders, `CLIPVAULT_CONFIG_DIR` and `CLIPVAULT_DATA_DIR`, have no flag:
-  every run on a library has to find the same ones).
+  every run on a library has to find the same ones; a Mac-mode library's download folder has
+  neither: it's per library, written by the page into config.json, `reference/downloads.md`).
 - **Package data through `importlib.resources`,** never `__file__`.
 - **Toolbox changes need a pin bump** (root `AGENTS.md`).

@@ -23,7 +23,6 @@ const disk = (free: number, level: Disk['level'], over: Partial<Disk> = {}): Dis
 
 const state = (disks: Disk[]): State => ({
   version: 1,
-  mode: 'library',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',

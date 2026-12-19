@@ -103,9 +103,11 @@ One clipvault runs per library (it takes the library's lock). A second one start
 different libraries run side by side — when the port is taken, the page moves to the next
 free one, with a warning.
 
-With -X DIR (download-only), nothing is encoded: downloads go into DIR (default: the current
-folder) and wait there, recorded in ROOT's database, until "Move into library" on the page
-moves them into ROOT. Useful while the library's disk is full.
+With the database on the Mac, a library can also have a download folder on the Mac (Settings →
+Storage on the page): while its disk is away, downloads go there instead, and wait recorded
+in the database until "Move into library" on the page moves them into ROOT, to be encoded
+and sorted. Without such a folder, downloads wait for the disk. While the disk is there,
+downloads go straight into ROOT.
 
 LOGIN AND OTHER DEVICES
 
@@ -153,7 +155,6 @@ Requires:
 Usage:
     clipvault /Volumes/Media/Library         # watch, poll every 30s, serve the web page
     clipvault -W                             # just the pipeline, no web page
-    clipvault -X ~/Downloads/tmp             # download only, into that folder
     clipvault /Volumes/Media/Library -A ~/Desktop/clip.mp4   # add as is: tag and file, no encode
     clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
     clipvault -m 5 -j 3                      # downloads: at most 5 MB/s in all, 3 at once
@@ -247,7 +248,7 @@ from clipvault.server import (
     port_busy,
 )
 from clipvault.status import KeepAwake, MergeJob, PipelineStatus
-from clipvault.store import LibraryStore, StoreError
+from clipvault.store import DiskState, LibraryStore, StoreError
 
 VIDEO_EXTS = core.VIDEO_EXTS
 
@@ -1758,9 +1759,6 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Merge waiting subtitle files and exit; encode and sort nothing")
     ap.add_argument("-W", "--no-web", action="store_true",
                     help="Run the pipeline without the web page (and so without downloads)")
-    ap.add_argument("-X", "--download-only", nargs="?", const=".", default=None,
-                    metavar="DIR",
-                    help="Serve only downloads, into DIR (default: .); encode nothing")
     ap.add_argument("-P", "--port", type=int, default=DEFAULT_PORT,
                     help=f"Port for the web page on 127.0.0.1 (default: {DEFAULT_PORT}); "
                          "if it's taken, the next free one is used")
@@ -1816,9 +1814,6 @@ def main() -> None:
 
     if args.subs_only and args.no_subs:
         die("--subs-only and --no-subs contradict each other")
-    if args.download_only is not None and not wants_web(args):
-        die("-X/--download-only serves the web page, so it can't be combined with -W, -n, "
-            "-O, -r, -l (or its filters), -D, -s or -I")
     if not 1 <= args.port <= 65535:
         die(f"Not a port: {args.port}")
     if wants_web(args) and not args.adopt:
@@ -1842,10 +1837,10 @@ def main() -> None:
         die(f"Can't restore the database from {root}: {exc}")
 
     if args.adopt:
-        if (args.force or args.download_only is not None or args.list_files is not None
+        if (args.force or args.list_files is not None
                 or args.report or args.duplicates or args.subs_only):
             die("-A/--adopt only adds files (-n previews it); it can't be combined with "
-                "-F, -X, -l (or its filters), -r, -D or -s")
+                "-F, -l (or its filters), -r, -D or -s")
         _need_disk(store, "-A/--adopt moves files into it")
         # No lock: it only drops files into the root, as a finished download does, so it
         # works beside a running clipvault. run_adopt() takes the lock only to file them itself.
@@ -1922,18 +1917,15 @@ def _run_library(root: Path, args, lock: LibraryLock | None,
         die(f"Can't open the library database: {exc}")
     # The pipeline's runs back a database kept on the Mac up to the disk (backup.py).
     keeper = (backup.Keeper(store) if store.mode == "mac" and lock is not None
-              and args.download_only is None and not (args.subs_only or args.index)
-              else None)
+              and not (args.subs_only or args.index) else None)
     with db:
-        if args.download_only is not None:
-            run_download_only(root, args, lock, store)
-            return
         if keeper is not None:
             keeper.register(backup.Participant(db))
             keeper.poll(force=True)     # a conflict found now holds the downloads from the start
         if wants_web(args):
             with web_ui(root, args, lock=lock, store=store, keeper=keeper) as web:
-                run(root, db, args, web.status, web.settled, store=store, keeper=keeper)
+                run(root, db, args, web.status, web.settled, store=store, keeper=keeper,
+                    on_disk=web.manager.disk_seen)
         else:
             keep_awake = KeepAwake()
             status = PipelineStatus()
@@ -1957,7 +1949,7 @@ def wants_web(args) -> bool:
 class WebUI:
     server: ClipvaultServer
     manager: DownloadManager
-    status: PipelineStatus | None
+    status: PipelineStatus
     indexer: index.Indexer | None = None
 
     def settled(self, name: str, path: str) -> None:
@@ -1977,12 +1969,12 @@ def _indexable(manager: DownloadManager) -> list[Video]:
 
 
 @contextmanager
-def web_ui(root: Path, args, dest: Path | None = None, lock: LibraryLock | None = None,
+def web_ui(root: Path, args, lock: LibraryLock | None = None,
            store: LibraryStore | None = None,
            keeper: backup.Keeper | None = None) -> Iterator[WebUI]:
     """The download manager, the pipeline's status and the web server, for as long as the
     block runs. The manager has its own database connection, shared by the server's threads
-    under its lock. In download-only mode (*dest* set) there's no pipeline to report on.
+    under its lock.
 
     Every change either side reports bumps the manager's version (which wakes the page's
     event stream) and re-checks whether anything is downloading or encoding, holding the
@@ -2001,25 +1993,22 @@ def web_ui(root: Path, args, dest: Path | None = None, lock: LibraryLock | None 
         die(str(exc))
     for tool in ("yt-dlp", "aria2c"):
         if shutil.which(tool) is None:
-            if dest is not None:
-                require_tool(tool)
             warn(f"{tool} not found — downloads from the web page will fail until it's installed")
     store = store or LibraryStore.for_root(root)
     try:
         db = LibraryDB.open(store, shared=True)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
-    manager = DownloadManager(root, db, dest=dest, workers=args.jobs, limit_mbps=limit or None,
+    manager = DownloadManager(root, db, workers=args.jobs, limit_mbps=limit or None,
                               store=store)
-    status = None if dest is not None else PipelineStatus(settings=_pipeline_settings(args))
+    status = PipelineStatus(settings=_pipeline_settings(args))
     keep_awake = KeepAwake()
 
     def check_awake() -> None:
-        keep_awake.set(manager.busy or (status is not None and status.busy))
+        keep_awake.set(manager.busy or status.busy)
 
     manager.after_change = check_awake
-    if status is not None:
-        status.on_change = manager.notify
+    status.on_change = manager.notify
     try:
         server = bind_server(manager, args.port, pipeline=status, hosts=args.hosts)
     except OSError as exc:
@@ -2053,19 +2042,16 @@ def web_ui(root: Path, args, dest: Path | None = None, lock: LibraryLock | None 
         keeper.on_conflict.append(held)
         if keeper.conflict is not None:
             manager.hold(backup.HOLD_CONFLICT)
-        if status is not None:
-            keeper.wake = status.wake
+        keeper.wake = status.wake
         server.keeper = keeper
     try:
         manager.start()
-        # Thumbnails, previews and fingerprints, made ahead in the background — not in
-        # download-only mode, where the library's disk may be the one that's full.
-        indexer = None
-        if dest is None:
-            indexer = index.Indexer(store, lambda: _indexable(manager), server.library.prepare,
-                                    on_change=manager.notify)
-            server.indexer = indexer
-            indexer.start()
+        # Thumbnails, previews and fingerprints, made ahead in the background (while the
+        # library's disk is there: Library.prepare).
+        indexer = index.Indexer(store, lambda: _indexable(manager), server.library.prepare,
+                                on_change=manager.notify)
+        server.indexer = indexer
+        indexer.start()
         server.start()
         if not (app_dir() / "index.html").is_file():
             warn("The web app isn't built, so the page will say so. Build it with "
@@ -2099,36 +2085,14 @@ def _pipeline_settings(args) -> dict[str, object]:
             "on_duplicate": args.on_duplicate, "bit_depth": args.bit_depth}
 
 
-def run_download_only(root: Path, args, lock: LibraryLock | None = None,
-                      store: LibraryStore | None = None) -> None:
-    dest = Path(args.download_only).expanduser().resolve()
-    if not dest.is_dir():
-        die(f"Not a directory: {dest}")
-    if dest == root:
-        die("-X needs a folder other than the library root; without -X, downloads already "
-            "go into the library")
-    banner = Table.grid(padding=(0, 2))
-    banner.add_column(style="bold")
-    banner.add_column()
-    banner.add_row("Library", str(root))
-    banner.add_row("Downloads", f"{dest}  [dim](download only — nothing is encoded)[/]")
-    console.print(Panel(banner, title="[bold cyan]clipvault[/]", border_style="cyan",
-                        expand=False))
-    with web_ui(root, args, dest=dest, lock=lock, store=store):
-        console.print("[dim]Ctrl+C to stop; unfinished downloads resume next time.[/]")
-        try:
-            while True:
-                time.sleep(3600)
-        except KeyboardInterrupt:
-            console.print("\n[bold yellow]Stopped.[/]")
-
-
 def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
         on_settled: Callable[[str, str], None] | None = None,
-        store: LibraryStore | None = None, keeper: backup.Keeper | None = None) -> None:
+        store: LibraryStore | None = None, keeper: backup.Keeper | None = None,
+        on_disk: Callable[[DiskState], None] | None = None) -> None:
     """Reports and queries, or the pipeline. *status* is what the web page shows of the
     pipeline (and how it pauses it); *on_settled(name, path)* is told where each file that
-    was in the root ended up, so a download can follow its video. *keeper* backs a database
+    was in the root ended up, so a download can follow its video; *on_disk(state)* is told the
+    library disk's state at each poll (the download manager holds or lets go of downloads). *keeper* backs a database
     kept on the Mac up to the disk before each poll, and carries out the page's pick when the
     copies disagree (backup.py), on this thread."""
     status = status or PipelineStatus()
@@ -2230,6 +2194,8 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
             # another library): touch nothing (a sync would mark every video missing) until
             # it's back.
             disk = store.disk_state()
+            if on_disk is not None:
+                on_disk(disk)
             if disk != "present":
                 if keeper is not None:
                     keeper.apply_decision()   # a pick from the page fails: it needs the disk

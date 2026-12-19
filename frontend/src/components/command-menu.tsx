@@ -94,12 +94,10 @@ export function CommandMenuProvider({ children }: { children: ReactNode }) {
 }
 
 interface Live {
-  downloadOnly: boolean
   paused: boolean | undefined
   waiting: number
 }
 const live = (s: State): Live => ({
-  downloadOnly: s.mode === 'download-only',
   paused: s.pipeline?.paused,
   waiting: groupDownloads(s).waiting.length,
 })
@@ -177,15 +175,14 @@ function CommandMenu({ close }: { close: () => void }) {
               onSelect={go('/downloads', { tab: t })}
             />
           ))}
-          {!state?.downloadOnly &&
-            ENCODING_TABS.map((t) => (
-              <Page
-                key={t}
-                icon={Cpu}
-                label={`Encoding: ${ENCODING_TAB_LABEL[t]}`}
-                onSelect={go('/encoding', { tab: t })}
-              />
-            ))}
+          {ENCODING_TABS.map((t) => (
+            <Page
+              key={t}
+              icon={Cpu}
+              label={`Encoding: ${ENCODING_TAB_LABEL[t]}`}
+              onSelect={go('/encoding', { tab: t })}
+            />
+          ))}
           {LIBRARY_TABS.map((v) => (
             <Page
               key={v}
@@ -209,7 +206,6 @@ function CommandMenu({ close }: { close: () => void }) {
         <CommandSeparator />
         <CommandGroup heading="Actions">
           {state &&
-            !state.downloadOnly &&
             state.paused !== undefined &&
             (state.paused ? (
               <Page

@@ -206,7 +206,8 @@ CREATE TABLE IF NOT EXISTS meta (
 """
 
 # naming: waiting for a name (bulk paste); queued → downloading → downloaded, which in
-# download-only mode waits in its folder until it's moved into the library: imported.
+# the Mac download folder (while the library's disk is away) waits there until it's moved into
+# the library: imported.
 DOWNLOAD_STATUSES = ("naming", "queued", "downloading", "downloaded", "imported", "failed",
                      "cancelled")
 
