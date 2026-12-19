@@ -2767,6 +2767,8 @@ export interface components {
             conflict: components["schemas"]["Conflict"] | null;
             /** Resolving */
             resolving: ("mac" | "disk") | null;
+            /** Switching */
+            switching: ("mac" | "disk") | null;
         } & {
             [key: string]: unknown;
         };

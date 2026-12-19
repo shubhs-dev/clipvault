@@ -1915,8 +1915,10 @@ def _run_library(root: Path, args, lock: LibraryLock | None,
         db = LibraryDB.open(store, in_memory=args.dry_run)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
-    # The pipeline's runs back a database kept on the Mac up to the disk (backup.py).
-    keeper = (backup.Keeper(store) if store.mode == "mac" and lock is not None
+    # The pipeline's runs back a database kept on the Mac up to the disk, and move the
+    # database between the disk and the Mac when the page asks (backup.py). Only a run that
+    # holds the library's lock: the switch hands it over.
+    keeper = (backup.Keeper(store, lock=lock) if lock is not None and not args.dry_run
               and not (args.subs_only or args.index) else None)
     with db:
         if keeper is not None:
@@ -2035,6 +2037,14 @@ def web_ui(root: Path, args, lock: LibraryLock | None = None,
         manager.hold(backup.HOLD_REOPEN)
         manager.settle()
 
+    def set_store(moved: LibraryStore) -> None:
+        """The database moved (Keeper's switch): under the manager's lock, before anything
+        resumes."""
+        manager.set_store(moved)
+        server.library.store = moved
+        if indexer is not None:
+            indexer.store = moved
+
     if keeper is not None:
         participant = keeper.register(backup.Participant(
             db, lock=manager.lock, pause=pause_downloads, reload=manager.reload,
@@ -2043,6 +2053,7 @@ def web_ui(root: Path, args, lock: LibraryLock | None = None,
         if keeper.conflict is not None:
             manager.hold(backup.HOLD_CONFLICT)
         keeper.wake = status.wake
+        keeper.on_store.append(set_store)
         server.keeper = keeper
     try:
         manager.start()
@@ -2066,6 +2077,8 @@ def web_ui(root: Path, args, lock: LibraryLock | None = None,
                 keeper.unregister(participant)
             if held in keeper.on_conflict:
                 keeper.on_conflict.remove(held)
+            if set_store in keeper.on_store:
+                keeper.on_store.remove(set_store)
         if indexer is not None:
             indexer.stop()
         server.stop()
@@ -2193,7 +2206,10 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
             # An unplugged library disk (or, with the database on the Mac, a disk holding
             # another library): touch nothing (a sync would mark every video missing) until
             # it's back.
-            disk = store.disk_state()
+            # The page can move the database between the disk and the Mac: the keeper has
+            # the store as it is now.
+            current = keeper.store if keeper is not None else store
+            disk = current.disk_state()
             if on_disk is not None:
                 on_disk(disk)
             if disk != "present":
@@ -2202,7 +2218,7 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
                     keeper.poll()       # notes the disk away: a backup is due when it's back
                 status.set_state("disk_missing", str(root))
                 if disk != disk_warned:
-                    warn(f"{store.disk_problem(disk)} Waiting.")
+                    warn(f"{current.disk_problem(disk)} Waiting.")
                     disk_warned = disk
                 if args.once:
                     break

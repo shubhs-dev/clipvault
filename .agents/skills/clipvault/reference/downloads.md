@@ -86,7 +86,9 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   folder or the config folder, not overlapping another library's folder (two libraries'
   `_incoming/<id>/` would collide, and the marker would trash one's partials), not a file.
   Re-checked on every read (a hand-edited value is a `StoreError`). Only Mac-mode libraries
-  have one (the value survives a switch back to disk mode, unused).
+  have one (the value survives a switch back to disk mode, unused). A live switch calls
+  `set_store`, which re-reads it (none in disk mode) and re-checks the hold. Files already
+  waiting there stay importable: each row has its file's path.
 - **Away without a folder** (`HOLD_DISK_AWAY`, `"disk_away"`): `disk_seen(state)`, called by the
   pipeline loop each poll (`cli.run`'s `on_disk`) and at `start()`, holds the queue (`hold`) when
   the library keeps its database on the Mac, its disk isn't `present` and there's no folder, and

@@ -1,6 +1,7 @@
 """A Mac-mode library's backup on its disk (backup.py) and which copy to keep (reconcile.py):
 the reconcile table, writing the backup safely, mirroring the previews, restoring onto the
-Mac, and settling a conflict both ways while a download runs."""
+Mac, settling a conflict both ways while a download runs, and moving the database between the
+disk and the Mac (and back) under a running clipvault."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from clipvault import backup, store
 from clipvault.backup import Keeper, Participant
 from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager
+from clipvault.instance import LibraryBusy, LibraryLock
 from clipvault.reconcile import DiskCopy, MacRecord, decide
 from clipvault.store import CACHE_DIR, DB_NAME, LibraryStore
 
@@ -87,11 +89,17 @@ def keeper_for(found: LibraryStore) -> tuple[Keeper, Clock]:
 
 
 def paths(db_file: Path) -> set[str]:
+    """The videos in a database file at rest (immutable: a write still in its -wal isn't
+    seen; read a live one through its connection, `live_paths`)."""
     conn = sqlite3.connect(f"{db_file.resolve().as_uri()}?immutable=1", uri=True)
     try:
         return {r[0] for r in conn.execute("SELECT path FROM videos")}
     finally:
         conn.close()
+
+
+def live_paths(db: LibraryDB) -> set[str]:
+    return {v.path for v in db.all()}
 
 
 def disk_meta(found: LibraryStore) -> dict[str, str]:
@@ -687,3 +695,259 @@ def test_starting_clipvault_restores_a_missing_mac_copy(tmp_path, run_cli):
     out = result.stdout + result.stderr
     assert result.returncode == 0 and "Restored the database" in out, out
     assert paths(found.db_path) == {MAC_ONLY}
+
+
+# ── switching where the database lives ───────────────────────────────
+
+
+def disk_library(root: Path) -> LibraryStore:
+    """A library keeping its database on its disk at *root*, with one video."""
+    root.mkdir(parents=True, exist_ok=True)
+    found = LibraryStore.disk(root)
+    with LibraryDB.open(found) as db:
+        db.upsert(Video(path=MAC_ONLY, status="sorted", height=1080, size=10, mtime=1.0))
+    return found
+
+
+@pytest.fixture
+def switching(tmp_path, rate_ytdlp):
+    """A running library (Running) whose keeper holds its lock and hands a switch's store to
+    the download manager, as web_ui does. make(found) starts it on *found*."""
+    made: list[tuple[Running, LibraryLock]] = []
+
+    def make(found: LibraryStore) -> tuple[Running, Keeper, Clock, LibraryLock]:
+        lock = LibraryLock(found).acquire()
+        clock = Clock()
+        keeper = Keeper(found, every=60, clock=clock, lock=lock)
+        run = Running(found, keeper)
+        keeper.on_store.append(run.manager.set_store)
+        made.append((run, lock))
+        return run, keeper, clock, lock
+
+    yield make
+    for run, lock in made:
+        run.close()
+        lock.release()
+
+
+def busy(found: LibraryStore) -> bool:
+    try:
+        LibraryLock(found).acquire().release()
+    except LibraryBusy:
+        return True
+    return False
+
+
+def test_moving_the_database_to_this_mac_while_a_download_runs(tmp_path, switching):
+    on_disk = disk_library(tmp_path / "lib")
+    (on_disk.cache_dir / "thumbs").mkdir(parents=True)
+    (on_disk.cache_dir / "thumbs" / "a.jpg").write_bytes(b"a")
+    run, keeper, clock, lock = switching(on_disk)
+    dl = run.manager.add(SLOW, "A - B - C")
+    until(lambda: status(run.manager, dl.id) == "downloading")
+    assert keeper.snapshot()["mode"] == "disk"
+
+    keeper.request_switch("mac", wait=0)
+    assert keeper.snapshot()["switching"] == "mac"
+    assert keeper.apply_decision()
+    on_mac = LibraryStore.for_root(on_disk.root)
+    assert on_mac.mode == "mac" and keeper.store == on_mac
+    assert keeper.snapshot()["switching"] is None and keeper.snapshot()["mode"] == "mac"
+    # Everything works on the Mac's copy now: both connections, and the download manager.
+    assert paths(on_mac.db_path) == {MAC_ONLY}
+    assert run.pipeline_db.path == on_mac.db_path and run.db.path == on_mac.db_path
+    assert run.manager.store == on_mac
+    run.pipeline_db.upsert(Video(path=DISK_ONLY, status="sorted"))
+    with run.manager.lock:
+        assert DISK_ONLY in live_paths(run.db)          # the other connection sees it
+    assert DISK_ONLY not in paths(on_disk.db_path)
+    # The previews came along; the disk's copy stays as the first backup, in step.
+    assert (on_mac.cache_dir / "thumbs" / "a.jpg").read_bytes() == b"a"
+    assert mac_meta(on_mac)["backup_token"] == disk_meta(on_mac)["copy_token"]
+    # The lock moved with it: the Mac folder's is held, the disk's free.
+    assert lock.path == on_mac.lock_path and busy(on_mac) and not busy(on_disk)
+    # The download carries on, and the backups run as usual from here.
+    until(lambda: status(run.manager, dl.id) == "downloading")
+    assert run.manager.snapshot()["hold"] == []
+    clock.now += 61
+    keeper.poll()
+    assert keeper.conflict is None and keeper.backed_up is not None
+    assert paths(on_disk.root / DB_NAME) == {MAC_ONLY, DISK_ONLY}
+
+
+def test_moving_the_database_back_to_its_disk(tmp_path, switching, own_trash):
+    on_mac = mac_library(tmp_path / "lib")
+    (on_mac.cache_dir / "thumbs").mkdir(parents=True)
+    (on_mac.cache_dir / "thumbs" / "m.jpg").write_bytes(b"m")
+    run, keeper, clock, lock = switching(on_mac)
+    keeper.poll()                                       # the first backup
+    run.pipeline_db.upsert(Video(path=DISK_ONLY, status="sorted"))   # newer than the backup
+    backed = mac_meta(on_mac)["backup_token"]
+    dl = run.manager.add(SLOW, "A - B - C")
+    until(lambda: status(run.manager, dl.id) == "downloading")
+
+    keeper.request_switch("disk", wait=0)
+    assert keeper.apply_decision()
+    on_disk = LibraryStore.for_root(on_mac.root)
+    assert on_disk.mode == "disk" and keeper.store == on_disk
+    # A last backup brought the disk's copy up to date, and both connections opened it.
+    assert paths(on_disk.db_path) == {MAC_ONLY, DISK_ONLY}
+    assert run.pipeline_db.path == on_disk.db_path and run.db.path == on_disk.db_path
+    assert run.manager.store == on_disk
+    # It's a disk-mode copy, with a token of its own.
+    assert disk_meta(on_disk)["copy_token"] not in ("", backed)
+    assert (on_disk.cache_dir / "thumbs" / "m.jpg").read_bytes() == b"m"
+    # This Mac's folder (its copy, previews and lock file) is in the Trash; the ID stays.
+    assert on_mac.mac_folder is not None and not on_mac.mac_folder.exists()
+    trashed = list(own_trash.glob(f"{on_mac.library_id}*/clipvault.db"))
+    assert len(trashed) == 1 and paths(trashed[0]) == {MAC_ONLY, DISK_ONLY}
+    assert on_disk.library_id == on_mac.library_id
+    assert lock.path == on_disk.lock_path and busy(on_disk)
+    # The download carries on; nothing backs up in disk mode.
+    until(lambda: status(run.manager, dl.id) == "downloading")
+    clock.now += 61
+    keeper.poll()
+    assert not keeper.active and keeper.conflict is None
+
+
+def test_there_and_back_is_one_library(tmp_path, switching, own_trash):
+    on_disk = disk_library(tmp_path / "lib")
+    run, keeper, _, _ = switching(on_disk)
+    for mode in ("mac", "disk", "mac"):
+        keeper.request_switch(mode, wait=0)
+        assert keeper.apply_decision() and keeper.store.mode == mode
+        run.pipeline_db.upsert(Video(path=f"Lakes/{mode}.mp4", status="sorted"))
+    assert live_paths(run.pipeline_db) == {MAC_ONLY, "Lakes/mac.mp4", "Lakes/disk.mp4"}
+    assert keeper.store.library_id == store.read_id(on_disk.root)
+
+
+def test_a_switch_is_refused_when_it_cant_be_done(tmp_path, switching):
+    on_mac = mac_library(tmp_path / "lib")
+    run, keeper, clock, _ = switching(on_mac)
+    with pytest.raises(backup.ResolveError, match="already"):
+        keeper.request_switch("mac", wait=0)
+    with pytest.raises(backup.ResolveError):
+        keeper.request_switch("cloud", wait=0)
+    keeper.poll()
+    written_on_disk(on_mac)                             # the disk was used elsewhere
+    clock.now += 61
+    keeper.poll()
+    assert keeper.conflict is not None
+    with pytest.raises(backup.ResolveError, match="settle"):
+        keeper.request_switch("disk", wait=0)
+    # Without the lock (a run that doesn't hold it), nothing moves.
+    with pytest.raises(backup.ResolveError, match="lock"):
+        Keeper(on_mac).request_switch("disk", wait=0)
+
+
+def test_the_disk_away_refuses_a_switch(tmp_path, switching):
+    on_disk = disk_library(tmp_path / "Volumes" / "lib")
+    _, keeper, _, _ = switching(on_disk)
+    away = tmp_path / "Volumes" / "lib-away"
+    on_disk.root.rename(away)
+    try:
+        with pytest.raises(backup.ResolveError, match="connected"):
+            keeper.request_switch("mac", wait=0)
+    finally:
+        away.rename(on_disk.root)
+
+
+def test_moving_back_onto_a_disk_used_elsewhere_is_refused(tmp_path, switching):
+    on_mac = mac_library(tmp_path / "lib")
+    run, keeper, _, lock = switching(on_mac)
+    keeper.poll()
+    written_on_disk(on_mac)       # not yet noticed: the next poll would find the conflict
+    keeper.request_switch("disk", wait=0)
+    assert keeper.apply_decision()
+    assert keeper.store == on_mac and LibraryStore.for_root(on_mac.root).mode == "mac"
+    assert keeper._outcome and "settle" in keeper._outcome
+    # Neither copy was touched: the disk keeps the other Mac's work, this one its own.
+    assert DISK_ONLY in paths(on_mac.root / DB_NAME) and DISK_ONLY not in paths(on_mac.db_path)
+    assert run.pipeline_db.path == on_mac.db_path and lock.path == on_mac.lock_path
+
+
+def test_a_failed_copy_leaves_the_library_on_its_disk(tmp_path, switching, monkeypatch):
+    on_disk = disk_library(tmp_path / "lib")
+    run, keeper, _, lock = switching(on_disk)
+
+    def broken(found: LibraryStore) -> str:
+        raise OSError("no space left on device")
+
+    monkeypatch.setattr(backup, "copy_into_mac", broken)
+    keeper.request_switch("mac", wait=0)
+    assert keeper.apply_decision()
+    assert "no space" in keeper._outcome
+    assert keeper.store == on_disk and LibraryStore.for_root(on_disk.root).mode == "disk"
+    assert run.pipeline_db.path == on_disk.db_path and run.manager.store == on_disk
+    run.pipeline_db.upsert(Video(path=DISK_ONLY, status="sorted"))   # reopened, and working
+    # The disk's lock is still held; the Mac folder's was let go.
+    assert lock.path == on_disk.lock_path and busy(on_disk)
+    assert not busy(LibraryStore.mac(on_disk.root, store.read_id(on_disk.root) or ""))
+    assert run.manager.snapshot()["hold"] == []
+
+
+def test_the_page_waits_for_the_switch(tmp_path, switching):
+    on_disk = disk_library(tmp_path / "lib")
+    _, keeper, _, _ = switching(on_disk)
+    done = threading.Event()
+    errors: list[BaseException] = []
+
+    def page() -> None:                                 # the route, on a server thread
+        try:
+            keeper.request_switch("mac", wait=30)
+        except BaseException as exc:                    # noqa: BLE001
+            errors.append(exc)
+        done.set()
+
+    threading.Thread(target=page).start()
+    until(lambda: keeper.snapshot()["switching"] == "mac")
+    with pytest.raises(backup.ResolveError, match="already moving"):
+        keeper.request_switch("mac", wait=0)
+    assert keeper.apply_decision()                      # the pipeline's thread
+    assert done.wait(10) and not errors
+
+
+def test_a_switch_to_disk_mode_drops_the_mac_download_folder(tmp_path, switching, own_trash,
+                                                             monkeypatch):
+    monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))   # the folder's in it
+    on_mac = mac_library(tmp_path / "Volumes" / "lib")
+    run, keeper, _, _ = switching(on_mac)
+    folder = tmp_path / "Downloads"
+    run.manager.set_download_folder(folder)
+    keeper.poll()
+    keeper.request_switch("disk", wait=0)
+    assert keeper.apply_decision()
+    assert run.manager.folder is None and run.manager.target == on_mac.root
+    # Kept in config.json: a switch back to the Mac gets it back.
+    keeper.request_switch("mac", wait=0)
+    assert keeper.apply_decision()
+    assert run.manager.folder == folder
+
+
+def test_the_running_page_follows_a_switch(tmp_path):
+    """web_ui hands a switch's store to everything that holds one: the download manager, the
+    Library and Review tabs' backend, the indexer, and the page's State."""
+    from fastapi.testclient import TestClient
+
+    from clipvault import cli as clipvault
+
+    on_disk = disk_library(tmp_path / "lib")
+    args = clipvault.build_parser().parse_args([str(on_disk.root), "--no-browser", "-P", "0"])
+    args.hosts = ()                                     # main() fills it in from config.json
+    with LibraryLock(on_disk) as lock, LibraryDB.open(on_disk) as pipeline_db:
+        keeper = Keeper(on_disk, lock=lock)
+        keeper.register(Participant(pipeline_db))
+        with clipvault.web_ui(on_disk.root, args, lock=lock, store=on_disk, keeper=keeper) as web:
+            client = TestClient(web.server.app, base_url=f"http://127.0.0.1:{web.server.port}",
+                                headers=session_cookie(web.server))
+            assert client.get("/api/state").json()["storage"]["mode"] == "disk"
+            keeper.request_switch("mac", wait=0)
+            assert keeper.apply_decision() and not keeper._outcome
+            on_mac = keeper.store
+            assert on_mac.mode == "mac"
+            assert web.manager.store == on_mac and web.server.library.store == on_mac
+            assert web.indexer is not None and web.indexer.store == on_mac
+            storage = client.get("/api/state").json()["storage"]
+            assert storage["mode"] == "mac" and storage["database"] == str(on_mac.db_path)
+            assert storage["switching"] is None
+        assert keeper.on_store == []                    # unhooked on the way out

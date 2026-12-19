@@ -51,7 +51,7 @@ from typing import Any, Literal
 from toolboxcli._common.console import info, ok, warn
 from toolboxcli._common.trash import move_to_trash
 
-from clipvault import reconcile
+from clipvault import reconcile, store as store_mod
 from clipvault.db import (
     INCOMING_DIR,
     SCHEMA_VERSION,
@@ -63,7 +63,7 @@ from clipvault.db import (
 from clipvault.downloads import PARTIAL_SUFFIX, url_key
 from clipvault.fetcher import JOB_MARKER
 from clipvault.instance import LibraryBusy, LibraryLock
-from clipvault.store import CACHE_DIR, DB_NAME, LibraryStore, StoreError
+from clipvault.store import CACHE_DIR, DB_NAME, LibraryStore, Mode, StoreError
 
 BACKUP_EVERY = 300.0     # seconds between backups while the disk stays connected
 RESOLVE_WAIT = 600.0     # how long resolve_conflict waits for the pipeline's thread to do it
@@ -585,7 +585,7 @@ def storage_state(store: LibraryStore | None) -> dict[str, Any]:
     run that doesn't back up."""
     return {"mode": store.mode if store else "disk",
             "database": str(store.db_path) if store else "", "backed_up": None,
-            "backup_error": "", "conflict": None, "resolving": None}
+            "backup_error": "", "conflict": None, "resolving": None, "switching": None}
 
 
 @dataclass(frozen=True)
@@ -638,6 +638,12 @@ class Keeper:
     on_conflict: list[Callable[[Conflict | None], None]] = field(
         default_factory=lambda: list[Callable[[Conflict | None], None]]())
     wake: Callable[[], None] = _noop      # ends the pipeline's wait (PipelineStatus.wake)
+    # The run's library lock: a switch hands it over to where the database goes (LibraryLock.take_over).
+    lock: LibraryLock | None = None
+    # Told the new store after a switch, before anything resumes: everything that holds one
+    # (the download manager, the Library, the indexer) takes it.
+    on_store: list[Callable[[LibraryStore], None]] = field(
+        default_factory=lambda: list[Callable[[LibraryStore], None]]())
 
     def __post_init__(self) -> None:
         self._lock = threading.Lock()
@@ -647,6 +653,7 @@ class Keeper:
         self._last: float | None = None       # self.clock() at the last try
         self._due = True                      # back up at the next poll that finds the disk
         self._decision: Keep | None = None
+        self._switch: Mode | None = None      # a switch the page asked for (request_switch)
         self._outcome = ""
         self._done = threading.Event()
         self.participants: list[Participant] = []
@@ -727,9 +734,13 @@ class Keeper:
             hook(conflict)
 
     def apply_decision(self) -> bool:
-        """Carry out the owner's pick (resolve_conflict), if one is waiting. True if it ran."""
+        """Carry out the owner's pick (resolve_conflict) or switch (request_switch), if one is
+        waiting. True if one ran."""
         with self._lock:
-            keep = self._decision
+            keep, switch = self._decision, self._switch
+        if switch is not None:
+            self._apply_switch(switch)
+            return True
         if keep is None:
             return False
         outcome = ""
@@ -776,7 +787,131 @@ class Keeper:
         # The two copies are the same file now: the next backup is due as usual.
         self._last, self._due = self.clock(), False
 
-    def reopen(self, swap: Callable[[], None], path: Path | None = None) -> None:
+    # ── switching where the database lives (request_switch) ──
+
+    def _apply_switch(self, mode: Mode) -> None:
+        outcome = ""
+        try:
+            if self.store.disk_state() != "present":
+                raise ResolveError(self.store.disk_problem())
+            if self.conflict is not None:
+                raise ResolveError("settle which copy of the database to keep first")
+            if mode == "mac":
+                self._to_mac()
+            else:
+                self._to_disk()
+        except (OSError, RuntimeError, sqlite3.Error, StoreError, ResolveError,
+                LibraryBusy) as exc:
+            outcome = str(exc) or type(exc).__name__
+            warn(f"Moving the database {'to this Mac' if mode == 'mac' else 'to its disk'} "
+                 f"failed: {outcome}")
+        with self._lock:
+            self._switch, self._outcome = None, outcome
+        self._done.set()
+        if not outcome:
+            ok(f"Moved the database {'to this Mac' if mode == 'mac' else 'to its disk'}: "
+               f"{self.store.db_path}")
+
+    def _take_lock(self, store: LibraryStore) -> LibraryLock | None:
+        """*store*'s lock, taken before anything moves (LibraryBusy: someone has it)."""
+        return LibraryLock(store).acquire() if self.lock is not None else None
+
+    def _switched(self, held: LibraryLock | None) -> None:
+        if self.lock is not None and held is not None:
+            self.lock.take_over(held)
+
+    def _set_store(self, store: LibraryStore) -> None:
+        """Hand *store* to everything that holds one (on_store), then take it."""
+        for hook in list(self.on_store):
+            hook(store)
+        with self._lock:
+            self.store = store
+
+    def _to_mac(self) -> None:
+        """Disk mode → Mac mode: the disk's database (and previews) copied into a folder on
+        this Mac, recorded as in step with the disk's copy, which stays as the first backup.
+        The Mac folder's lock is taken first and the disk's let go only once it's done; a
+        failed copy leaves everything on the disk as it was."""
+        old = self.store
+        if old.mode == "mac":
+            return
+        new = LibraryStore.mac(old.root, store_mod.ensure_id(old.root))
+        held = self._take_lock(new)
+        problems: list[str] = []
+
+        def swap() -> None:
+            # Every connection is closed: the disk's copy is whole, its -wal checkpointed.
+            problems.append(copy_into_mac(new))
+            store_mod.record_mode(new.root, "mac")
+
+        try:
+            self.reopen(swap, path=new.db_path, after=lambda: self._set_store(new))
+        except BaseException:
+            if held is not None:
+                held.release()
+            raise
+        self._switched(held)
+        for problem in problems:
+            if problem:
+                warn(problem)
+        # In step with the disk's copy (copy_into_mac recorded it): the next backup is due as
+        # usual, and the first backup made from here on replaces it.
+        self._last, self._due = self.clock(), False
+
+    def _to_disk(self) -> None:
+        """Mac mode → disk mode: a last backup brings the disk's copy (and its previews) up
+        to date, the connections open it, and this Mac's folder (copy, previews, lock file)
+        goes to the Trash. Refused while the copies disagree: a backup would overwrite the
+        disk's changes. Files waiting in the Mac download folder stay there, importable as
+        before (each row has its file's path); the folder itself is kept in config.json for a
+        switch back."""
+        old = self.store
+        if old.mode == "disk":
+            return
+        mac, _ = read_mac_copy(old.db_path)
+        disk, _ = read_disk_copy(old.root / DB_NAME)
+        verdict, reason = reconcile.decide(mac, disk)
+        if verdict not in ("first_backup", "in_step"):
+            raise ResolveError(f"the disk's copy of the database isn't the one this Mac last "
+                               f"wrote ({reason}): settle which to keep first")
+        new = LibraryStore.disk(old.root, old.library_id)
+        held = self._take_lock(new)
+        problems: list[str] = []
+
+        def swap() -> None:
+            write_backup(old)
+            try:
+                mirror(old.cache_dir, new.cache_dir)
+            except OSError as exc:   # derived images: the indexer makes what's missing
+                problems.append(f"copying the previews to {new.root} failed: {exc}")
+            store_mod.record_mode(new.root, "disk")
+
+        def after() -> None:
+            self._set_store(new)
+            # A disk-mode copy carries a token of its own, as every disk-mode open stamps.
+            if self.participants:
+                self.participants[0].db.stamp("disk")
+
+        try:
+            self.reopen(swap, path=new.db_path, after=after)
+        except BaseException:
+            if held is not None:
+                held.release()
+            raise
+        self._switched(held)
+        folder = old.mac_folder
+        assert folder is not None   # Mac mode
+        try:
+            move_to_trash(folder)
+        except (OSError, RuntimeError) as exc:
+            problems.append(f"this Mac's copy couldn't go to the Trash ({exc}); it's in {folder}")
+        for problem in problems:
+            warn(problem)
+        with self._lock:
+            self.backed_up, self.error = None, ""
+
+    def reopen(self, swap: Callable[[], None], path: Path | None = None,
+               after: Callable[[], None] | None = None) -> None:
         """Pause → close every connection → *swap*() → reopen (at *path*, else where they
         were) → resume: for changing the database file under a running clipvault.
 
@@ -785,9 +920,13 @@ class Keeper:
         waited for until every running one has ended), then its lock is taken and held until
         its connection is open again, so no server thread, download callback or timer can
         reach a closed one. Lock order: the participants' locks in the order they were
-        registered (the download manager's is the only one), then whatever reload() takes
-        under them (the status lock); the keeper's own lock is never held here. A failed
-        swap still reopens the connections, on whatever is there, then raises."""
+        registered (the download manager's is the only one), then whatever reload() and
+        *after* take under them (the status lock); the keeper's own lock is never held here.
+
+        *after* runs once every connection is open at *path*, still under the locks and before
+        anything resumes (a switch hands out its new store there, so no download starts on the
+        old one). A failed swap reopens the connections where they were, not at *path*, skips
+        *after*, then raises."""
         parts = list(self.participants)
         for part in parts:
             part.pause()
@@ -804,10 +943,12 @@ class Keeper:
                 except BaseException as exc:   # noqa: BLE001 — re-raised once reopened
                     failure = exc
                 for part in parts:
-                    part.db.reopen(path)
+                    part.db.reopen(path if failure is None else None)
                     part.reload()
                 if failure is not None:
                     raise failure
+                if after is not None:
+                    after()
         finally:
             for part in parts:
                 part.resume()
@@ -847,10 +988,45 @@ class Keeper:
         if outcome:
             raise ResolveError(outcome)
 
+    def request_switch(self, mode: str, wait: float | None = RESOLVE_WAIT) -> None:
+        """The owner's switch: keep the library's database on this Mac (`mac`) or on its disk
+        (`disk`). Needs the disk, this run's lock and no conflict. The pipeline's thread
+        does it (apply_decision); this wakes it and waits up to *wait* seconds (None or 0:
+        doesn't wait). ResolveError when it can't be done or failed, TimeoutError when it's
+        still going."""
+        if mode not in store_mod.MODES:
+            raise ResolveError('the database goes to "mac" or "disk"')
+        if self.lock is None:
+            raise ResolveError("this run of clipvault doesn't hold the library's lock")
+        with self._lock:
+            if self.store.mode == mode:
+                raise ResolveError(f"the database is already on "
+                                   f"{'this Mac' if mode == 'mac' else 'its disk'}")
+            if self.conflict is not None:
+                raise ResolveError("settle which copy of the database to keep first")
+            if self._decision is not None or self._switch is not None:
+                raise ResolveError("already moving the database")
+        problem = self.store.disk_problem()
+        if problem:
+            raise ResolveError(problem)
+        with self._lock:
+            self._switch, self._outcome = ("mac" if mode == "mac" else "disk"), ""
+            self._done.clear()
+        info(f"Moving the database {'to this Mac' if mode == 'mac' else 'to its disk'}…")
+        self.wake()
+        if not wait:
+            return
+        if not self._done.wait(wait):
+            raise TimeoutError("still at it: the page shows when it's done")
+        with self._lock:
+            outcome = self._outcome
+        if outcome:
+            raise ResolveError(outcome)
+
     def snapshot(self) -> dict[str, Any]:
         """What the page shows (State.storage)."""
         with self._lock:
             return {"mode": self.store.mode, "database": str(self.store.db_path),
                     "backed_up": self.backed_up, "backup_error": self.error,
                     "conflict": self.conflict.to_json() if self.conflict else None,
-                    "resolving": self._decision}
+                    "resolving": self._decision, "switching": self._switch}

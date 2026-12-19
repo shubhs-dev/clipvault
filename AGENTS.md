@@ -136,7 +136,7 @@ src/clipvault/
 ├── db.py          # the library database, schema migrations
 ├── store.py       # where a library's database, lock, cache and Mac download folder live: its disk, or the Mac (strict)
 ├── reconcile.py   # which copy of a Mac-mode library's database to trust: the disk's backup or the Mac's (strict)
-├── backup.py      # backing a Mac-mode library up to its disk, restoring, settling a conflict, reopening connections
+├── backup.py      # backing a Mac-mode library up to its disk, restoring, settling a conflict, switching disk ↔ Mac live
 ├── naming.py      # page title → People - Title - Collection (strict)
 ├── parts.py       # finding videos that are parts of one (strict)
 ├── fetcher.py     # yt-dlp + aria2c jobs
