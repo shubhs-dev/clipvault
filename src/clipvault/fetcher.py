@@ -174,6 +174,10 @@ class Job:
     # Asked just before the job starts; False skips it (marked cancelled, never run). Lets a
     # caller drop a job whose reason has gone away while it waited in the queue.
     still_wanted: Callable[[], bool] | None = None
+    # Asked just before each start: why its folder mustn't be written to ('' = fine). A
+    # reason fails the job without touching the folder (the library's disk holding another
+    # library, say).
+    blocked: Callable[[], str] | None = None
     returncode: int | None = None
     cancelled: bool = False
     # Asked to stop and start again (Engine.restart_running), resuming its partial files:
@@ -466,6 +470,11 @@ class Engine:
 
     def _attempt(self, job: Job) -> bool:
         """Run yt-dlp once for *job*; False if it couldn't start at all."""
+        reason = job.blocked() if job.blocked is not None else ""
+        if reason:
+            job.returncode = -1
+            job.tail.append(reason)
+            return False
         try:
             # Never parents=True: if the disk holding the target folder has been unplugged,
             # creating the path would put a stray folder where its mount point was (on macOS

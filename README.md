@@ -405,9 +405,13 @@ The old name, `.vidlib-ignore`, is still honoured.
 root: a single SQLite file, no server, and you can open it with any SQLite viewer. Before each
 poll it's synced with the disk — a file you rename or move by hand keeps its history and is
 never re-encoded (it's recognised by its size and modified time), files you add to folders
-yourself are recorded as they are, and files that have gone are marked missing.
+yourself are recorded as they are, and files that have gone are marked missing. A library can
+instead keep its database, lock and image cache in a folder of its own on the Mac (under
+`CLIPVAULT_DATA_DIR`, by default `libraries/` in the config folder), so clipvault starts and
+answers queries without the disk; the disk then holds a `.clipvault-id`, and a disk at that path
+without the same ID is left alone.
 
-clipvault takes `.clipvault.lock`, so a second clipvault won't start on a library one is already running on.
+clipvault takes the library's lock (`.clipvault.lock`), so a second clipvault won't start on a library one is already running on.
 
 Keep the library on a local disk: SQLite's locking isn't reliable over a network share.
 

@@ -143,8 +143,8 @@ library disk: logging in must work while the disk is unplugged, and the library'
 shouldn't hold credentials. `config.json` holds `"password"`, `"hosts"` and
 `"download_limit_mbps"` (the Downloads page's speed cap) and `"download_auto_retry"` (its Auto
 retry switch; anything but `true` is off), both in `downloads.md`, `"disk_warn"` (when free
-space warns, above) and `"copy_preference"` (which of several copies to suggest,
-`library-review.md`). `config.json` is written
+space warns, above), `"copy_preference"` (which of several copies to suggest,
+`library-review.md`) and `"libraries"` (where each library's database lives, `db.md`). `config.json` is written
 atomically and `0600`, the folder `0700`. ⚠️ Tests never touch the real folder: an autouse
 fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir. Tests that
 start the page through `clipvault` take the `web_password` fixture; tests driving a
@@ -204,8 +204,9 @@ Keeps two clipvaults off one library: two pipelines would encode, move and trash
 and two download queues would share one table. The port can't be the guard, since a busy port
 just moves the page.
 
-- An OS lock (`flock`) on `.clipvault.lock` in the root, so a
-  crash releases it and the leftover file never blocks.
+- An OS lock (`flock`) on the library's lock file (`LibraryStore.lock_path`: `.clipvault.lock`
+  in the root, or `clipvault.lock` in its Mac folder, made as needed), so a crash releases it and
+  the leftover file never blocks. In Mac mode it's taken without the disk.
 - The file holds a note (pid, page URL) for the refusal message.
 - Every run takes it, before the database is opened, except `read_only` runs: a dry run,
   reports and queries. `-A` takes it only to file what it adopted (`pipeline.md`).

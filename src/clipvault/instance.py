@@ -5,8 +5,8 @@ moving and trashing them under each other) and two download queues over one tabl
 page's port used to be the only guard, and only by accident; now that a busy port just moves
 the page to the next one, the library itself carries the lock.
 
-The lock is an OS file lock (``flock``) on ``.clipvault.lock`` in the library root, so it's
-released whenever the process ends, crash included, and a stale lock file never blocks
+The lock is an OS file lock (``flock``) on the library's lock file (``.clipvault.lock`` in the
+library root, or ``clipvault.lock`` in its Mac folder: store.py), so it's released whenever the process ends, crash included, and a stale lock file never blocks
 anything. What the file holds is a note for whoever finds the library busy (the holder's pid,
 and its page once it's up).
 """
@@ -19,7 +19,9 @@ import os
 from pathlib import Path
 from types import TracebackType
 
-LOCK_NAME = ".clipvault.lock"
+from clipvault.store import LOCK_NAME, LibraryStore
+
+__all__ = ["LOCK_NAME", "LibraryBusy", "LibraryLock", "read_note"]
 # What a lock held elsewhere raises: flock's EWOULDBLOCK (EAGAIN).
 # Anything else (a filesystem without locks) is a failure to lock, not a busy library.
 _HELD = {errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES, errno.EDEADLK}
@@ -30,15 +32,18 @@ class LibraryBusy(Exception):
 
 
 class LibraryLock:
-    """Holds `.clipvault.lock`."""
+    """Holds the library's lock file. Given a root, its store is looked up in config.json."""
 
-    def __init__(self, root: Path) -> None:
-        self.path = root / LOCK_NAME
+    def __init__(self, root: Path | LibraryStore) -> None:
+        self.store = root if isinstance(root, LibraryStore) else LibraryStore.for_root(root)
+        self.path = self.store.lock_path
         self._fd: int | None = None
 
     def acquire(self) -> LibraryLock:
-        # O_CREAT makes only the file itself: if the disk was unplugged the root is gone and
-        # this fails, rather than creating a folder where the disk is mounted.
+        # In disk mode O_CREAT makes only the file itself: if the disk was unplugged the root
+        # is gone and this fails, rather than creating a folder where the disk is mounted.
+        # A Mac folder is on the Mac, so it's made as needed.
+        self.store.ensure_mac_folder()
         fd = os.open(self.path, os.O_RDWR | os.O_CREAT, 0o644)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)

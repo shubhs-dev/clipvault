@@ -129,8 +129,14 @@ and clears the recent results (`recent`, the last `RECENT` = 30, in memory only)
 - ⚠️ `on_change` is called *outside* the status lock: it takes the download manager's lock, and
   the manager's `after_change` (KeepAwake) reads the status, so holding both invites a lock-order
   deadlock.
-- Before each poll the loop checks `root.is_dir()`: an unplugged disk would otherwise sync as
-  "every video missing".
+- Before each poll the loop checks `store.disk_state()`: an unplugged disk would otherwise sync
+  as "every video missing", and in Mac mode a disk holding another library (or no ID) is waited
+  out the same way (`disk_missing`). `recover_interrupted` runs once, at the first poll that
+  finds the disk.
+- With the database on the Mac, `clipvault ROOT` starts without the disk: the page and the
+  pipeline (waiting) come up, and `-l` (and filters), `-D` and `-r` answer from the database
+  without a sync. `-n`, `-O`, `-A`, `-s` and `-I` stop (`_need_disk`). In disk mode a missing
+  root stops every run.
 - `_finish` results carry the file's final root-relative `path`; `on_settled` hands it to
   `DownloadManager.video_settled` so an imported download follows its video.
 - KeepAwake runs `caffeinate -i -w <pid>` while there's work, on macOS only.

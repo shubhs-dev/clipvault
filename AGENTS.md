@@ -101,7 +101,8 @@ version tags. No Windows or Linux runners. Never skip or disable a test to get g
 ## Types
 
 pyright is **basic** over `src/` and **strict** for `core.py`, `naming.py`, `parts.py`, `pacing.py` and `lanes.py` (the
-I/O-free parsing and decision logic). `pythonVersion = "3.11"`, so a stdlib call newer than 3.11
+I/O-free parsing and decision logic), and `store.py` (where a library's data lives: small, and a
+wrong answer there splits a library's history). `pythonVersion = "3.11"`, so a stdlib call newer than 3.11
 is flagged. Annotate ffprobe/JSON payloads `dict[str, Any]`, not bare `dict`. When pyright can't
 see an invariant, narrow with an `assert` that states it, never `# type: ignore`. toolbox ships
 no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
@@ -122,7 +123,8 @@ no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
   skips the test via `needs()`. Downloads use a fake `yt-dlp` (POSIX only), never the network.
 - Don't touch a real library in tests or by hand: it is on the owner's server Mac, on an
   external disk. Nor the real config folder (`~/Library/Application Support/clipvault`): an
-  autouse fixture points `CLIPVAULT_CONFIG_DIR` into each test's tmp dir.
+  autouse fixture points `CLIPVAULT_CONFIG_DIR`, and `CLIPVAULT_DATA_DIR` (databases kept on the
+  Mac), into each test's tmp dir.
 
 ## Package layout
 
@@ -130,7 +132,8 @@ no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
 src/clipvault/
 ├── cli.py         # argparse, the pipeline loop, queries; main() is the entry point
 ├── core.py        # filename parsing, tags, encoder choice, duplicate verdicts, disk levels (strict, no I/O)
-├── db.py          # .clipvault.db, schema migrations
+├── db.py          # the library database, schema migrations
+├── store.py       # where a library's database, lock and cache live: its disk, or a folder on the Mac (strict)
 ├── naming.py      # page title → People - Title - Collection (strict)
 ├── parts.py       # finding videos that are parts of one (strict)
 ├── fetcher.py     # yt-dlp + aria2c jobs

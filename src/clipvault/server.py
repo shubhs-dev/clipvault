@@ -1222,7 +1222,8 @@ class ClipvaultServer:
         except config.ConfigError:
             pass   # an unreadable config.json is reported where it matters
         self.disk = DiskMeter(folders, limits)
-        self.library = Library(manager.library, manager.db, manager.lock, pipeline)
+        self.library = Library(manager.library, manager.db, manager.lock, pipeline,
+                               store=manager.store)
         try:
             self.library.prefer = config.copy_preference(self.auth.folder)
         except config.ConfigError:

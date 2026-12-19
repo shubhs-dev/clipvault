@@ -33,6 +33,7 @@ from typing import Any
 
 from clipvault import config
 from clipvault.db import Download, LibraryDB, Video
+from clipvault.store import LibraryStore
 
 PASSWORD = "dev-library"
 MARKER = ".clipvault-dev-library"
@@ -216,7 +217,8 @@ def main() -> None:
         make_clip(root / rel, source, size, seconds)
     make_clip(root / ROOT_FILE[0], *ROOT_FILE[1:])
 
-    with LibraryDB.open(root) as db:
+    # On its disk, explicitly: looking the store up would read the real config folder.
+    with LibraryDB.open(LibraryStore.disk(root)) as db:
         for rel, _, _, _, fields in VIDEOS:
             record(db, root, rel, fields)
         add_downloads(db, root, samples)

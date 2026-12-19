@@ -49,6 +49,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from clipvault import core, fetcher, lanes, naming, pacing
 from clipvault.db import INCOMING_DIR, Download, LibraryDB
+from clipvault.store import LibraryStore
 
 # The statuses where a download is waiting on, or running in, the engine.
 ACTIVE = ("queued", "downloading")
@@ -134,7 +135,7 @@ class _Live:
 class DownloadManager:
     """Downloads for one library. Call start() once, shutdown() at the end."""
 
-    library: Path                       # the library root, where .clipvault.db lives
+    library: Path                       # the library root
     db: LibraryDB                       # opened with shared=True; used under self.lock only
     dest: Path | None = None            # download-only: where files go; None = the library
     workers: int = 2                    # the most downloads at once (-j); the Pacer picks how many
@@ -150,8 +151,11 @@ class DownloadManager:
     retry_delay: float = RETRY_DELAY    # seconds it waits first
     site_max: int = lanes.SITE_MAX      # the most at once from one site…
     site_maxes: dict[str, int] = field(default_factory=lambda: dict[str, int]())  # … per site
+    store: LibraryStore | None = None   # where the library's database is; None: looked up
 
     def __post_init__(self) -> None:
+        if self.store is None:
+            self.store = LibraryStore.for_root(self.library)
         self.changed = threading.Condition(self.lock)
         self.items: dict[int, Download] = {}
         self.live: dict[int, _Live] = {}
@@ -803,8 +807,16 @@ class DownloadManager:
             self._bump()
         return moved, problems
 
+    def _library_problem(self) -> str:
+        """Why the library root mustn't be written to now ('' = it may): see LibraryStore."""
+        assert self.store is not None   # set by __post_init__
+        return self.store.disk_problem()
+
     def _import(self, dl: Download, file: Path) -> None:
         """Move *file* (and any sidecars beside it in its job folder) into the library root."""
+        problem = self._library_problem()
+        if problem:
+            raise OSError(problem)
         folder = file.parent
         final = move_file(file, self.library)
         if folder.parent == self.staging:
@@ -836,7 +848,8 @@ class DownloadManager:
             self.db.save_download(dl)
         self.live[dl.id] = _Live()
         job = fetcher.Job(id=dl.id, url=dl.url, folder=self.staging / str(dl.id),
-                          name=dl.name or None)
+                          name=dl.name or None,
+                          blocked=None if self.download_only else self._library_problem)
         self.jobs[dl.id] = job
         self.engine.submit(job)
 

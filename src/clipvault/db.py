@@ -1,6 +1,6 @@
-"""clipvault's library database: a single SQLite file in the library root.
+"""clipvault's library database: a single SQLite file, in the library root or on the Mac.
 
-`.clipvault.db` needs no server (Python's built-in sqlite3). It identifies a video by *what it
+`.clipvault.db` (store.py says where) needs no server (Python's built-in sqlite3). It identifies a video by *what it
 is* — its set of people, title and collection (core.parse_name) — rather than by its exact
 filename, so
 reordered people or a hand rename don't make a known video look new, and duplicates are
@@ -28,8 +28,8 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from clipvault import core
+from clipvault.store import LibraryStore, StoreError
 
-DB_NAME = ".clipvault.db"
 REVIEW_DIR = "_review"
 # Where downloads are written until they finish; the library scan never looks inside, so a
 # half-downloaded file is never recorded (a file in any other subfolder counts as sorted).
@@ -39,8 +39,6 @@ INCOMING_DIR = "_incoming"
 IGNORE_FILE = ".clipvault-ignore"
 # The name from before clipvault is still honoured: these files were put in the library by hand.
 OLD_IGNORE_FILE = ".vidlib-ignore"
-# The previews' cache folder (see index.py).
-CACHE_DIR = ".clipvault-cache"
 
 # 1: initial. 2: names that don't follow People - Title - Collection are no longer split
 # into fields (core.VideoName.complete); upgrading re-derives every row and drops the
@@ -328,9 +326,20 @@ class LibraryDB:
             raise
 
     @classmethod
-    def open(cls, root: Path, in_memory: bool = False, shared: bool = False) -> LibraryDB:
-        """The library's database; with in_memory, a throwaway copy of it (for -n)."""
-        return cls(root / DB_NAME, in_memory=in_memory, shared=shared)
+    def open(cls, root: Path | LibraryStore, in_memory: bool = False,
+             shared: bool = False) -> LibraryDB:
+        """The library's database, wherever its store keeps it (a root is looked up in
+        config.json); with in_memory, a throwaway copy of it (for -n).
+
+        A Mac-mode database that isn't there is refused rather than created: an empty one
+        would sync against the disk and lose the library's history (a changed
+        CLIPVAULT_DATA_DIR, or a Mac folder moved away)."""
+        store = root if isinstance(root, LibraryStore) else LibraryStore.for_root(root)
+        if store.mode == "mac" and not store.db_path.is_file():
+            raise StoreError(f"this library keeps its database on the Mac, and "
+                             f"{store.db_path} isn't there (is CLIPVAULT_DATA_DIR the "
+                             "same as when it was set up?)")
+        return cls(store.db_path, in_memory=in_memory, shared=shared)
 
     def close(self) -> None:
         self.conn.close()
