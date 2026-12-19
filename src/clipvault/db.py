@@ -12,6 +12,7 @@ Tables:
     video_people  which people appear in which video
     video_tags    each [tag] on each video, for searching by tag
     events        what clipvault did (encoded, replaced, parked, migrated, ...)
+    meta          which copy of the database this is (backup.py, reconcile.py)
 
 The name-derived columns (people, title, collection, tags, the match key) are always
 recomputed from the path on write, so they can never drift from the filename.
@@ -19,9 +20,12 @@ recomputed from the path on write, so they can never drift from the filename.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import socket
 import sqlite3
 import threading
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, fields
 from datetime import datetime
@@ -48,8 +52,11 @@ OLD_IGNORE_FILE = ".vidlib-ignore"
 # 6: skipped_segments. 7: videos.fingerprint (core's content fingerprint, '' until the
 # indexer or the pipeline makes one) and duplicate_dismissals. 8: downloads.retries, the
 # automatic retries a download has had (DownloadManager.auto_retry), kept across restarts.
-# 9: accepted_spellings.
-SCHEMA_VERSION = 11
+# 9: accepted_spellings. 10: downloads.position. 11: site_speeds. 12: meta, which says which
+# copy of the database this is (backup.py: the backup on a Mac-mode library's disk), and
+# downloads.token, which tells a download's job folder from another copy's download with the
+# same id (downloads.claim_folder).
+SCHEMA_VERSION = 12
 
 # Statuses a row can have. "compressed" is a known, already-compressed file that hasn't been
 # sorted yet; "missing" is a row whose file has disappeared.
@@ -184,6 +191,20 @@ CREATE TABLE IF NOT EXISTS site_speeds (
 );
 """
 
+# Added in schema 12: facts about this copy of the database, key → value. What tells a backup
+# on the disk apart from a copy written since by something else (backup.py):
+#   copy_token     a random token, new whenever the disk's copy is written: by a backup, or
+#                  by any clipvault opening the disk's copy to work on (LibraryDB.open)
+#   writer, writer_host, written_at   who gave it that token, for the page ("backup"/"disk")
+#   backup_token, backup_size, backup_mtime_ns, backup_pending   (the Mac's copy) the backup
+#                  it last wrote to the disk, and the one it was writing
+_META_SCHEMA = """
+CREATE TABLE IF NOT EXISTS meta (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"""
+
 # naming: waiting for a name (bulk paste); queued → downloading → downloaded, which in
 # download-only mode waits in its folder until it's moved into the library: imported.
 DOWNLOAD_STATUSES = ("naming", "queued", "downloading", "downloaded", "imported", "failed",
@@ -204,6 +225,9 @@ class Download:
     cleared: int = 0          # taken off the page's list, kept as history
     retries: int = 0          # automatic retries since it was added or last retried by hand
     position: int = 0         # its place in the download queue (lower starts sooner)
+    # Random, set when it's first saved: with its url_key it names the download in its job
+    # folder's marker, since two copies of the database can each have a download with one id.
+    token: str = ""
     id: int | None = None
 
 
@@ -217,6 +241,22 @@ def is_ignored(folder: Path) -> bool:
 
 def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
+
+
+def new_token() -> str:
+    """A copy_token: random, so no two writers anywhere ever make the same one."""
+    return uuid.uuid4().hex
+
+
+def derived_token(download_id: int, url: str, added_at: str) -> str:
+    """The token schema 12 gives a download saved before it: made from what the row is, so
+    two copies of one database upgraded apart agree on it."""
+    return hashlib.sha1(f"{download_id}\0{url}\0{added_at}".encode()).hexdigest()[:32]
+
+
+def host_name() -> str:
+    """This Mac's name, as a copy's writer_host: what the page shows as who wrote it."""
+    return socket.gethostname().removesuffix(".local")
 
 
 @dataclass
@@ -302,6 +342,8 @@ class LibraryDB:
         """With *shared*, the connection may be used from any thread; the caller then
         serialises access itself (the web server's download manager holds a lock)."""
         self.path = path
+        self.in_memory = in_memory
+        self.shared = shared
         self._grouping = threading.Lock()
         self._grouped: tuple[list[tuple[int, str, float]], list[list[int]]] | None = None
         if in_memory:
@@ -314,6 +356,9 @@ class LibraryDB:
                 source.close()
         else:
             self.conn = sqlite3.connect(path, timeout=10, check_same_thread=not shared)
+        self._set_up()
+
+    def _set_up(self) -> None:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         # WAL lets a report or query read while the watcher writes. Fine on a local disk;
@@ -333,22 +378,69 @@ class LibraryDB:
 
         A Mac-mode database that isn't there is refused rather than created: an empty one
         would sync against the disk and lose the library's history (a changed
-        CLIPVAULT_DATA_DIR, or a Mac folder moved away)."""
+        CLIPVAULT_DATA_DIR, or a Mac folder moved away).
+
+        Opening the disk's copy to work on (disk mode) gives it a new copy_token: whatever
+        it changes from here on, a Mac that backed the library up to this disk sees it isn't
+        that backup any more (backup.py)."""
         store = root if isinstance(root, LibraryStore) else LibraryStore.for_root(root)
         if store.mode == "mac" and not store.db_path.is_file():
             raise StoreError(f"this library keeps its database on the Mac, and "
                              f"{store.db_path} isn't there (is CLIPVAULT_DATA_DIR the "
                              "same as when it was set up?)")
-        return cls(store.db_path, in_memory=in_memory, shared=shared)
+        db = cls(store.db_path, in_memory=in_memory, shared=shared)
+        if store.mode == "disk" and not in_memory:
+            try:
+                db.stamp("disk")
+            except BaseException:
+                db.close()
+                raise
+        return db
 
     def close(self) -> None:
         self.conn.close()
+
+    def reopen(self, path: Path | None = None) -> None:
+        """Close the connection and open the file again (*path*, else the same one), with the
+        same flags: after the file was swapped underneath (backup.Keeper.reopen). A file
+        that isn't there is refused, never created. The caller makes sure nothing uses the
+        connection in between."""
+        if self.in_memory:
+            raise RuntimeError("an in-memory copy can't be reopened")
+        self.conn.close()
+        if path is not None:
+            self.path = path
+        with self._grouping:
+            self._grouped = None
+        # mode=rw: SQLite's own refusal of a missing file, so a swap that went wrong can't
+        # leave an empty database where the library's was.
+        self.conn = sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=rw", uri=True,
+                                    timeout=10, check_same_thread=not self.shared)
+        self._set_up()
 
     def __enter__(self) -> LibraryDB:
         return self
 
     def __exit__(self, *exc: object) -> None:
         self.close()
+
+    # ── which copy this is (schema 12, backup.py) ──
+
+    def meta(self) -> dict[str, str]:
+        return {r[0]: r[1] for r in self.conn.execute("SELECT key, value FROM meta")}
+
+    def set_meta(self, values: dict[str, str]) -> None:
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO meta (key, value) VALUES (?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value", list(values.items()))
+
+    def stamp(self, writer: str) -> str:
+        """Give this copy a new copy_token (see _META_SCHEMA), saying who wrote it."""
+        token = new_token()
+        self.set_meta({"copy_token": token, "writer": writer, "writer_host": host_name(),
+                       "written_at": _now()})
+        return token
 
     def _migrate_schema(self) -> None:
         version: int = self.conn.execute("PRAGMA user_version").fetchone()[0]
@@ -413,6 +505,20 @@ class LibraryDB:
             with self.conn:
                 self.conn.executescript(_SITE_SPEEDS_SCHEMA)
                 self.conn.execute("PRAGMA user_version = 11")
+        if version < 12:
+            columns = {r[1] for r in self.conn.execute("PRAGMA table_info(downloads)")}
+            with self.conn:
+                self.conn.executescript(_META_SCHEMA)
+                if "token" not in columns:
+                    self.conn.execute("ALTER TABLE downloads ADD COLUMN token TEXT NOT NULL "
+                                      "DEFAULT ''")
+                # Made from what the row already is, not at random: two copies of one database
+                # upgraded apart give the same download the same token, so its folder stays its.
+                rows = self.conn.execute(
+                    "SELECT id, url, added_at FROM downloads WHERE token = ''").fetchall()
+                self.conn.executemany("UPDATE downloads SET token = ? WHERE id = ?",
+                                      [(derived_token(r[0], r[1], r[2]), r[0]) for r in rows])
+                self.conn.execute("PRAGMA user_version = 12")
         if version > SCHEMA_VERSION:
             raise RuntimeError(
                 f"{self.path.name} was written by a newer clipvault (schema {version}); "
@@ -626,6 +732,7 @@ class LibraryDB:
         """Insert *dl* (id None, which is then set) or update its row."""
         dl.updated_at = _now()
         dl.added_at = dl.added_at or dl.updated_at
+        dl.token = dl.token or new_token()
         values = [getattr(dl, c) for c in _DOWNLOAD_COLUMNS]
         with self.conn:
             if dl.id is None:

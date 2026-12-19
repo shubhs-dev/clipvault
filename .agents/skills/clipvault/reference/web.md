@@ -82,6 +82,16 @@ every view and filter: a popover on desktop, a bottom drawer on phones, with the
 collapsible list and links to Downloads and Encoding (`routes/library/in-progress.tsx`). Never
 inline above the videos: they always start at the top of the page.
 
+## Where the database is (`State.storage`)
+
+`State.storage` (`schemas.Storage`) is `backup.Keeper.snapshot()`, or `backup.storage_state` where
+no keeper runs: `mode` (`disk`/`mac`), `database` (its path), `backed_up` and `backup_error`
+(the last backup this run), `conflict` (the reason, and `mac`/`disk` `CopyFacts`: schema, row
+counts, last change, which writer and Mac wrote it, when) and `resolving` (a pick being
+carried out). `State.hold` lists why the download queue is held. The page's conflict banner
+calls `Keeper.resolve_conflict(keep)` (`ResolveError` → 409; it blocks up to `RESOLVE_WAIT`,
+then `TimeoutError` while the pipeline's thread is still at it). `db.md` has the rest.
+
 ## Free disk space
 
 `State.disk` holds `disks` (`{label, path, total, used, free, level}`, bytes) and `warn`, the

@@ -1484,6 +1484,47 @@ export interface components {
             [key: string]: unknown;
         };
         /**
+         * Conflict
+         * @description This Mac's copy and the disk's disagree: nothing runs until the owner keeps one.
+         */
+        Conflict: {
+            /** Reason */
+            reason: string;
+            mac: components["schemas"]["CopyFacts"];
+            disk: components["schemas"]["CopyFacts"];
+            /** Found At */
+            found_at: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * CopyFacts
+         * @description One copy of the library's database, to choose between two (backup.CopyFacts).
+         */
+        CopyFacts: {
+            /** Schema */
+            schema: number;
+            /** Videos */
+            videos: number;
+            /** Downloads */
+            downloads: number;
+            /** Last Change */
+            last_change: string;
+            /**
+             * Writer
+             * @enum {string}
+             */
+            writer: "" | "backup" | "disk";
+            /** Writer Host */
+            writer_host: string;
+            /** Written At */
+            written_at: string;
+            /** Modified */
+            modified: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
          * CopyPreference
          * @description Which of several copies the page ticks and suggests.
          */
@@ -1693,6 +1734,11 @@ export interface components {
              * @default
              */
             site?: string;
+            /**
+             * Held
+             * @default false
+             */
+            held?: boolean;
             /** Percent */
             percent: number;
             /** Speed */
@@ -2690,6 +2736,34 @@ export interface components {
              * @enum {string}
              */
             copy_preference?: "quality" | "size";
+            storage?: components["schemas"]["Storage"] | null;
+            /**
+             * Hold
+             * @default []
+             */
+            hold?: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * Storage
+         * @description Where the library's database is, and its backup on the disk (backup.py).
+         */
+        Storage: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "disk" | "mac";
+            /** Database */
+            database: string;
+            /** Backed Up */
+            backed_up: number | null;
+            /** Backup Error */
+            backup_error: string;
+            conflict: components["schemas"]["Conflict"] | null;
+            /** Resolving */
+            resolving: ("mac" | "disk") | null;
         } & {
             [key: string]: unknown;
         };

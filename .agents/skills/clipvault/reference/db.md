@@ -31,6 +31,63 @@ look one up from a root.
   library's history between two databases.
 - `record_mode` only records the mode: copying the database between the two places is its caller's job.
 
+## The backup on the disk (`backup.py`, `reconcile.py`)
+
+A Mac-mode library keeps a full backup on its disk, so the disk alone carries it to any Mac:
+the database as `.clipvault.db` (the name disk mode opens) and a mirror of the Mac's `cache/` in
+`.clipvault-cache/`. `backup.Keeper` writes it on the pipeline's thread (`cli.run` calls `poll`
+before each poll): at the first poll that finds the disk (start, or plugged back in), at most
+every `BACKUP_EVERY` (300 s) after that, and on a clean exit (`final`). Runs that don't loop
+(`-l`, `-r`, `-D`, `-n`, `-s`, `-I`, `-A`, `-X`) don't back up.
+
+|Step|Why|
+|---|---|
+|SQLite's backup API from a fresh connection to the Mac's copy into `.clipvault.db.clipvault-partial`|a consistent copy while the pipeline and downloads write (WAL)|
+|`journal_mode = DELETE` on the copy, then F_FULLFSYNC|self-contained: no `-wal` carries any of it, and reading it later makes none|
+|`backup_pending` recorded on the Mac, the old file's empty sidecars removed, rename, directory fsync|the disk vanishing at any point leaves the previous backup whole; a `-wal` holding frames is refused, never discarded|
+|`backup_token`, `backup_size`, `backup_mtime_ns` recorded on the Mac|what the next reconcile compares|
+|`mirror(cache → .clipvault-cache/)`|new or changed files by name, size and mtime (2 s slack), each via a partial and a rename; files the Mac no longer has are removed (derived, like `index.prune_cache`)|
+
+**Copy identity** (schema 12's `meta`): every write of the disk's copy gives it a new random
+`copy_token`: each backup, and every `LibraryDB.open` in disk mode (`stamp("disk")`, not
+in-memory), wherever it runs. The Mac remembers the token it last wrote, with the file's size
+and mtime_ns. `reconcile.decide` (strict, no I/O):
+
+|Disk's `.clipvault.db`|Mac's copy|Verdict|
+|---|---|---|
+|none|there|`first_backup`|
+|token, size and mtime as last written, or the `backup_pending` token|there|`in_step`: refresh the backup|
+|another token, none, moved size or mtime, unreadable, a `-wal` with frames or a `-journal` beside it|there|`conflict`|
+|there|missing|`restore`|
+|none|missing|`refuse` (`StoreError`, as `LibraryDB.open` says)|
+
+- Why the holes close: a disk-mode clipvault anywhere stamps on open; an older clipvault
+  (schema ≤ 11) refuses a schema-12 file ("written by a newer clipvault"); anything else that
+  writes (the sqlite3 shell, a restored file) moves the size or mtime. A copy an older clipvault
+  wrote has no token: a conflict, except right after restoring from it (both tokens empty, size
+  and mtime as read).
+- The disk's copy is read without writing beside it: `immutable=1` when no sidecar holds data
+  (a plain read-only open of a WAL database creates `-wal`/`-shm` and leaves them), else
+  `mode=ro` through the WAL. The losing or kept disk copy is never written to.
+- **Conflict** (`Keeper.conflict`, `Conflict`: the reason and each copy's `CopyFacts`: schema,
+  row counts, last change, writer, host, when): backups and the mirror stop, the pipeline waits
+  (`db_conflict`) and the download queue is held (`HOLD_CONFLICT`, `downloads.md`) until the
+  page's pick: `Keeper.resolve_conflict("mac" | "disk")` from a server thread queues it, wakes
+  the loop (`PipelineStatus.wake`) and waits up to `RESOLVE_WAIT`; the pipeline's thread
+  carries it out in `apply_decision`. `mac`: the disk's copy and sidecars go to the Trash in a
+  folder ("clipvault database from the disk (date)"; dot names made visible), then a fresh
+  backup. `disk`: `Keeper.reopen` with `copy_into_mac` as the swap. A failure leaves the
+  conflict (and puts a refused Trash's files back).
+- **Restore**: `restore_if_missing` in `main()`, before anything opens the database, under the
+  library's lock: the disk's copy into a partial in the Mac folder, migrated, recorded as the
+  backup the Mac has (in step), renamed into place, and the disk's cache mirrored in.
+- `copy_into_mac` (restore and keep-disk) renames the Mac's old copy and sidecars into a folder
+  and the new one into place before trashing that folder, so `clipvault.db` is never missing for
+  longer than a rename. A newer-schema disk copy is refused before anything changes.
+- Keeping the disk's copy also trashes the `_incoming/<id>/` folders of downloads only the
+  Mac's copy had (`trash_dropped_jobs`), unless the folder's marker names the kept copy's
+  download with that id (gotchas §20).
+
 ## Identity: the match key
 
 A video is identified by `core.parse_name(...).key`: the *set* of people (split on commas, `&`
@@ -48,7 +105,7 @@ video look new.
 
 ## Schema and migrations
 
-`PRAGMA user_version`, `SCHEMA_VERSION = 10`. ⚠️ A schema change is a new step in
+`PRAGMA user_version`, `SCHEMA_VERSION = 12`. ⚠️ A schema change is a new step in
 `_migrate_schema`, never an edit to `_SCHEMA` (existing libraries only run the steps).
 
 |Version|Adds|
@@ -63,6 +120,7 @@ video look new.
 |9|`accepted_spellings` (`naming-and-parts.md`)|
 |10|`downloads.position`, the queue's order (`downloads.md`); the step numbers existing rows by `id`|
 |11|`site_speeds`: each site's learnt per-download speed and class, `*` the line's best total (`downloads.md`, lanes)|
+|12|`downloads.token` (random per row; rows from before get one derived from id, url and added_at, so two copies upgraded apart agree), naming a job folder's owner (`downloads.md`); `meta` (key → value): which copy this is (`copy_token`, `writer`, `writer_host`, `written_at`) and, on the Mac, the backup it last wrote (`backup_token`, `backup_size`, `backup_mtime_ns`, `backup_pending`): above|
 
 The v2 step rewrites rows through today's columns, so it adds the fingerprint column first
 (`_add_fingerprint_column`, idempotent).
@@ -106,3 +164,13 @@ Duplicate lookup (`resolve_duplicate`) is library-wide by match key, ignoring `_
 
 The pipeline's connection lives on the main thread. The download manager opens its own
 `LibraryDB(shared=True)` connection, used only under its lock, and the Library tab shares it.
+
+`Keeper.reopen(swap)` changes the file under a running clipvault: every registered
+`Participant` pauses (the downloads: `hold(HOLD_REOPEN)` then `settle`, which waits for the
+stopped ones to end and kills them after `STOP_GRACE`), then its lock is taken (the manager's;
+the pipeline's connection needs none, being on the calling thread), every connection closes,
+`swap()` runs, each `LibraryDB.reopen()`s (`mode=rw`: a missing file is refused, never
+created) and `reload`s (`DownloadManager.reload` reads the queue again), the locks go, and each
+resumes. Lock order: participants' locks in registration order, then what `reload` takes under
+them; the keeper's own lock is a leaf, never held while calling out. A failed swap still
+reopens on whatever is there, then raises.

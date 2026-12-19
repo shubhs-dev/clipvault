@@ -155,3 +155,44 @@ def test_a_paused_download_can_be_cancelled_and_counts_as_in_the_queue(manager, 
     mgr.cancel(dl.id)
     assert status(mgr, dl.id) == "cancelled"
     mgr.cancel(blocker.id)
+
+
+# ── job folders belong to one download (downloads.claim_folder) ───────
+
+
+def test_a_folder_holding_another_downloads_files_goes_to_the_trash(manager, root, own_trash,
+                                                                    rate_ytdlp):
+    # Another copy of the database had a download 1 too, and left its finished file.
+    stale = root / "_incoming" / "1"
+    stale.mkdir(parents=True)
+    (stale / ".clipvault-job").write_text("https://x/someone-else\nabc\n")
+    (stale / "Someone - Else - Entirely.mp4").write_bytes(b"not this download")
+    mgr = manager()
+    dl = mgr.add("https://x/mine?size=200000", "A - B - C")
+    assert dl.id == 1
+    until(lambda: status(mgr, dl.id) == "imported")
+    assert (root / "A - B - C.mp4").is_file()
+    assert not (root / "Someone - Else - Entirely.mp4").exists()     # never imported
+    trashed = own_trash / "1 (another download's)"
+    assert (trashed / "Someone - Else - Entirely.mp4").read_bytes() == b"not this download"
+    assert fake_starts(rate_ytdlp)[0]["offset"] == 0                  # started afresh
+    assert not stale.exists()                                         # cleared once imported
+
+
+def test_an_unmarked_folder_is_adopted_and_resumed(manager, root, own_trash, rate_ytdlp):
+    # A download in progress when clipvault was upgraded: its folder has no marker yet.
+    folder = root / "_incoming" / "1"
+    folder.mkdir(parents=True)
+    (folder / "A - B - C.mp4.part").write_bytes(b"x" * 400000)
+    mgr = manager()
+    dl = mgr.add(SLOW, "A - B - C")
+    until(lambda: status(mgr, dl.id) == "downloading")
+    until(lambda: (folder / ".clipvault-job").is_file())
+    with mgr.lock:
+        owner = mgr.items[dl.id]
+    from clipvault.downloads import job_owner
+    assert (folder / ".clipvault-job").read_text() == job_owner(owner)
+    until(lambda: len(fake_starts(rate_ytdlp)) == 1)
+    assert fake_starts(rate_ytdlp)[0]["offset"] == 400000            # carried on
+    assert not own_trash.exists() or not any(own_trash.iterdir())
+    mgr.cancel(dl.id)

@@ -58,6 +58,7 @@ from toolboxcli._common.console import warn
 
 from clipvault import config, core, lanes, naming, schemas
 from clipvault.auth import COOKIE, SESSION_TTL, Auth, LoginRefused
+from clipvault.backup import Keeper, storage_state
 from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager, check_limit, url_key
 from clipvault.index import Indexer
@@ -1230,6 +1231,8 @@ class ClipvaultServer:
             pass   # reported above
         self.stopping = threading.Event()
         self.indexer: Indexer | None = None   # set by whoever runs one
+        # Backs a database kept on the Mac up to the disk (backup.py); set by whoever runs one.
+        self.keeper: Keeper | None = None
         self.hosts = frozenset(hosts) - LOCAL_HOSTS   # names besides localhost, normalised
         self.socket = _bind(port)
         self.server_address: tuple[str, int] = self.socket.getsockname()[:2]
@@ -1292,6 +1295,8 @@ class ClipvaultServer:
         state["index"] = self.indexer.snapshot() if self.indexer is not None else None
         state["disk"] = {"disks": self.disk.snapshot(), "warn": asdict(self.disk.warn)}
         state["copy_preference"] = self.library.prefer
+        state["storage"] = (self.keeper.snapshot() if self.keeper is not None
+                            else storage_state(self.manager.store))
         return state
 
     async def event_stream(self) -> AsyncIterator[bytes]:

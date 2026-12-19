@@ -31,6 +31,11 @@ restart doesn't start the count again; retrying by hand does.
 Pausing a download takes it out of the engine (a running one is stopped) and keeps its
 partial files; it stays `paused`, across restarts too, until resumed, when it rejoins its
 site's line at the place it had and yt-dlp carries on from the partial files.
+
+Holding the queue (`hold`, for clipvault's own reasons: the database's copies disagree, or its
+connection is being reopened, backup.py) does the same to every queued and running download
+without making it `paused`: the rows stay `queued`, outside the engine, and `release` puts back
+exactly those, in their places. A user's own pauses are untouched either way.
 """
 
 from __future__ import annotations
@@ -46,6 +51,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
+
+from toolboxcli._common.console import warn
+from toolboxcli._common.trash import move_to_trash
 
 from clipvault import core, fetcher, lanes, naming, pacing
 from clipvault.db import INCOMING_DIR, Download, LibraryDB
@@ -117,6 +125,46 @@ def move_file(src: Path, dest_dir: Path) -> Path:
     return dest
 
 
+def job_owner(dl: Download) -> str:
+    """What a download's job-folder marker says: its link's url_key and its row's token. The
+    id alone isn't enough: two copies of the database (backup.py) can each have made a
+    download with the same id, and whichever is kept would take the other's file."""
+    return f"{url_key(dl.url)}\n{dl.token}\n"
+
+
+def claim_folder(folder: Path, owner: str) -> Path | None:
+    """Make the job folder *folder* (there already) the download *owner*'s, before each start.
+
+    - Its marker names *owner*: nothing to do.
+    - Its marker names another download: everything in it is that one's (a partial, or a
+      finished file a resumed job would take for its own), so the whole folder goes to the
+      Trash, under a name saying so, and the download starts in a fresh one. Returns the
+      Trash's name for it. Raises (leaving it as it was) when the Trash refuses it.
+    - No marker: made before job folders had one (an in-progress download resumed across the
+      upgrade). It's adopted: until markers, a library had one database, whose ids were never
+      reused, so the folder for this id could only hold this download's files.
+    """
+    marker = folder / fetcher.JOB_MARKER
+    try:
+        found: str | None = marker.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        found = None
+    if found == owner:
+        return None
+    trashed: Path | None = None
+    if found is not None and any(p.name != fetcher.JOB_MARKER for p in folder.iterdir()):
+        trashed = folder.with_name(f"{folder.name} (another download's)")
+        os.rename(folder, trashed)
+        try:
+            move_to_trash(trashed)
+        except (OSError, RuntimeError):
+            os.rename(trashed, folder)
+            raise
+        folder.mkdir()          # in _incoming/, which is there: never its parents
+    marker.write_text(owner, encoding="utf-8")
+    return trashed
+
+
 def _video_of(files: list[Path]) -> Path | None:
     """The video among a finished job's files (yt-dlp may also leave subtitles, thumbnails)."""
     videos = [f for f in files if f.suffix.lower() in core.VIDEO_EXTS]
@@ -165,6 +213,14 @@ class DownloadManager:
         self.pausing: set[int] = set()
         # Failed downloads waiting out retry_delay before they rejoin the queue.
         self.retry_timers: dict[int, threading.Timer] = {}
+        # Why the queue is held (hold/release); while any reason is left, nothing starts.
+        self.holds: set[str] = set()
+        # Queued downloads kept out of the engine while held, put back by release().
+        self.held: set[int] = set()
+        # Running downloads stopped by hold(): their job's end makes them `queued` and held.
+        self.holding: set[int] = set()
+        # Bumped by reload(): a title fetch started before it is for a row that's gone.
+        self._generation = 0
         self.limit_mbps = check_limit(self.limit_mbps)
         self.pacer = pacing.Pacer(self.workers, _limit_bytes(self.limit_mbps))
         # One lane per site (lanes.py), started from what earlier runs learnt.
@@ -365,7 +421,8 @@ class DownloadManager:
     @property
     def busy(self) -> bool:
         with self.lock:
-            return any(d.status in ACTIVE for d in self.items.values()) or bool(self.fetching)
+            return (any(d.status in ACTIVE and i not in self.held for i, d in self.items.items())
+                    or bool(self.fetching))
 
     def video_settled(self, name: str, path: str) -> None:
         """The pipeline is done with root file *name*, now at *path* (root-relative): an
@@ -599,7 +656,8 @@ class DownloadManager:
                 self.db.save_download(dl)
                 self._bump()
                 return
-            if dl.status == "paused":
+            if dl.status == "paused" or download_id in self.held:
+                self.held.discard(download_id)
                 dl.status = "cancelled"
                 self.db.save_download(dl)
                 self._bump()
@@ -627,6 +685,11 @@ class DownloadManager:
 
     def _pause(self, dl: Download) -> None:
         assert dl.id is not None
+        if dl.id in self.held:   # held out of the engine already: paused, not put back
+            self.held.discard(dl.id)
+            dl.status = "paused"
+            self.db.save_download(dl)
+            return
         timer = self.retry_timers.pop(dl.id, None)
         if timer is not None:   # waiting out an automatic retry's delay: not in the engine
             timer.cancel()
@@ -648,7 +711,8 @@ class DownloadManager:
         """Pause every queued and running download. Returns how many."""
         with self.lock:
             line = [d for d in self.items.values()
-                    if d.status in ACTIVE and d.id not in self.pausing]
+                    if d.status in ACTIVE and d.id not in self.pausing
+                    and d.id not in self.holding]
             for dl in line:
                 self._pause(dl)
             if line:
@@ -686,12 +750,109 @@ class DownloadManager:
         """The engine's waiting line in `position` order (after a download rejoined it)."""
         self.engine.reorder([self.jobs[d.id] for d in self._waiting_line() if d.id is not None])
 
+    # ── holding the queue (backup.py) ──
+
+    def hold(self, reason: str) -> None:
+        """Hold the queue for *reason*: nothing starts, and every queued or running download
+        leaves the engine (a running one is stopped; its partial files stay), still `queued`,
+        until release() lifts the last reason. Paused and naming rows are left as they are.
+        Holding again for another reason only adds the reason."""
+        with self.lock:
+            first = not self.holds
+            self.holds.add(reason)
+            if not first:
+                self._bump()
+                return
+            for dl in list(self.items.values()):
+                if dl.status not in ACTIVE or dl.id is None or dl.id in self.pausing:
+                    continue
+                timer = self.retry_timers.pop(dl.id, None)
+                job = self.jobs.get(dl.id)
+                if timer is not None:      # waiting out a retry delay: not in the engine
+                    timer.cancel()
+                    dl.status = "queued"
+                    self.held.add(dl.id)
+                elif job is not None and dl.status == "downloading":
+                    self.holding.add(dl.id)   # _on_done makes it `queued` and held
+                    self.engine.cancel(job)
+                elif job is not None:      # waiting for a slot: its end is old news
+                    del self.jobs[dl.id]
+                    self.engine.cancel(job)
+                    self.held.add(dl.id)
+                self.db.save_download(dl)
+            self._bump()
+
+    def release(self, reason: str) -> None:
+        """Lift *reason*; once none is left, the held downloads rejoin the queue in their
+        places (what was running first, as after a restart)."""
+        with self.lock:
+            self.holds.discard(reason)
+            if self.holds:
+                self._bump()
+                return
+            back = sorted((self.items[i] for i in self.held
+                           if i in self.items and self.items[i].status == "queued"),
+                          key=lambda d: (d.position, d.id or 0))
+            self.held.clear()
+            for dl in back:
+                self._submit(dl, keep_place=True)
+            self._reorder()
+            self._bump()
+
+    def settle(self, grace: float = fetcher.STOP_GRACE) -> None:
+        """Wait for the downloads hold() stopped to end (killed after *grace* seconds), so
+        nothing writes to the database or a job folder afterwards. Not under the lock: their
+        ends take it."""
+        for kill in (False, True):
+            end = time.monotonic() + grace
+            while self.engine.running and time.monotonic() < end:
+                time.sleep(0.05)
+            if not self.engine.running or kill:
+                break
+            self.engine.kill_running()
+        with self.lock:
+            self.changed.wait_for(lambda: not self.holding, timeout=grace)
+
+    def reload(self) -> None:
+        """Read the queue again from the database (its connection was reopened on another
+        file: backup.Keeper.reopen). Call it under the lock, held. The queued rows are held
+        until release(), like everything else; anything still under way from before is
+        forgotten (its news is dropped: _job_item, _generation)."""
+        with self.lock:
+            for timer in self.retry_timers.values():
+                timer.cancel()
+            self.retry_timers.clear()
+            for job in self.jobs.values():
+                self.engine.cancel(job)
+            self.jobs.clear()
+            self.items.clear()
+            self.live.clear()
+            self.fetching.clear()
+            self.pausing.clear()
+            self.holding.clear()
+            self.held.clear()
+            self._generation += 1
+            for dl in self.db.downloads():
+                assert dl.id is not None
+                if dl.status == "downloading":   # left running by whoever wrote this copy
+                    dl.status = "queued"
+                    self.db.save_download(dl)
+                self.items[dl.id] = dl
+            for dl in sorted(self.items.values(), key=lambda d: (d.position, d.id or 0)):
+                if dl.status == "queued":
+                    self._submit(dl, keep_place=True)
+                elif dl.status == "naming" and not dl.page_title:
+                    self._fetch_title(dl)
+            self._replan()
+            self._bump()
+
     def remove(self, download_id: int) -> None:
         """Forget a download that isn't running. Its files, wherever they are, stay put."""
         with self.lock:
             if download_id not in self.items:
                 raise KeyError(download_id)
-            if download_id in self.jobs or download_id in self.retry_timers:
+            if (download_id in self.jobs or download_id in self.retry_timers
+                    or download_id in self.held):
                 raise ValueError("cancel it first")
             self._forget(self.items[download_id])
             del self.items[download_id]
@@ -833,6 +994,9 @@ class DownloadManager:
             except OSError:
                 pass   # a subtitle or thumbnail that can't move isn't worth failing over
         try:
+            if any(p.name != fetcher.JOB_MARKER for p in folder.iterdir()):
+                return   # something stayed: its marker keeps it this download's
+            (folder / fetcher.JOB_MARKER).unlink(missing_ok=True)
             folder.rmdir()
         except OSError:
             pass
@@ -847,15 +1011,31 @@ class DownloadManager:
             dl.position = 1 + max((d.position for d in self.items.values()), default=0)
             self.db.save_download(dl)
         self.live[dl.id] = _Live()
-        job = fetcher.Job(id=dl.id, url=dl.url, folder=self.staging / str(dl.id),
-                          name=dl.name or None,
-                          blocked=None if self.download_only else self._library_problem)
+        if self.holds:   # nothing starts while held: release() submits it
+            self.held.add(dl.id)
+            return
+        folder, owner = self.staging / str(dl.id), job_owner(dl)
+        job = fetcher.Job(id=dl.id, url=dl.url, folder=folder, name=dl.name or None,
+                          blocked=None if self.download_only else self._library_problem,
+                          claim=lambda: self._claim(folder, owner))
         self.jobs[dl.id] = job
         self.engine.submit(job)
 
+    def _claim(self, folder: Path, owner: str) -> str:
+        """Job.claim: the folder is this download's before it starts (claim_folder)."""
+        try:
+            trashed = claim_folder(folder, owner)
+        except (OSError, RuntimeError) as exc:
+            return (f"{folder} holds another download's files, and they couldn't go to the "
+                    f"Trash ({exc})")
+        if trashed is not None:
+            warn(f"{folder} held another download's files: sent them to the Trash as "
+                 f"“{trashed.name}”, and started this one afresh")
+        return ""
+
     def _fetch_title(self, dl: Download) -> None:
         assert dl.id is not None
-        download_id, url = dl.id, dl.url
+        download_id, url, generation = dl.id, dl.url, self._generation
         self.fetching.add(download_id)
 
         def work() -> None:
@@ -867,8 +1047,9 @@ class DownloadManager:
                 except RuntimeError as exc:
                     title, error = "", str(exc)
             with self.lock:
-                if self._closing:
-                    return   # the database may already be closed; start() fetches it again
+                if self._closing or self._generation != generation:
+                    return   # the database may already be closed (or swapped); start() or
+                             # reload() fetches it again
                 self.fetching.discard(download_id)
                 item = self.items.get(download_id)
                 if item is not None and item.status == "naming":
@@ -919,7 +1100,15 @@ class DownloadManager:
             self.pacer.finished(self.clock())
             self.engine.slots = self.pacer.count
             self._replan()
-            if job.cancelled:
+            if job.cancelled and dl.id in self.holding:   # held: back in line on release
+                dl.status = "queued"
+                self.holding.discard(dl.id)
+                if self.holds:
+                    self.held.add(dl.id)
+                else:   # released while it stopped
+                    self._submit(dl, keep_place=True)
+                    self._reorder()
+            elif job.cancelled:
                 dl.status = "paused" if dl.id in self.pausing else "cancelled"
                 self.pausing.discard(dl.id)
             elif job.returncode != 0:
@@ -928,6 +1117,7 @@ class DownloadManager:
                 if not self.target.is_dir():
                     dl.error = f"{self.target} isn't there — is its disk connected?"
             else:
+                self.holding.discard(dl.id)
                 self._deliver(dl, job.folder)
             if dl.status == "failed":
                 self._schedule_retry(dl)
@@ -966,6 +1156,7 @@ class DownloadManager:
                     "fetching": i in self.fetching,
                     "pausing": i in self.pausing,
                     "retries": dl.retries, "retry_waiting": i in self.retry_timers,
+                    "held": i in self.held or i in self.holding,
                     "position": dl.position,
                     "percent": 100.0 if dl.status in ("downloaded", "imported") else live.percent,
                     "speed": live.speed if dl.status == "downloading" else "",
@@ -983,6 +1174,7 @@ class DownloadManager:
                 "pace": self._pace(),
                 "auto_retry": {"on": self.auto_retry, "max_retries": MAX_RETRIES,
                                "delay": self.retry_delay},
+                "hold": sorted(self.holds),
             }
 
 

@@ -127,3 +127,34 @@ would change another library. So every read or write of the library's files wait
 ID (the pipeline loop, the indexer, `Library` actions, downloads' `Job.blocked` and imports).
 Never build a database, lock or cache path from `root / ...`: take it from the store.
 → `db.md`
+
+## 19. A Mac-mode library's disk carries a second copy of its database
+
+The disk's `.clipvault.db` is the Mac's backup only while nothing else writes it. Anything that
+opens it to work on (disk mode, any Mac) must stamp a new `copy_token` (`LibraryDB.open` does),
+and anything that copies a database onto the Mac must record what it copied
+(`backup.copy_into_mac`), or the next reconcile can't tell "in step" from "changed elsewhere".
+Whatever can't be vouched for is a conflict, never "in step": backing up over a copy changed
+elsewhere would silently lose that work. When they disagree, one copy goes to the Trash on the
+owner's pick; the two are never merged.
+
+- ⚠️ Never rename a database over another while a `-wal` with frames sits beside the target:
+  SQLite would replay it against the new file. Write the copy in rollback-journal mode, remove
+  only empty sidecars, refuse the rest (`_clear_sidecars`).
+- ⚠️ Reading the disk's copy read-only still makes `-wal`/`-shm` files for a WAL database:
+  open it `immutable=1` unless a sidecar holds data (`backup._connect_ro`).
+- ⚠️ Swapping the Mac's file under a running clipvault closes every connection first, under
+  the download manager's lock, with the downloads stopped (`Keeper.reopen`); a connection
+  reopened on a missing file must fail (`mode=rw`), never create an empty library.
+→ `db.md`
+
+## 20. A download id names one row in one copy of the database
+
+Job folders are `_incoming/<id>/`, and a finished job's result is whatever non-partial file is
+in its folder. Two copies of a Mac-mode library's database (§19) can each make a download
+with the same id, so after one is kept an id can point at a folder holding the other's
+partial or finished file: imported under the wrong name, or resumed into the wrong video.
+Every job folder carries a `.clipvault-job` marker (url_key + the row's `token`), checked
+before every start and resume: another download's folder goes to the Trash first, never
+taken. Keeping the disk's copy trashes the dropped downloads' folders too. An unmarked folder
+predates markers and is adopted. → `downloads.md`, `db.md`
