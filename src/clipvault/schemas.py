@@ -63,6 +63,7 @@ class DownloadRow(Model):
     pausing: bool = False        # asked to pause: `paused` once its yt-dlp has stopped
     position: int = 0            # its place in the queue: the page lists the waiting ones by it
     site: str = ""               # its lane (lanes.site_key): the In progress tab groups by it
+    held: bool = False           # kept out of the queue while it's held (State.hold), still queued
     percent: float
     speed: str
     eta: str
@@ -209,6 +210,36 @@ class CopyPreference(Model):
     prefer: Literal["quality", "size"]
 
 
+class CopyFacts(Model):
+    """One copy of the library's database, to choose between two (backup.CopyFacts)."""
+    schema_version: int = Field(alias="schema")   # its schema; newer than this clipvault's can't be kept
+    videos: int
+    downloads: int
+    last_change: str        # the latest change any row records (ISO time), '' = none
+    writer: Literal["", "backup", "disk"]   # what gave it its token: a backup, or a clipvault working on the disk's copy; '' = unknown (an older clipvault)
+    writer_host: str        # the Mac that did
+    written_at: str         # when (ISO time), '' = unknown
+    modified: float         # the file's mtime, seconds since the epoch
+
+
+class Conflict(Model):
+    """This Mac's copy and the disk's disagree: nothing runs until the owner keeps one."""
+    reason: str
+    mac: CopyFacts
+    disk: CopyFacts
+    found_at: float
+
+
+class Storage(Model):
+    """Where the library's database is, and its backup on the disk (backup.py)."""
+    mode: Literal["disk", "mac"]
+    database: str                     # the database's path
+    backed_up: float | None           # when the last backup to the disk was written (this run)
+    backup_error: str                 # why the last backup or preview copy failed, '' = it didn't
+    conflict: Conflict | None
+    resolving: Literal["mac", "disk"] | None   # the pick being carried out
+
+
 class State(Model):
     version: int
     mode: Literal["library", "download-only"]
@@ -224,6 +255,8 @@ class State(Model):
     index: IndexProgress | None
     disk: DiskState | None = None    # always sent
     copy_preference: Literal["quality", "size"] = "quality"    # always sent
+    storage: Storage | None = None   # always sent
+    hold: list[str] = []             # why the download queue is held ("db_conflict", "reopening"); always sent
 
 
 # ── the login ────────────────────────────────────────────────────────

@@ -155,12 +155,17 @@ def fetch_title(url: str, timeout: float = 120) -> str:
     return lines[0]
 
 
+# A job folder's marker: which download the folder belongs to (downloads.claim_folder).
+JOB_MARKER = ".clipvault-job"
+
+
 def finished_files(folder: Path) -> list[Path]:
-    """What a job left in its folder, partials excluded."""
+    """What a job left in its folder, partials and the folder's marker excluded."""
     if not folder.is_dir():
         return []
     return sorted(p for p in folder.iterdir()
-                  if p.is_file() and not p.name.lower().endswith(PARTIAL_SUFFIXES))
+                  if p.is_file() and p.name != JOB_MARKER
+                  and not p.name.lower().endswith(PARTIAL_SUFFIXES))
 
 
 @dataclass
@@ -178,6 +183,9 @@ class Job:
     # reason fails the job without touching the folder (the library's disk holding another
     # library, say).
     blocked: Callable[[], str] | None = None
+    # Asked after its folder is made, before each start (and restart): make sure the folder
+    # holds nothing of another job's ('' = fine; a reason fails the job unstarted).
+    claim: Callable[[], str] | None = None
     returncode: int | None = None
     cancelled: bool = False
     # Asked to stop and start again (Engine.restart_running), resuming its partial files:
@@ -357,6 +365,15 @@ class Engine:
         with self._lock:
             return len(self._running)
 
+    def kill_running(self) -> int:
+        """Kill every running job's process tree outright (after a cancel that wasn't heard
+        in time). Their threads then report their ends as usual. Returns how many."""
+        with self._lock:
+            procs = list(self._running.values())
+        for proc in procs:
+            terminate_tree(proc, force=True)
+        return len(procs)
+
     def stop(self, grace: float = STOP_GRACE) -> int:
         """Quit: drop the queued jobs, ask the running ones to stop, give them *grace*
         seconds, then kill whatever is still going. Returns how many had to be killed.
@@ -482,6 +499,11 @@ class Engine:
             # ever created, so a missing target fails the job instead.
             job.folder.parent.mkdir(exist_ok=True)
             job.folder.mkdir(exist_ok=True)
+            reason = job.claim() if job.claim is not None else ""
+            if reason:
+                job.returncode = -1
+                job.tail.append(reason)
+                return False
             with self._lock:
                 limit = self._limit
             # Detached (its own session on POSIX) so a cancel can stop aria2c too: yt-dlp

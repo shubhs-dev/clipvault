@@ -6,7 +6,14 @@ Runs jobs on their own threads and reports only through callbacks (`on_start`, `
 parsed `Progress`, `on_done`), never printing.
 
 - Every job writes into its own folder, so the finished file is whatever non-partial file is
-  left there: no guessing yt-dlp's extension or the title an unnamed download gets.
+  left there: no guessing yt-dlp's extension or the title an unnamed download gets. The folder
+  is checked before each start (`Job.claim`, `DownloadManager._claim` → `claim_folder`): its
+  `.clipvault-job` marker names the download (`job_owner`: url_key + the row's `token`,
+  schema 12). Another download's marker → the whole folder goes to the Trash as
+  "`<id>` (another download's)", with a warning, and the job starts in a fresh one; a Trash
+  that refuses fails the job untouched. No marker (a download from before markers) → adopted:
+  a library then had one database, whose ids were never reused. `finished_files` skips the
+  marker; the folder goes once nothing else is left in it (gotchas §20).
 - aria2c gets `--summary-interval=1 --show-console-readout=false`, after yt-dlp's own options so
   they win. Its live readout is buffered until exit when writing into a pipe (0% then 100%);
   the per-second summary line is flushed and parsed, its banner lines dropped (`_SUMMARY_NOISE`).
@@ -78,6 +85,18 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   `.part`. `PENDING` (`ACTIVE` + `paused`) is what still counts as in the queue: the add
   form's duplicate check, `known`/`active` (the extension) and On the way in. A paused row can
   be cancelled, not removed.
+- **Holding the queue** (`hold(reason)`, `release(reason)`; reasons `backup.HOLD_CONFLICT`
+  while the database's copies disagree and `HOLD_REOPEN` while its connection is reopened,
+  `db.md`). Like pausing everything, without touching the user's pauses: queued downloads
+  leave the engine, running ones are cancelled with their ids in `holding` and `_on_done`
+  makes them `queued` again, all of them in `held` (rows stay `queued`, so a quit during a
+  hold resumes them next time). `_submit` holds anything queued meanwhile (added, resumed,
+  retried). When the last reason goes, `release` submits exactly the held ones in `position`
+  order. Held rows count as neither busy (KeepAwake) nor waiting; pausing or cancelling one
+  works, removing it needs a cancel first. Rows carry `held`, `State.hold` the reasons.
+  `settle()` waits for the stopped ones to end (killing them after `STOP_GRACE`); `reload()`
+  reads the queue again from a reopened connection, and `_generation` drops title fetches
+  started before it.
 - **Auto retry** (`auto_retry`, the switch beside the speed limit on the Downloads page; `"download_auto_retry"` in
   `config.json`, written by `POST /api/downloads/auto-retry` and read by `ClipvaultServer` at
   start). A failure in `_on_done` (yt-dlp's exit code, or no video left) goes through

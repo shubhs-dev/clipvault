@@ -53,7 +53,8 @@ typeCheckingMode = "basic"
 # The I/O-free logic modules are held to strict: they're where the parsing and decision
 # logic lives, and they take plain values, so full types cost little there.
 strict = ["src/clipvault/core.py", "src/clipvault/naming.py", "src/clipvault/parts.py",
-          "src/clipvault/pacing.py", "src/clipvault/lanes.py", "src/clipvault/store.py"]
+          "src/clipvault/pacing.py", "src/clipvault/lanes.py", "src/clipvault/store.py",
+          "src/clipvault/reconcile.py"]
 venvPath = "."
 venv = ".venv"
 

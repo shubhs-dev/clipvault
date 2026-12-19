@@ -16,6 +16,8 @@ The loop's states:
     high_load      -L: waiting for the load average to drop
     disk_missing   the library root isn't there (its disk is unplugged)
     merging        joining parts queued from the page (see `merges`)
+    db_conflict    the database's copy on the Mac and its backup on the disk disagree
+                   (backup.py): nothing runs until the owner picks which to keep
 
 Merges queue here too, so they run on the pipeline's thread: one heavy job at a time, and
 Pause / Stop now / -H apply to them. They're kept in memory only.
@@ -227,6 +229,11 @@ class PipelineStatus:
             self.paused = True
             self.cancel.set()
         self._changed()
+
+    def wake(self) -> None:
+        """End the loop's wait between polls early, without resuming it (a decision for it
+        to carry out: backup.Keeper)."""
+        self._wake.set()
 
     def resume(self) -> None:
         with self._lock:

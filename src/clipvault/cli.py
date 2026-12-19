@@ -52,7 +52,13 @@ Everything clipvault knows lives in .clipvault.db, an SQLite file in the library
 can keep those three on this Mac instead (the config folder's config.json says which), in a
 folder of its own under CLIPVAULT_DATA_DIR (default: libraries/ in the config folder); its
 disk then holds a .clipvault-id naming it, and a disk at that path without the same ID is
-left alone, as if unplugged. Before each poll it syncs that with the disk: a file you
+left alone, as if unplugged. While its disk is connected, clipvault keeps a full backup on
+it: the database as .clipvault.db (so any Mac can open the library from the disk alone) and
+a copy of the image cache in .clipvault-cache/, written when the disk turns up, every 5
+minutes between encodes and on a clean exit. If the disk's database was changed since (the disk was used on
+another Mac), nothing runs until you pick on the page which copy to keep; the other goes to
+the Trash. If this Mac's copy is missing (a reformatted Mac), clipvault restores it from the
+disk when it starts. Before each poll it syncs that with the disk: a file you
 renamed or moved by hand keeps its history (so it's never re-encoded), files you add to
 folders yourself are recorded as they are, and files that have gone are marked missing. A library last used as
 a dry run works on an in-memory copy of it.
@@ -177,6 +183,7 @@ import argparse
 import math
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -217,7 +224,7 @@ from toolboxcli._common.progress import bar as progress_bar
 from toolboxcli._common.tooling import detached_kwargs, require_tool
 from toolboxcli._common.trash import move_to_trash
 
-from clipvault import config, core, index, update
+from clipvault import backup, config, core, index, update
 from clipvault.auth import Auth
 from clipvault.db import (
     DUPLICATE_WHY,
@@ -1826,6 +1833,14 @@ def main() -> None:
             die("The web page needs a password first: run `clipvault -k` to set one "
                 "(or start with -W to run without the web page)")
 
+    # A library whose database is on the Mac but whose Mac copy is gone (a reformatted Mac,
+    # a new one): its disk's backup is copied back before anything opens it.
+    try:
+        if backup.restore_if_missing(store):
+            ok(f"Restored the database from {root} onto this Mac ({store.db_path})")
+    except (OSError, RuntimeError, sqlite3.Error) as exc:
+        die(f"Can't restore the database from {root}: {exc}")
+
     if args.adopt:
         if (args.force or args.download_only is not None or args.list_files is not None
                 or args.report or args.duplicates or args.subs_only):
@@ -1905,21 +1920,30 @@ def _run_library(root: Path, args, lock: LibraryLock | None,
         db = LibraryDB.open(store, in_memory=args.dry_run)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
+    # The pipeline's runs back a database kept on the Mac up to the disk (backup.py).
+    keeper = (backup.Keeper(store) if store.mode == "mac" and lock is not None
+              and args.download_only is None and not (args.subs_only or args.index)
+              else None)
     with db:
         if args.download_only is not None:
             run_download_only(root, args, lock, store)
             return
+        if keeper is not None:
+            keeper.register(backup.Participant(db))
+            keeper.poll(force=True)     # a conflict found now holds the downloads from the start
         if wants_web(args):
-            with web_ui(root, args, lock=lock, store=store) as web:
-                run(root, db, args, web.status, web.settled, store=store)
+            with web_ui(root, args, lock=lock, store=store, keeper=keeper) as web:
+                run(root, db, args, web.status, web.settled, store=store, keeper=keeper)
         else:
             keep_awake = KeepAwake()
             status = PipelineStatus()
             status.on_change = lambda: keep_awake.set(status.busy)
             try:
-                run(root, db, args, status, store=store)
+                run(root, db, args, status, store=store, keeper=keeper)
             finally:
                 keep_awake.close()
+    if keeper is not None:
+        keeper.final()   # every connection closed: the backup has everything
 
 
 def wants_web(args) -> bool:
@@ -1954,14 +1978,19 @@ def _indexable(manager: DownloadManager) -> list[Video]:
 
 @contextmanager
 def web_ui(root: Path, args, dest: Path | None = None, lock: LibraryLock | None = None,
-           store: LibraryStore | None = None) -> Iterator[WebUI]:
+           store: LibraryStore | None = None,
+           keeper: backup.Keeper | None = None) -> Iterator[WebUI]:
     """The download manager, the pipeline's status and the web server, for as long as the
     block runs. The manager has its own database connection, shared by the server's threads
     under its lock. In download-only mode (*dest* set) there's no pipeline to report on.
 
     Every change either side reports bumps the manager's version (which wakes the page's
     event stream) and re-checks whether anything is downloading or encoding, holding the
-    Mac awake (KeepAwake) while it is."""
+    Mac awake (KeepAwake) while it is.
+
+    With a *keeper* (a database kept on the Mac), the manager's connection is one it reopens
+    (holding the queue first), and a conflict between the database's copies holds the queue
+    until it's settled."""
     if args.jobs < 1:
         die("--jobs must be at least 1")
     if args.limit is not None and not (args.limit >= 0 and math.isfinite(args.limit)):
@@ -2005,6 +2034,28 @@ def web_ui(root: Path, args, dest: Path | None = None, lock: LibraryLock | None 
     if lock is not None:
         lock.note(f"pid {os.getpid()}, page at {server.url}")
     indexer: index.Indexer | None = None
+    participant: backup.Participant | None = None
+
+    def held(conflict: backup.Conflict | None) -> None:
+        if conflict is not None:
+            manager.hold(backup.HOLD_CONFLICT)
+        else:
+            manager.release(backup.HOLD_CONFLICT)
+
+    def pause_downloads() -> None:
+        manager.hold(backup.HOLD_REOPEN)
+        manager.settle()
+
+    if keeper is not None:
+        participant = keeper.register(backup.Participant(
+            db, lock=manager.lock, pause=pause_downloads, reload=manager.reload,
+            resume=lambda: manager.release(backup.HOLD_REOPEN)))
+        keeper.on_conflict.append(held)
+        if keeper.conflict is not None:
+            manager.hold(backup.HOLD_CONFLICT)
+        if status is not None:
+            keeper.wake = status.wake
+        server.keeper = keeper
     try:
         manager.start()
         # Thumbnails, previews and fingerprints, made ahead in the background — not in
@@ -2024,6 +2075,11 @@ def web_ui(root: Path, args, dest: Path | None = None, lock: LibraryLock | None 
             webbrowser.open(server.url)
         yield WebUI(server, manager, status, indexer)
     finally:
+        if keeper is not None:
+            if participant is not None:
+                keeper.unregister(participant)
+            if held in keeper.on_conflict:
+                keeper.on_conflict.remove(held)
         if indexer is not None:
             indexer.stop()
         server.stop()
@@ -2069,10 +2125,12 @@ def run_download_only(root: Path, args, lock: LibraryLock | None = None,
 
 def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
         on_settled: Callable[[str, str], None] | None = None,
-        store: LibraryStore | None = None) -> None:
+        store: LibraryStore | None = None, keeper: backup.Keeper | None = None) -> None:
     """Reports and queries, or the pipeline. *status* is what the web page shows of the
     pipeline (and how it pauses it); *on_settled(name, path)* is told where each file that
-    was in the root ended up, so a download can follow its video."""
+    was in the root ended up, so a download can follow its video. *keeper* backs a database
+    kept on the Mac up to the disk before each poll, and carries out the page's pick when the
+    copies disagree (backup.py), on this thread."""
     status = status or PipelineStatus()
     store = store or LibraryStore.for_root(root)
     # Reports, queries and subtitle merges read the database, so bring it in line with the
@@ -2173,6 +2231,9 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
             # it's back.
             disk = store.disk_state()
             if disk != "present":
+                if keeper is not None:
+                    keeper.apply_decision()   # a pick from the page fails: it needs the disk
+                    keeper.poll()       # notes the disk away: a backup is due when it's back
                 status.set_state("disk_missing", str(root))
                 if disk != disk_warned:
                     warn(f"{store.disk_problem(disk)} Waiting.")
@@ -2184,6 +2245,16 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
             if disk_warned:
                 info(f"{root} is back")
                 disk_warned = ""
+            if keeper is not None:
+                # The page's pick between the database's copies, then the backup when due.
+                keeper.apply_decision()
+                keeper.poll()
+                if keeper.conflict is not None:
+                    status.set_state("db_conflict", keeper.conflict.reason)
+                    if args.once:
+                        break
+                    status.sleep(args.interval)
+                    continue
             if not recovered:
                 # Once, before the first poll that finds the disk (at start, or when a
                 # database on the Mac started without it).

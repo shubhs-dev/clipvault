@@ -101,8 +101,9 @@ version tags. No Windows or Linux runners. Never skip or disable a test to get g
 ## Types
 
 pyright is **basic** over `src/` and **strict** for `core.py`, `naming.py`, `parts.py`, `pacing.py` and `lanes.py` (the
-I/O-free parsing and decision logic), and `store.py` (where a library's data lives: small, and a
-wrong answer there splits a library's history). `pythonVersion = "3.11"`, so a stdlib call newer than 3.11
+I/O-free parsing and decision logic), `store.py` (where a library's data lives: small, and a
+wrong answer there splits a library's history) and `reconcile.py` (which copy of the database to
+trust: a wrong answer overwrites work). `pythonVersion = "3.11"`, so a stdlib call newer than 3.11
 is flagged. Annotate ffprobe/JSON payloads `dict[str, Any]`, not bare `dict`. When pyright can't
 see an invariant, narrow with an `assert` that states it, never `# type: ignore`. toolbox ships
 no `py.typed`, so `naming.py` (the one strict module importing it) opts out of
@@ -134,6 +135,8 @@ src/clipvault/
 ├── core.py        # filename parsing, tags, encoder choice, duplicate verdicts, disk levels (strict, no I/O)
 ├── db.py          # the library database, schema migrations
 ├── store.py       # where a library's database, lock and cache live: its disk, or a folder on the Mac (strict)
+├── reconcile.py   # which copy of a Mac-mode library's database to trust: the disk's backup or the Mac's (strict)
+├── backup.py      # backing a Mac-mode library up to its disk, restoring, settling a conflict, reopening connections
 ├── naming.py      # page title → People - Title - Collection (strict)
 ├── parts.py       # finding videos that are parts of one (strict)
 ├── fetcher.py     # yt-dlp + aria2c jobs

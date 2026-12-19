@@ -133,6 +133,11 @@ and clears the recent results (`recent`, the last `RECENT` = 30, in memory only)
   as "every video missing", and in Mac mode a disk holding another library (or no ID) is waited
   out the same way (`disk_missing`). `recover_interrupted` runs once, at the first poll that
   finds the disk.
+- With the database on the Mac, each poll that finds the disk first gives `backup.Keeper` its
+  turn (`db.md`): the page's pick between the database's copies (`apply_decision`), then the
+  backup when due (`poll`). While the copies disagree the loop waits in `db_conflict` (the
+  reason as its detail) and touches nothing; the page's pick wakes it (`status.wake()`, which
+  doesn't resume a user's pause).
 - With the database on the Mac, `clipvault ROOT` starts without the disk: the page and the
   pipeline (waiting) come up, and `-l` (and filters), `-D` and `-r` answer from the database
   without a sync. `-n`, `-O`, `-A`, `-s` and `-I` stop (`_need_disk`). In disk mode a missing
