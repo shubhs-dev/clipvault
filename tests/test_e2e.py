@@ -26,12 +26,15 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import quote
 
 import pytest
 from conftest import OWN_TRASH, needs
 
+from clipvault import store
 from clipvault.server import app_dir
 
 sync_api = pytest.importorskip("playwright.sync_api")
@@ -53,10 +56,10 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-@pytest.fixture(scope="module")
-def clipvault(tmp_path_factory: pytest.TempPathFactory):
-    """A running clipvault on a fresh dev library: (base URL, library root, trash folder)."""
-    folder = tmp_path_factory.mktemp("e2e")
+@contextmanager
+def running_clipvault(folder: Path, *extra: str, mac: bool = False) -> Iterator[tuple[str, Path, Path]]:
+    """clipvault on a fresh dev library in *folder*: (base URL, library root, trash folder).
+    *mac*: the library keeps its database on the Mac (a data folder of its own)."""
     made = subprocess.run([sys.executable, str(REPO / "scripts" / "dev-library"), str(folder)],
                           capture_output=True, text=True)
     assert made.returncode == 0, made.stderr
@@ -69,10 +72,14 @@ def clipvault(tmp_path_factory: pytest.TempPathFactory):
     trash = folder / "trash"
     env = dict(os.environ, HOME=str(home), CLIPVAULT_TEST_TRASH=str(trash),
                PYTHONPATH=str(OWN_TRASH), CLIPVAULT_CONFIG_DIR=str(folder / "config"),
+               CLIPVAULT_DATA_DIR=str(folder / "data"),
                PATH=f"{folder / 'bin'}{os.pathsep}{os.environ['PATH']}", NO_COLOR="1",
                PYTHONUTF8="1")
+    if mac:
+        # As the Settings switch leaves it: the disk's database is copied onto the Mac at start.
+        store.record_mode(root, "mac", folder / "config")
     log = (folder / "clipvault.log").open("w")
-    proc = subprocess.Popen([sys.executable, "-m", "clipvault.cli", "-b", "-P", str(port),
+    proc = subprocess.Popen([sys.executable, "-m", "clipvault.cli", "-b", "-P", str(port), *extra,
                              str(root)], env=env, stdout=log, stderr=subprocess.STDOUT)
     url = f"http://127.0.0.1:{port}"
     try:
@@ -81,7 +88,7 @@ def clipvault(tmp_path_factory: pytest.TempPathFactory):
             try:
                 urllib.request.urlopen(f"{url}/api/me", timeout=2).read()
                 break
-            except (urllib.error.URLError, ConnectionError):
+            except (urllib.error.URLError, ConnectionError, TimeoutError):   # slow to start under load
                 assert proc.poll() is None, (folder / "clipvault.log").read_text()
                 assert time.monotonic() < end, "clipvault didn't start"
                 time.sleep(0.3)
@@ -94,6 +101,13 @@ def clipvault(tmp_path_factory: pytest.TempPathFactory):
             proc.kill()
         log.close()
         shutil.rmtree(folder, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def clipvault(tmp_path_factory: pytest.TempPathFactory):
+    """A running clipvault on a fresh dev library: (base URL, library root, trash folder)."""
+    with running_clipvault(tmp_path_factory.mktemp("e2e")) as running:
+        yield running
 
 
 @pytest.fixture(scope="module")
@@ -305,3 +319,47 @@ def test_library_tabs_facets_and_trash_selected(page, clipvault):
     # In the Trash, never deleted.
     assert (trash / musician.name).is_file()
     expect(page.get_by_text("Nothing matches")).to_be_visible()
+
+
+def test_download_while_the_disk_is_away(browser, tmp_path_factory):
+    """A library kept on the Mac: set a download folder, unplug the disk, download, plug it
+    back in, move the download into the library."""
+    with running_clipvault(tmp_path_factory.mktemp("e2e-away"), "-t", "2", mac=True) as running:
+        url, root, _ = running
+        context = browser.new_context(viewport={"width": 1100, "height": 800})
+        page = context.new_page()
+        try:
+            log_in(page, url)
+            page.goto(f"{url}/settings?tab=library")
+            expect(page.get_by_text("On this Mac", exact=True)).to_be_visible()
+            page.get_by_label("While the disk is away, download to").fill("~/Downloads/clipvault")
+            page.get_by_role("form", name="Download folder").get_by_role("button", name="Save").click()
+            expect(page.get_by_text(re.compile(r"^Downloads go to /"))).to_be_visible()   # the toast
+            folder = root.parent / "home" / "Downloads" / "clipvault"
+
+            away = root.with_name("library (unplugged)")
+            root.rename(away)
+            page.goto(f"{url}/downloads")
+            expect(page.get_by_text("The library's disk isn't connected.")).to_be_visible(timeout=15_000)
+            expect(page.get_by_text(f"New downloads go to {folder}", exact=False)).to_be_visible()
+
+            page.goto(f"{url}/add")
+            page.get_by_label("Link", exact=True).fill("https://devtube.example/watch/while-away")
+            page.get_by_label("Page title").fill("Ada Lovelace - Notes Explained - Lectures | DevTube")
+            expect(page.get_by_text("Ada Lovelace - Notes Explained - Lectures").first).to_be_visible()
+            page.get_by_role("button", name="Add to queue").click()
+            end = time.monotonic() + 60
+            while not list(folder.glob("Ada Lovelace - Notes Explained - Lectures*.mp4")):
+                assert time.monotonic() < end, "the download never reached the Mac folder"
+                time.sleep(0.5)
+            assert not list(away.rglob("Ada Lovelace*"))       # nothing written to the disk
+
+            away.rename(root)
+            page.goto(f"{url}/downloads?tab=waiting")
+            expect(page.get_by_text("The library's disk isn't connected.")).to_be_hidden(timeout=15_000)
+            page.get_by_role("button", name=re.compile(r"^Move \d+ into library$")).click()
+            expect(page.get_by_text(re.compile(r"^Moved \d+"))).to_be_visible()
+            assert list(root.rglob("Ada Lovelace - Notes Explained - Lectures*.mp4"))
+            assert not list(folder.glob("Ada Lovelace*.mp4"))
+        finally:
+            context.close()

@@ -196,7 +196,13 @@ use the project's TypeScript 6.
   - `routes/settings/`: a card per subject, one file each. A card says so when its setting is
     this browser's own (localStorage: theme, accent, what to do with an arriving link); the rest are the server's, the same on every device. A
     setting used in the middle of a page's work (speed limit, auto retry, copy preference,
-    theme) is there and in Settings, by the same component.
+    theme) is there and in Settings, by the same component. The Library tab's Storage card
+    (`storage-card.tsx`) moves the database between the disk and the Mac and sets the Mac
+    download folder (Mac mode only).
+  - `components/storage-notices.tsx`: `StorageBanner`, in `AppShell` above every page while the
+    database's copies disagree (keep one, confirmed); `DiskAwayNotice` on Library and Downloads
+    while the library's disk isn't `present` (`lib/storage.ts`: `diskProblem`), saying what
+    still works and where downloads go.
   - `components/collapsible-list.tsx` (`CollapsibleList`): every list that can realistically
     grow long and isn't its page's whole content (Settings' remembered names, Up next, Merges,
     On the way in) shows the first `COLLAPSED_COUNT` (5) with "Show all N", and a filter box
