@@ -48,9 +48,13 @@ to a brand-new video, and for one dropped in later for a video that's already be
 and filed into a trip folder.
 
 Everything clipvault knows lives in .clipvault.db, an SQLite file in the library root
-(no server). Before each poll it syncs that with the disk: a file you renamed or moved by
-hand keeps its history (so it's never re-encoded), files you add to folders yourself are
-recorded as they are, and files that have gone are marked missing. A library last used as
+(no server), beside its lock (.clipvault.lock) and image cache (.clipvault-cache/). A library
+can keep those three on this Mac instead (the config folder's config.json says which), in a
+folder of its own under CLIPVAULT_DATA_DIR (default: libraries/ in the config folder); its
+disk then holds a .clipvault-id naming it, and a disk at that path without the same ID is
+left alone, as if unplugged. Before each poll it syncs that with the disk: a file you
+renamed or moved by hand keeps its history (so it's never re-encoded), files you add to
+folders yourself are recorded as they are, and files that have gone are marked missing. A library last used as
 a dry run works on an in-memory copy of it.
 
 DOWNLOADS
@@ -85,8 +89,10 @@ left), what's next, and what happened to recent files. Pause stops after the cur
 Stop now also stops its encode, leaving the file in the root as it was. While anything
 downloads or encodes, the Mac is kept from idle-sleeping (caffeinate). If the library's disk
 is unplugged, clipvault waits — nothing is synced, so nothing is marked missing — until it's back.
+With the database on the Mac it also starts without the disk: the page, -l (and its filters),
+-D and -r answer from the database, and the pipeline waits; -n, -O, -A, -s and -I need the disk.
 
-One clipvault runs per library (it takes .clipvault.lock). A second one started on the same library (other than -n, -r,
+One clipvault runs per library (it takes the library's lock). A second one started on the same library (other than -n, -r,
 -l or -D, which only read) stops and says where the first one's page is. clipvaults on
 different libraries run side by side — when the port is taken, the page moves to the next
 free one, with a warning.
@@ -116,7 +122,8 @@ tiny greyscale picture, which stays the same through re-encoding, resizing and r
 ffmpeg pass per video makes it together with the thumbnail and the hover preview. While the
 page is open this happens in the background, at low priority, for every video still missing
 one (the Library tab shows how far it's got); -I does the whole library in one go and exits.
-The images are cached in .clipvault-cache/ (roughly 0.1–0.3 MB a video) under the file's size
+The images are cached with the database (.clipvault-cache/, or cache/ in the library's folder on
+the Mac; roughly 0.1–0.3 MB a video) under the file's size
 and modified time, so renaming or filing a video keeps them; images of videos that have gone
 are deleted.
 
@@ -233,6 +240,7 @@ from clipvault.server import (
     port_busy,
 )
 from clipvault.status import KeepAwake, MergeJob, PipelineStatus
+from clipvault.store import LibraryStore, StoreError
 
 VIDEO_EXTS = core.VIDEO_EXTS
 
@@ -1242,14 +1250,15 @@ def run_merge(root: Path, db: LibraryDB, job: MergeJob, status: PipelineStatus) 
 
 # ── Indexing ─────────────────────────────────────────────────────────
 
-def run_index(root: Path, db: LibraryDB) -> None:
+def run_index(root: Path, db: LibraryDB, store: LibraryStore | None = None) -> None:
     """-I: make every video's thumbnail, filmstrip and fingerprint in one go — what the web
     page's background indexer does bit by bit — then drop the images of videos that are
     gone. Ctrl+C keeps what's done; the next run (or the page) carries on from there."""
 
     require_tool("ffmpeg")
-    library = Library(root, db, threading.RLock())
-    todo = [v for v in db.all() if index.needs(v, index.cached_names(root))]
+    store = store or LibraryStore.for_root(root)
+    library = Library(root, db, threading.RLock(), store=store)
+    todo = [v for v in db.all() if index.needs(v, index.cached_names(store.cache_dir))]
     known = len(db.all())
     failed: list[str] = []
     runner = index.Runner()
@@ -1270,12 +1279,12 @@ def run_index(root: Path, db: LibraryDB) -> None:
         return
     for path in failed:
         warn(f"ffmpeg couldn't read: {escape(path)}")
-    removed, freed = index.prune_cache(root, db.all())
+    removed, freed = index.prune_cache(store.cache_dir, db.all())
     if todo:
         ok(f"Prepared {len(todo) - len(failed)} of {len(todo)} videos")
     if removed:
         info(f"Removed {removed} cached image(s) of videos that are gone ({fmt_size(freed)})")
-    info(f"Previews take {fmt_size(index.cache_size(root))} in {index.CACHE_DIR}/ "
+    info(f"Previews take {fmt_size(index.cache_size(store.cache_dir))} in {store.cache_dir} "
          f"for {known} videos")
 
 
@@ -1349,11 +1358,12 @@ def adopt(root: Path, db: LibraryDB, files: list[str], dry_run: bool = False) ->
     return adopted
 
 
-def run_adopt(root: Path, args) -> None:
+def run_adopt(root: Path, args, store: LibraryStore | None = None) -> None:
     """-A: add the files, then file them now if no clipvault is running on the library, or
     leave them for the running one's next poll."""
+    store = store or LibraryStore.for_root(root)
     try:
-        db = LibraryDB.open(root, in_memory=args.dry_run)
+        db = LibraryDB.open(store, in_memory=args.dry_run)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
     with db:
@@ -1363,7 +1373,7 @@ def run_adopt(root: Path, args) -> None:
         if args.dry_run:
             return
         try:
-            lock = LibraryLock(root).acquire()
+            lock = LibraryLock(store).acquire()
         except LibraryBusy:
             info("clipvault is running on this library — it tags and files "
                  f"{'it' if len(adopted) == 1 else 'them'} on its next poll")
@@ -1495,7 +1505,20 @@ def merge_only(root: Path, db: LibraryDB, args) -> None:
 
 # ── Reporting ─────────────────────────────────────────────────────────
 
-def show_report(root: Path, db: LibraryDB) -> None:
+def _sync_if_there(root: Path, db: LibraryDB, store: LibraryStore) -> bool:
+    """Sync the database with the disk when the disk is there (True); otherwise say the
+    answer is what the database last knew (a database on the Mac, its disk away)."""
+    problem = store.disk_problem()
+    if problem:
+        warn(f"{problem} Showing what the database knew when it last saw the disk.")
+        return False
+    sync_library(root, db)
+    return True
+
+
+def show_report(root: Path, db: LibraryDB, disk: bool = True) -> None:
+    """Videos below 1080p, and the review queue: what's in _review/, or with the disk away,
+    the rows the database has there."""
     below = [v for v in db.all() if 0 < v.height < 1080]
     if below:
         tbl = Table(
@@ -1521,9 +1544,12 @@ def show_report(root: Path, db: LibraryDB) -> None:
         warn(f"{len(unnamed)} file(s) aren't named People - Title - Collection, so they can't be "
              "matched as duplicates or searched by person/collection — `clipvault -U` lists them")
 
-    review = root / REVIEW_DIR
-    parked = sorted(review.iterdir()) if review.is_dir() else []
-    parked = [p for p in parked if p.is_file() and p.suffix.lower() in VIDEO_EXTS]
+    if disk:
+        review = root / REVIEW_DIR
+        parked = sorted(review.iterdir()) if review.is_dir() else []
+        parked = [p for p in parked if p.is_file() and p.suffix.lower() in VIDEO_EXTS]
+    else:
+        parked = sorted(root / v.path for v in db.all() if v.status == "review")
     if parked:
         tbl = Table(
             title=f"Waiting in {REVIEW_DIR}/", box=box.ROUNDED, title_style="bold yellow",
@@ -1663,8 +1689,7 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     ap.add_argument("root", nargs="?", default=env_setting("LIBRARY") or ".",
-                    help="Library root, where .clipvault.db lives (default: env CLIPVAULT_LIBRARY, "
-                         "else .)")
+                    help="Library root (default: env CLIPVAULT_LIBRARY, else .)")
     ap.add_argument("-t", "--interval", type=int, default=30,
                     help="Seconds between folder scans (default: 30)")
     ap.add_argument("-O", "--once", action="store_true",
@@ -1768,7 +1793,13 @@ def main() -> None:
         return
 
     root = Path(args.root).expanduser().resolve()
-    if not root.is_dir():
+    try:
+        store = LibraryStore.for_root(root)
+    except (config.ConfigError, StoreError) as exc:
+        die(str(exc))
+    # With its database on the Mac, a library can be watched, listed and served without its
+    # disk; in disk mode everything clipvault knows is on the disk, so a missing root stops it.
+    if store.mode == "disk" and not root.is_dir():
         die(f"Not a directory: {root}")
 
     # Any filter means "list": `clipvault -a alice` is `clipvault -l -a alice`.
@@ -1800,10 +1831,16 @@ def main() -> None:
                 or args.report or args.duplicates or args.subs_only):
             die("-A/--adopt only adds files (-n previews it); it can't be combined with "
                 "-F, -X, -l (or its filters), -r, -D or -s")
+        _need_disk(store, "-A/--adopt moves files into it")
         # No lock: it only drops files into the root, as a finished download does, so it
         # works beside a running clipvault. run_adopt() takes the lock only to file them itself.
-        run_adopt(root, args)
+        run_adopt(root, args, store)
         return
+
+    if args.dry_run or args.subs_only or args.index or args.once:
+        flag = ("-n/--dry-run" if args.dry_run else "-s/--subs-only" if args.subs_only
+                else "-I/--index" if args.index else "-O/--once")
+        _need_disk(store, f"{flag} works on its files")
 
     # Anything that encodes, moves or downloads holds the library's lock, so a second clipvault
     # on the same library can't run its own pipeline over the same files. A dry run, reports
@@ -1811,7 +1848,7 @@ def main() -> None:
     lock = None
     if not read_only(args):
         try:
-            lock = LibraryLock(root).acquire()
+            lock = LibraryLock(store).acquire()
         except LibraryBusy as busy:
             die("clipvault is already running on this library"
                 + (f" ({busy})" if str(busy) else "")
@@ -1819,10 +1856,17 @@ def main() -> None:
         except OSError as exc:
             warn(f"Can't lock the library ({exc}) — nothing stops a second clipvault on it")
     try:
-        _run_library(root, args, lock)
+        _run_library(root, args, lock, store)
     finally:
         if lock is not None:
             lock.release()
+
+
+def _need_disk(store: LibraryStore, why: str) -> None:
+    """Stop unless the library's files are there (its disk connected, and its own)."""
+    problem = store.disk_problem()
+    if problem:
+        die(f"{problem} ({why}, so it needs the library's disk)")
 
 
 def set_password() -> None:
@@ -1852,26 +1896,28 @@ def read_only(args) -> bool:
     return bool(args.dry_run or args.report or args.duplicates or args.list_files is not None)
 
 
-def _run_library(root: Path, args, lock: LibraryLock | None) -> None:
+def _run_library(root: Path, args, lock: LibraryLock | None,
+                 store: LibraryStore | None = None) -> None:
+    store = store or LibraryStore.for_root(root)
     # A dry run works on an in-memory copy of the database, so syncing
     # the library changes nothing on disk.
     try:
-        db = LibraryDB.open(root, in_memory=args.dry_run)
+        db = LibraryDB.open(store, in_memory=args.dry_run)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
     with db:
         if args.download_only is not None:
-            run_download_only(root, args, lock)
+            run_download_only(root, args, lock, store)
             return
         if wants_web(args):
-            with web_ui(root, args, lock=lock) as web:
-                run(root, db, args, web.status, web.settled)
+            with web_ui(root, args, lock=lock, store=store) as web:
+                run(root, db, args, web.status, web.settled, store=store)
         else:
             keep_awake = KeepAwake()
             status = PipelineStatus()
             status.on_change = lambda: keep_awake.set(status.busy)
             try:
-                run(root, db, args, status)
+                run(root, db, args, status, store=store)
             finally:
                 keep_awake.close()
 
@@ -1907,8 +1953,8 @@ def _indexable(manager: DownloadManager) -> list[Video]:
 
 
 @contextmanager
-def web_ui(root: Path, args, dest: Path | None = None,
-           lock: LibraryLock | None = None) -> Iterator[WebUI]:
+def web_ui(root: Path, args, dest: Path | None = None, lock: LibraryLock | None = None,
+           store: LibraryStore | None = None) -> Iterator[WebUI]:
     """The download manager, the pipeline's status and the web server, for as long as the
     block runs. The manager has its own database connection, shared by the server's threads
     under its lock. In download-only mode (*dest* set) there's no pipeline to report on.
@@ -1929,11 +1975,13 @@ def web_ui(root: Path, args, dest: Path | None = None,
             if dest is not None:
                 require_tool(tool)
             warn(f"{tool} not found — downloads from the web page will fail until it's installed")
+    store = store or LibraryStore.for_root(root)
     try:
-        db = LibraryDB.open(root, shared=True)
+        db = LibraryDB.open(store, shared=True)
     except (RuntimeError, OSError) as exc:
         die(f"Can't open the library database: {exc}")
-    manager = DownloadManager(root, db, dest=dest, workers=args.jobs, limit_mbps=limit or None)
+    manager = DownloadManager(root, db, dest=dest, workers=args.jobs, limit_mbps=limit or None,
+                              store=store)
     status = None if dest is not None else PipelineStatus(settings=_pipeline_settings(args))
     keep_awake = KeepAwake()
 
@@ -1963,7 +2011,7 @@ def web_ui(root: Path, args, dest: Path | None = None,
         # download-only mode, where the library's disk may be the one that's full.
         indexer = None
         if dest is None:
-            indexer = index.Indexer(root, lambda: _indexable(manager), server.library.prepare,
+            indexer = index.Indexer(store, lambda: _indexable(manager), server.library.prepare,
                                     on_change=manager.notify)
             server.indexer = indexer
             indexer.start()
@@ -1995,7 +2043,8 @@ def _pipeline_settings(args) -> dict[str, object]:
             "on_duplicate": args.on_duplicate, "bit_depth": args.bit_depth}
 
 
-def run_download_only(root: Path, args, lock: LibraryLock | None = None) -> None:
+def run_download_only(root: Path, args, lock: LibraryLock | None = None,
+                      store: LibraryStore | None = None) -> None:
     dest = Path(args.download_only).expanduser().resolve()
     if not dest.is_dir():
         die(f"Not a directory: {dest}")
@@ -2009,7 +2058,7 @@ def run_download_only(root: Path, args, lock: LibraryLock | None = None) -> None
     banner.add_row("Downloads", f"{dest}  [dim](download only — nothing is encoded)[/]")
     console.print(Panel(banner, title="[bold cyan]clipvault[/]", border_style="cyan",
                         expand=False))
-    with web_ui(root, args, dest=dest, lock=lock):
+    with web_ui(root, args, dest=dest, lock=lock, store=store):
         console.print("[dim]Ctrl+C to stop; unfinished downloads resume next time.[/]")
         try:
             while True:
@@ -2019,36 +2068,40 @@ def run_download_only(root: Path, args, lock: LibraryLock | None = None) -> None
 
 
 def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
-        on_settled: Callable[[str, str], None] | None = None) -> None:
+        on_settled: Callable[[str, str], None] | None = None,
+        store: LibraryStore | None = None) -> None:
     """Reports and queries, or the pipeline. *status* is what the web page shows of the
     pipeline (and how it pauses it); *on_settled(name, path)* is told where each file that
     was in the root ended up, so a download can follow its video."""
     status = status or PipelineStatus()
+    store = store or LibraryStore.for_root(root)
     # Reports, queries and subtitle merges read the database, so bring it in line with the
     # disk first — otherwise a file moved by hand since the last poll shows where it used to be.
+    # Reports and queries also work from a database on the Mac while the disk is away.
     if args.list_files is not None:
-        sync_library(root, db)
+        _sync_if_there(root, db, store)
         list_library(root, db, args)
         return
 
     if args.duplicates:
-        sync_library(root, db)
+        _sync_if_there(root, db, store)
         show_duplicates(db)
         return
 
     if args.report:
-        sync_library(root, db)
-        show_report(root, db)
+        show_report(root, db, disk=_sync_if_there(root, db, store))
         return
 
     if args.subs_only:
+        _need_disk(store, "-s/--subs-only works on its files")
         sync_library(root, db)
         merge_only(root, db, args)
         return
 
     if args.index:
+        _need_disk(store, "-I/--index works on its files")
         sync_library(root, db)
-        run_index(root, db)
+        run_index(root, db, store)
         return
 
     require_tool("ffprobe", "part of ffmpeg")
@@ -2079,6 +2132,8 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
     banner.add_column(style="bold")
     banner.add_column()
     banner.add_row("Library", str(root))
+    if store.mode == "mac":
+        banner.add_row("Database", f"{store.db_path}  [dim](on this Mac)[/]")
     if plan is not None:
         banner.add_row("Encoder", f"{plan.backend.name}  [dim]({plan.backend.encoder})[/]")
         if plan.has_10bit():
@@ -2108,27 +2163,32 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
                         border_style="cyan", expand=False))
     console.print()
 
-    if not args.dry_run:
-        recover_interrupted(root)
-
     try:
         first_scan = True
-        disk_warned = False
+        disk_warned = ""            # the disk state last warned about
+        recovered = args.dry_run    # a dry run restores nothing
         while True:
-            # An unplugged library disk: touch nothing (a sync would mark every video
-            # missing) until it's back.
-            if not root.is_dir():
+            # An unplugged library disk (or, with the database on the Mac, a disk holding
+            # another library): touch nothing (a sync would mark every video missing) until
+            # it's back.
+            disk = store.disk_state()
+            if disk != "present":
                 status.set_state("disk_missing", str(root))
-                if not disk_warned:
-                    warn(f"{root} isn't there — is the library's disk connected? Waiting.")
-                    disk_warned = True
+                if disk != disk_warned:
+                    warn(f"{store.disk_problem(disk)} Waiting.")
+                    disk_warned = disk
                 if args.once:
                     break
                 status.sleep(args.interval)
                 continue
             if disk_warned:
                 info(f"{root} is back")
-                disk_warned = False
+                disk_warned = ""
+            if not recovered:
+                # Once, before the first poll that finds the disk (at start, or when a
+                # database on the Mac started without it).
+                recover_interrupted(root)
+                recovered = True
 
             if status.paused:
                 status.set_state("paused")

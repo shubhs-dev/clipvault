@@ -130,7 +130,8 @@ neither track count nor widest channel count is lower. Never codec, container or
   at a time (`_render_slowly`).
 - The filmstrip is one JPEG stepped through by `background-position` on hover: no video is
   streamed, so any container or codec works and nothing autoplays.
-- **Cache** in `.clipvault-cache/thumbs/` is keyed by size
+- **Cache** in `thumbs/` of the library's cache folder (`LibraryStore.cache_dir`:
+  `.clipvault-cache/` in the root, or `cache/` in its Mac folder) is keyed by size
   + mtime, **not path**, so a rename or the pipeline filing a video keeps its images. `prune_cache` deletes what no row has.
 - `Library.prepare` runs renders with at most two ffmpeg runs at once across page requests and
   the background indexer. A page request for a missing thumbnail makes only that one frame

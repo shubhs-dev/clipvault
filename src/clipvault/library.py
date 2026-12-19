@@ -27,6 +27,7 @@ from clipvault import core, index, naming, parts
 from clipvault.db import DUPLICATE_WHY, IGNORE_FILE, LibraryDB, Video, is_ignored
 from clipvault.media import MediaCache
 from clipvault.status import PipelineStatus
+from clipvault.store import LibraryStore
 
 STRIP_FRAMES = index.STRIP_FRAMES
 PAGE_SIZE = 60
@@ -119,8 +120,11 @@ class Library:
     lock: threading.RLock
     pipeline: PipelineStatus | None = None
     prefer: str = core.PREFER_QUALITY    # which copy the page suggests (config.copy_preference)
+    store: LibraryStore | None = None    # where the cache is; None: looked up for root
 
     def __post_init__(self) -> None:
+        if self.store is None:
+            self.store = LibraryStore.for_root(self.root)
         self._thumbs = threading.BoundedSemaphore(2)   # ffmpeg runs at once, at most
         self._media = MediaCache()
 
@@ -135,6 +139,8 @@ class Library:
             return []
         current = self.pipeline.snapshot()["current"]
         found: list[dict[str, Any]] = []
+        if not self._store.disk_ready():
+            return []
         try:
             entries = sorted(self.root.iterdir())
         except OSError:
@@ -227,8 +233,21 @@ class Library:
             raise LibraryError("the library doesn't know that video")
         return found
 
+    @property
+    def _store(self) -> LibraryStore:
+        assert self.store is not None   # set by __post_init__
+        return self.store
+
+    def _disk(self) -> None:
+        """LibraryError unless the library's files are there to work on: an unplugged disk,
+        or (with the database on the Mac) a disk holding another library, is never touched."""
+        problem = self._store.disk_problem()
+        if problem:
+            raise LibraryError(problem)
+
     def _known(self, path: str) -> tuple[Video, Path]:
         """The row and file for a root-relative path the database knows, or LibraryError."""
+        self._disk()
         with self.lock:
             row = self.db.get(path)
         if row is None or row.status == "missing":
@@ -248,12 +267,14 @@ class Library:
         ffmpeg run (index.render), at most two runs at once across the page's requests and
         the background indexer. The fingerprint is stored only if the row still describes
         the file that was read. False if nothing could be read from it."""
+        if not self._store.disk_ready():
+            return False
         file = self.root / video.path
         try:
             st = file.stat()
         except OSError:
             return False
-        thumb, strip = index.cache_paths(self.root, st.st_size, st.st_mtime)
+        thumb, strip = index.cache_paths(self._store.cache_dir, st.st_size, st.st_mtime)
         with self._thumbs:
             want_strip = video.duration > 0 and not strip.is_file()
             want_fp = video.duration > 0 and not video.fingerprint
@@ -270,7 +291,7 @@ class Library:
     def _image(self, path: str, strip: bool) -> bytes:
         row, file = self._known(path)
         st = file.stat()
-        thumb_file, strip_file = index.cache_paths(self.root, st.st_size, st.st_mtime)
+        thumb_file, strip_file = index.cache_paths(self._store.cache_dir, st.st_size, st.st_mtime)
         wanted = strip_file if strip else thumb_file
         if strip and row.duration <= 0:
             raise LibraryError("no length known, so no preview")
@@ -388,6 +409,7 @@ class Library:
         if keep is not None:
             if keep in video_ids:
                 raise LibraryError("that's the copy to keep")
+            self._disk()
             if not (self.root / self.resolve(video_id=keep)).is_file():
                 raise LibraryError("the copy to keep isn't there any more, so nothing was moved "
                                    "to the Trash")
@@ -510,6 +532,7 @@ class Library:
         if missing:
             raise LibraryError("one of those videos isn't in the library any more")
         rows = [(i, by_id[i]) for i in ids]
+        self._disk()
         for _, row in rows:
             if not (self.root / row.path).is_file():
                 raise LibraryError(f"{row.path} isn't there any more")
@@ -594,6 +617,7 @@ class Library:
             raise LibraryError("no such merge") from exc
         if job.state != "unverified" or not job.output:
             raise LibraryError("only a merge that couldn't be checked can be discarded")
+        self._disk()
         out = self.root / job.output
         if out.is_file():
             move_to_trash(str(out))

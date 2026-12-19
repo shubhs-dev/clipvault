@@ -1,7 +1,35 @@
 # clipvault: the library database (`db.py`)
 
-`.clipvault.db` in the library root: stdlib `sqlite3`, WAL. The library is always on a local
-disk, never a network share, where SQLite's locking is unreliable.
+`.clipvault.db` in the library root (or `clipvault.db` on the Mac, below): stdlib `sqlite3`,
+WAL. The library is always on a local disk, never a network share, where SQLite's locking is
+unreliable.
+
+## Where it lives (`store.py`)
+
+`LibraryStore.for_root(root)` says where a library's database, lock and preview cache are, from
+config.json's `"libraries"` (keyed by the root's resolved path; `store.record_mode` writes it).
+`LibraryDB.open`, `LibraryLock`, `Library`, `DownloadManager` and the `Indexer` take a store, or
+look one up from a root.
+
+|Mode|Database, lock, cache|When|
+|---|---|---|
+|`disk`|`.clipvault.db`, `.clipvault.lock`, `.clipvault-cache/` in the root|no entry (every library unless switched)|
+|`mac`|`clipvault.db`, `clipvault.lock`, `cache/` in `<data dir>/<library id>/`|`{"id": "<uuid>", "db": "mac"}`|
+
+- The data dir is `CLIPVAULT_DATA_DIR`, else `libraries/` in the config folder. Env only, like
+  the config folder: a run that looked elsewhere wouldn't find the library's database.
+- The library ID is a UUID in `.clipvault-id` in the root, written by `record_mode(root, "mac")`
+  (only when the root exists; never its parents). Resolving a store writes nothing.
+- `disk_state()`: `present`, `missing` (no root), and in Mac mode `foreign` (another ID) or
+  `unidentified` (no ID file). Only `present` lets anything read or change the library's files
+  (gotchas §18). A missing ID file is never written back on its own: clipvault can't tell this
+  library's disk from another one mounted at the same path.
+- ⚠️ A Mac-mode database that isn't there is refused (`StoreError`), never created: an empty one
+  would sync against the disk and lose the history. A malformed `"libraries"` entry is a
+  `ConfigError`, never disk mode, and a disk-mode root whose ID is a Mac-mode library's under
+  another path (macOS mounted the disk as "Name 1") is refused: either would split the
+  library's history between two databases.
+- `record_mode` only records the mode: copying the database between the two places is its caller's job.
 
 ## Identity: the match key
 

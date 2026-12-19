@@ -27,11 +27,14 @@ def load_fixture(name: str) -> list[dict]:
 
 @pytest.fixture(autouse=True)
 def private_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """clipvault's config folder (password, sessions, hosts) inside the test's tmp dir: no
-    test may read or write the real ~/Library/Application Support/clipvault."""
+    """clipvault's config folder (password, sessions, hosts) and data folder (databases kept on
+    the Mac) inside the test's tmp dir: no test may read or write the real
+    ~/Library/Application Support/clipvault."""
     folder = tmp_path / "config"
     monkeypatch.setenv("CLIPVAULT_CONFIG_DIR", str(folder))
     monkeypatch.delenv("CLIPVAULT_HOSTS", raising=False)
+    # Libraries keeping their database on the Mac keep it here, not under the real folder.
+    monkeypatch.setenv("CLIPVAULT_DATA_DIR", str(tmp_path / "mac-data"))
     return folder
 
 

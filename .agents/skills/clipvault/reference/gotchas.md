@@ -8,10 +8,10 @@ docs cite `§N`); add new ones at the end.
 - Nothing may create a missing target's parents: a stray folder at the mount point makes macOS
   mount the real disk under another name ("Name 1"). Downloads and merges create only
   `_incoming/` and their own folder, never with `parents=True`, so a missing target fails the job.
-  ⚠️ `_finish` (`root / trip`) and the thumbnail cache (`.clipvault-cache/thumbs/`) do use
-  `parents=True` and rely on the root check below having just passed.
-- The loop checks `root.is_dir()` before each poll and doesn't sync a missing root, which would
-  otherwise mark every video `missing`. The indexer skips a pass while the disk is gone.
+  ⚠️ `_finish` (`root / trip`) and the thumbnail cache (`.clipvault-cache/thumbs/` in disk
+  mode) do use `parents=True` and rely on the root check below having just passed.
+- The loop checks `store.disk_state()` before each poll and doesn't sync a missing root, which
+  would otherwise mark every video `missing`. The indexer skips a pass while the disk is gone.
 → `pipeline.md`, `db.md`
 
 ## 2. A name match isn't always the same video
@@ -117,3 +117,13 @@ the engine while holding its lock, so that would deadlock. It reads `_plan`, a f
 `lanes.Plan` the manager swaps whole after each change (`_replan`), and site keys from the
 jobs' URLs. Anything new the picker needs goes into the plan. → `downloads.md`
 
+## 18. With the database on the Mac, the disk at the root may not be this library's
+
+In Mac mode the database stays put while disks come and go, so whatever is mounted at the root's
+path could be another library (or a fresh disk with the same name). Syncing against it would
+mark every video missing and record its files as this library's; a rename, trash or download
+would change another library. So every read or write of the library's files waits for
+`LibraryStore.disk_ready()`: the root there **and** its `.clipvault-id` equal to the configured
+ID (the pipeline loop, the indexer, `Library` actions, downloads' `Job.blocked` and imports).
+Never build a database, lock or cache path from `root / ...`: take it from the store.
+→ `db.md`

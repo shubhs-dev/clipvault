@@ -12,6 +12,7 @@ from conftest import needs
 from clipvault import core, index
 from clipvault.db import LibraryDB, Video
 from clipvault.library import Library
+from clipvault.store import CACHE_DIR
 
 
 @needs("ffmpeg")
@@ -52,7 +53,7 @@ def test_an_unreadable_file_gets_nothing(tmp_path):
 
 def test_the_cache_is_named_by_size_and_mtime_not_path(tmp_path):
     thumb, strip = index.cache_paths(tmp_path, 1000, 12.5)
-    assert thumb.parent == tmp_path / index.CACHE_DIR / "thumbs"
+    assert thumb.parent == tmp_path / "thumbs"
     assert strip.name == thumb.stem + f"-strip{index.STRIP_FRAMES}.jpg"
     assert index.cache_paths(tmp_path, 1000, 12.5) == (thumb, strip)
     assert index.cache_paths(tmp_path, 1001, 12.5)[0] != thumb
@@ -92,14 +93,15 @@ def test_prepare_stores_the_fingerprint_and_a_rename_keeps_the_images(tmp_path, 
         assert row is not None and lib.prepare(row)
         row = db.get("Lakes/Alice - Day 1 - Lakes.mp4")
         assert row is not None and row.fingerprint
-        assert not index.needs(row, index.cached_names(root))
+        cache = root / CACHE_DIR
+        assert not index.needs(row, index.cached_names(cache))
         # Filed elsewhere under a new name: same size and mtime, so nothing to redo.
         moved = root / "Peaks" / "Alice - Day 1 - Peaks.mp4"
         moved.parent.mkdir()
         video.rename(moved)
         db.move(row.path, "Peaks/Alice - Day 1 - Peaks.mp4")
         moved_row = db.get("Peaks/Alice - Day 1 - Peaks.mp4")
-        assert moved_row is not None and not index.needs(moved_row, index.cached_names(root))
+        assert moved_row is not None and not index.needs(moved_row, index.cached_names(cache))
         assert lib.thumbnail("Peaks/Alice - Day 1 - Peaks.mp4")[:2] == b"\xff\xd8"
 
 

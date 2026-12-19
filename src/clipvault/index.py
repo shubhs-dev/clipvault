@@ -5,8 +5,8 @@ and each frame it lands on goes both into the hover filmstrip (side by side, one
 shrunk to 9x8 greyscale, into the fingerprint (core.dhash); one more seek, a tenth of the
 way in, is the thumbnail. A fast seek costs the same however long the video is.
 
-Images are cached in `.clipvault-cache/thumbs/` under a key made from the file's size and
-modified time, not its path: renaming or filing a video keeps its images, and a re-encode
+Images are cached in `thumbs/` in the library's cache folder (`.clipvault-cache/` in the root,
+or `cache/` in its Mac folder: store.py) under a key made from the file's size and modified time, not its path: renaming or filing a video keeps its images, and a re-encode
 (new size and mtime) gets fresh ones. prune_cache() drops the images no video has any more.
 
 The Indexer is the web page's background worker: it walks every video still missing
@@ -30,7 +30,8 @@ from toolboxcli._common.console import warn
 from toolboxcli._common.tooling import detached_kwargs
 
 from clipvault import core
-from clipvault.db import CACHE_DIR, Video
+from clipvault.db import Video
+from clipvault.store import LibraryStore
 
 THUMB_WIDTH = 480
 STRIP_FRAMES = core.FP_FRAMES       # the filmstrip's frames are the fingerprint's
@@ -40,8 +41,9 @@ IDLE_SECONDS = 30                   # how long the Indexer rests once everything
 _FRAME_BYTES = core.FP_WIDTH * core.FP_HEIGHT
 
 
-def thumbs_dir(root: Path) -> Path:
-    return root / CACHE_DIR / "thumbs"
+def thumbs_dir(cache: Path) -> Path:
+    """The images' folder in a library's cache folder (LibraryStore.cache_dir)."""
+    return cache / "thumbs"
 
 
 def cache_key(size: int, mtime: float) -> str:
@@ -49,10 +51,10 @@ def cache_key(size: int, mtime: float) -> str:
     return hashlib.sha1(f"{size}\0{mtime:.6f}".encode()).hexdigest()
 
 
-def cache_paths(root: Path, size: int, mtime: float) -> tuple[Path, Path]:
-    """(thumbnail, filmstrip) for a file with this size and mtime."""
+def cache_paths(cache: Path, size: int, mtime: float) -> tuple[Path, Path]:
+    """(thumbnail, filmstrip) in the cache folder *cache* for a file with this size and mtime."""
     key = cache_key(size, mtime)
-    folder = thumbs_dir(root)
+    folder = thumbs_dir(cache)
     return folder / f"{key}.jpg", folder / f"{key}-strip{STRIP_FRAMES}.jpg"
 
 
@@ -266,9 +268,9 @@ def _render_slowly(file: Path, duration: float, thumb: Path | None, strip: Path 
 
 # ── what's missing, and making it ─────────────────────────────────────
 
-def cached_names(root: Path) -> set[str]:
+def cached_names(cache: Path) -> set[str]:
     try:
-        return set(os.listdir(thumbs_dir(root)))
+        return set(os.listdir(thumbs_dir(cache)))
     except OSError:
         return set()
 
@@ -282,7 +284,7 @@ def needs(video: Video, cached: set[str]) -> bool:
     return video.duration > 0 and (strip.name not in cached or not video.fingerprint)
 
 
-def prune_cache(root: Path, videos: list[Video]) -> tuple[int, int]:
+def prune_cache(cache: Path, videos: list[Video]) -> tuple[int, int]:
     """Delete the cached images no video has any more (deleted, re-encoded, or named by an
     older clipvault after the file's path). Returns (files, bytes) removed."""
     keep: set[str] = set()
@@ -290,8 +292,8 @@ def prune_cache(root: Path, videos: list[Video]) -> tuple[int, int]:
         thumb, strip = cache_paths(Path(), v.size, v.mtime)
         keep.update((thumb.name, strip.name))
     removed, freed = 0, 0
-    folder = thumbs_dir(root)
-    for name in cached_names(root):
+    folder = thumbs_dir(cache)
+    for name in cached_names(cache):
         if name in keep or name.startswith(".") or not name.endswith(".jpg"):
             continue
         try:
@@ -303,10 +305,10 @@ def prune_cache(root: Path, videos: list[Video]) -> tuple[int, int]:
     return removed, freed
 
 
-def cache_size(root: Path) -> int:
+def cache_size(cache: Path) -> int:
     """Bytes the cached images take."""
     try:
-        entries = list(os.scandir(thumbs_dir(root)))
+        entries = list(os.scandir(thumbs_dir(cache)))
     except OSError:
         return 0
     total = 0
@@ -327,10 +329,11 @@ class Indexer:
     A daemon thread, stopped with stop(): quitting kills the ffmpeg it's running rather
     than wait for it, and Python never waits for the thread itself."""
 
-    def __init__(self, root: Path, videos: Callable[[], list[Video]],
+    def __init__(self, root: Path | LibraryStore, videos: Callable[[], list[Video]],
                  prepare: Callable[[Video, Runner], bool],
                  on_change: Callable[[], None] | None = None) -> None:
-        self.root = root
+        self.store = root if isinstance(root, LibraryStore) else LibraryStore.for_root(root)
+        self.root = self.store.root
         self._videos = videos
         self._prepare = prepare
         self._on_change = on_change
@@ -367,7 +370,7 @@ class Indexer:
             return {"total": self.total, "done": self.done, "current": self.current}
 
     def pending(self) -> list[Video]:
-        cached = cached_names(self.root)
+        cached = cached_names(self.store.cache_dir)
         return [v for v in self._videos()
                 if needs(v, cached) and (v.path, v.size, v.mtime) not in self._failed]
 
@@ -381,8 +384,9 @@ class Indexer:
     def _loop(self) -> None:
         while not self._stop.is_set():
             try:
-                # An unplugged library disk: every file would fail; wait for it instead.
-                todo = self.pending() if self.root.is_dir() else []
+                # An unplugged library disk (or, for a database on the Mac, another
+                # library's): every file would fail or be the wrong one; wait instead.
+                todo = self.pending() if self.store.disk_ready() else []
                 if todo:
                     self._set(total=len(todo), done=0)
                     for video in todo:
@@ -396,7 +400,7 @@ class Indexer:
                         with self._lock:
                             self.done += 1
                     if not self._stop.is_set():
-                        prune_cache(self.root, self._videos())
+                        prune_cache(self.store.cache_dir, self._videos())
                 self._set(total=0, done=0, current="")
             except Exception as exc:              # noqa: BLE001 — a closed database on
                 if self._stop.is_set():           # the way out; anything else is said

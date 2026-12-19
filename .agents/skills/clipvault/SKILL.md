@@ -15,7 +15,7 @@ file for the area you're changing before you change it.
 |---|---|
 |**`reference/gotchas.md`**|**Before touching the library disk, file moves, locks, subprocesses or file-name handling.** Numbered landmines|
 |`reference/pipeline.md`|The shape (one process, localhost), the encode/sort loop, filename tags, encoder choice, bit depth, subtitles, `-A`, queries, `PipelineStatus`|
-|`reference/db.md`|`.clipvault.db`: match keys, schema versions and migrations, `sync_library`, `_incoming/`, ignore markers (including the old `.vidlib-ignore`)|
+|`reference/db.md`|`.clipvault.db` and where it lives (disk or Mac, `store.py`): match keys, schema versions and migrations, `sync_library`, `_incoming/`, ignore markers (including the old `.vidlib-ignore`)|
 |`reference/naming-and-parts.md`|Turning a page title into `People - Title - Collection`; finding and merging parts|
 |`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c), `downloads.py` (the queue, `move_file`, download-only mode) and `pacing.py` (how many at once, the speed cap)|
 |`reference/web.md`|`server.py` (FastAPI, Host/Origin/JSON checks, SSE, port fallback), the login (`auth.py`, `config.py`), the built app and its routes, `LibraryLock`|
@@ -29,7 +29,8 @@ clipvault <library>  ──► clipvault/cli.py:main()    argparse; docstring = 
    web thread:     uvicorn + FastAPI on 127.0.0.1 (server.py; serves data/app/, the built React app), behind a login
                    (auth.py); handlers in its thread pool; Server-Sent Events
    worker threads: yt-dlp (+ aria2c) downloads (fetcher.py, downloads.py)
-   one SQLite file in the library root: .clipvault.db  (db.py)
+   one SQLite file per library (db.py): .clipvault.db in the library root, or with lock and cache
+                   in the library's folder on the Mac (store.py; config.json says which)
    merges: python -m toolboxcli.concatvid.cli          (never imported)
 ```
 
@@ -41,13 +42,18 @@ remains (`reference/db.md`).
 - **Trash, never delete.** Removal goes through `toolboxcli._common.trash.move_to_trash`.
 - **The library disk can vanish.** Never create a missing target's parents; don't sync a missing
   root (gotchas §1).
-- **One lock per library.** `LibraryLock` holds `.clipvault.lock` for every run that writes (`reference/web.md`).
+- **One lock per library.** `LibraryLock` holds the library's lock file (`.clipvault.lock`, or
+  `clipvault.lock` in its Mac folder) for every run that writes (`reference/web.md`).
+- **A Mac-mode library touches only its own disk.** Paths to the database, lock and cache come
+  from its `LibraryStore`, never `root / ...`; its files only while `disk_ready()` (gotchas §18).
 - **The page asks the server.** The app holds no naming logic; the Host/Origin/JSON checks in
   `server.py` stay (`reference/web.md`).
 - **The login applies everywhere, localhost included.** Behind `tailscale serve` every request
   comes from 127.0.0.1; never trust the peer address (gotchas §13).
 - **The module docstring of `cli.py` is `--help`.** Keep it accurate; every flag has a short and a
   long form.
-- **Configurable paths follow flag → env var → default** (`CLIPVAULT_GPU`, `CLIPVAULT_LIBRARY`).
+- **Configurable paths follow flag → env var → default** (`CLIPVAULT_GPU`, `CLIPVAULT_LIBRARY`;
+  the config and data folders, `CLIPVAULT_CONFIG_DIR` and `CLIPVAULT_DATA_DIR`, have no flag:
+  every run on a library has to find the same ones).
 - **Package data through `importlib.resources`,** never `__file__`.
 - **Toolbox changes need a pin bump** (root `AGENTS.md`).
