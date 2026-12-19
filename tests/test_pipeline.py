@@ -133,7 +133,7 @@ def test_moving_a_file_over_http(server):
     assert _call(srv, "POST", "/api/pipeline/move", {"file": "a.mp4", "to": "x"})[0] == 400
 
 
-def test_download_only_has_no_pipeline(server):
+def test_a_server_without_a_pipeline_has_none_to_ask(server):
     srv = server(None)
     assert _call(srv, "GET", "/api/state")[1]["pipeline"] is None
     assert _call(srv, "POST", "/api/pipeline/pause", {})[0] == 409

@@ -35,13 +35,7 @@ export function EncodingPage() {
   let body
   if (pipeline === undefined) body = <Skeleton className="h-32 w-full" />
   else if (pipeline === null)
-    body = (
-      <EmptyState
-        icon={CircleSlash}
-        title="Download-only mode"
-        description="Nothing is encoded in download-only mode: downloads wait in their folder until they're moved into the library."
-      />
-    )
+    body = <EmptyState icon={CircleSlash} title="No encoder" description="This clipvault isn't running an encoder." />
   else {
     const counts: Record<EncodingTab, number | undefined> = {
       now: undefined,

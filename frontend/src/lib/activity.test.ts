@@ -30,7 +30,6 @@ const encoding = (over: Partial<Pipeline> = {}): Pipeline =>
 
 const state = (overall: Partial<Overall> = {}, p: Pipeline | null = pipeline()): State => ({
   version: 1,
-  mode: 'library',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',
@@ -65,7 +64,7 @@ describe('downloadActivity', () => {
 })
 
 describe('encodingActivity', () => {
-  it('is null in download-only mode and while just watching', () => {
+  it('is null without a pipeline and while just watching', () => {
     expect(encodingActivity(state({}, null))).toBeNull()
     expect(encodingActivity(state())).toBeNull()
   })
@@ -108,8 +107,8 @@ describe('batchPercent and the tab title', () => {
     expect(tabTitle(state({ running: 1, percent: 12.4 }, encoding()))).toBe('lib · 12%')
   })
 
-  it('names the library, or clipvault in download-only mode', () => {
+  it('names the library, or clipvault without a name', () => {
     expect(tabTitle({ ...state(), library_name: 'Movies' })).toBe('Movies')
-    expect(tabTitle({ ...state(), mode: 'download-only' })).toBe('clipvault')
+    expect(tabTitle({ ...state(), library_name: '' })).toBe('clipvault')
   })
 })

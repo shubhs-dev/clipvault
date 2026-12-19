@@ -8,6 +8,8 @@ docs cite `§N`); add new ones at the end.
 - Nothing may create a missing target's parents: a stray folder at the mount point makes macOS
   mount the real disk under another name ("Name 1"). Downloads and merges create only
   `_incoming/` and their own folder, never with `parents=True`, so a missing target fails the job.
+  The one folder made with parents is a library's Mac download folder (inside the user's home,
+  on the Mac's own disk, §21).
   ⚠️ `_finish` (`root / trip`) and the thumbnail cache (`.clipvault-cache/thumbs/` in disk
   mode) do use `parents=True` and rely on the root check below having just passed.
 - The loop checks `store.disk_state()` before each poll and doesn't sync a missing root, which
@@ -158,3 +160,15 @@ Every job folder carries a `.clipvault-job` marker (url_key + the row's `token`)
 before every start and resume: another download's folder goes to the Trash first, never
 taken. Keeping the disk's copy trashes the dropped downloads' folders too. An unmarked folder
 predates markers and is adopted. → `downloads.md`, `db.md`
+
+## 21. A job's folder is chosen when it starts, and downloads from a Mac folder never move themselves
+
+A download's `_incoming/<id>/` is under the library root only while the disk is `present` at
+its start; away, it's under the library's Mac download folder (`DownloadManager._place`). A job
+keeps its base for life: a root job whose disk then goes fails rather than starting over in the
+Mac folder (its partial stays; the hold takes over, `downloads.md`), and a Mac-folder job
+carries on there after the disk returns. Its finished file waits there (`downloaded`) until
+"Move into library": moving it unasked would write to a disk that may be another library's
+(§18) with no one watching. The download folder must stay clear of the library, the Mac data
+folder and every other library's folder, because job folders and their markers (§20) are keyed
+by download id alone. → `downloads.md`

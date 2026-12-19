@@ -62,7 +62,7 @@ from clipvault.backup import Keeper, storage_state
 from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager, check_limit, url_key
 from clipvault.index import Indexer
-from clipvault.library import Library, LibraryError
+from clipvault.library import DiskAway, Library, LibraryError
 from clipvault.status import DiskMeter, PipelineStatus
 from clipvault.update import current_version
 
@@ -927,7 +927,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
 
     def pipeline() -> PipelineStatus:
         if srv.pipeline is None:
-            raise ApiError(HTTPStatus.CONFLICT, "nothing is encoded in download-only mode")
+            raise ApiError(HTTPStatus.CONFLICT, "there is no pipeline to ask")
         return srv.pipeline
 
     @api.post("/api/pipeline/pause", response_model=schemas.OkOut)
@@ -1009,6 +1009,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         """One frame at the file's own resolution, for comparing copies by eye."""
         try:
             data = lib.frame(lib.resolve(path, video_id), at)
+        except DiskAway as exc:
+            raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
         except LibraryError as exc:
             raise ApiError(HTTPStatus.NOT_FOUND, str(exc)) from exc
         return Response(data, media_type="image/jpeg")
@@ -1021,6 +1023,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         seek: what Play becomes off the Mac. Only files the library knows."""
         try:
             file, filename = lib.file(lib.resolve(path, video_id))
+        except DiskAway as exc:
+            raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
         except LibraryError as exc:
             raise ApiError(HTTPStatus.NOT_FOUND, str(exc)) from exc
         return FileResponse(file, filename=filename, content_disposition_type="inline")
@@ -1212,17 +1216,15 @@ class ClipvaultServer:
             manager.set_site_max(*config.site_max(self.auth.folder))
         except config.ConfigError:
             pass   # reported above
-        self.pipeline = pipeline   # None in download-only mode
-        # The library's disk, and the download folder's when it's elsewhere.
-        folders = [("Downloads", manager.target)] if manager.download_only else [
-            (manager.library.name or str(manager.library), manager.library),
-            ("Downloads", manager.target)]
+        self.pipeline = pipeline   # None only in tests
+        # The library's disk, and the Mac download folder's (when it has one).
         limits: core.DiskWarn | None = None
         try:
             limits = config.disk_warn(self.auth.folder)
         except config.ConfigError:
             pass   # an unreadable config.json is reported where it matters
-        self.disk = DiskMeter(folders, limits)
+        self.disk = DiskMeter(self._disk_folders, limits)
+        manager.folder_changed = self.disk.refresh
         self.library = Library(manager.library, manager.db, manager.lock, pipeline,
                                store=manager.store)
         try:
@@ -1239,6 +1241,15 @@ class ClipvaultServer:
         self.app = create_app(self)
         self._uvicorn: uvicorn.Server | None = None
         self._thread: threading.Thread | None = None
+
+    def _disk_folders(self) -> list[tuple[str, Path]]:
+        """What the disk meter measures: the library's disk and, when it has one, the Mac
+        download folder (DiskMeter.refresh after changing it)."""
+        manager = self.manager
+        folders = [(manager.library.name or str(manager.library), manager.library)]
+        if manager.folder is not None:
+            folders.append(("Downloads on this Mac", manager.folder))
+        return folders
 
     @property
     def port(self) -> int:

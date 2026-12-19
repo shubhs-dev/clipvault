@@ -11,7 +11,7 @@ FOLDER gets:
              item, one new file in the root for the pipeline to encode, and downloads in
              several states (finished, failed, cancelled, waiting to be named, waiting to go
              into the library)
-  downloads/ where download-only mode (-X) saves
+  downloads/ a folder for trying a library's Mac download folder (Settings → Storage)
   config/    a throwaway CLIPVAULT_CONFIG_DIR with the password set (never the real one)
   bin/       a fake yt-dlp (titles and "downloads" come from here, never the network) and a
              stand-in aria2c
@@ -244,8 +244,6 @@ Made a dev library in {folder} ({time.monotonic() - started:.0f} s).
 Start clipvault on it (in the repo; the fake yt-dlp comes first on PATH):
 
   {env} uv run clipvault -b '{root}'
-
-  Download-only mode instead:  … uv run clipvault -b -X '{folder / "downloads"}' '{root}'
 
 Then the React app:  cd frontend && pnpm run dev   →  http://localhost:5173
 (or, after pnpm run build, the page clipvault serves itself: http://127.0.0.1:8642)

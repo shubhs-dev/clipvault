@@ -26,7 +26,6 @@ const ENCODING: Pipeline = {
 
 const state = (overall: Partial<Overall> = {}, pipeline: Pipeline | null = null, over: Partial<State> = {}): State => ({
   version: 1,
-  mode: 'library',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',
@@ -93,13 +92,10 @@ describe('the sidebar nav', () => {
   const menuLinks = async () =>
     (await screen.findAllByRole('link')).filter((a) => a.dataset.sidebar === 'menu-button').map((a) => a.textContent)
 
-  it('lists Add, then the pages in order and Settings, without Encoding in download-only mode', async () => {
+  it('lists Add, then the pages in order and Settings', async () => {
     const { queryClient } = renderWithRouter(<AppSidebar />)
     await apply(queryClient, state())
     expect(await menuLinks()).toEqual(['Add', 'Downloads', 'Encoding', 'Library', 'Review', 'Settings'])
-
-    await apply(queryClient, state({}, null, { mode: 'download-only' }))
-    expect(await menuLinks()).toEqual(['Add', 'Downloads', 'Library', 'Review', 'Settings'])
   })
 
   it("opens a page's tabs as links to ?tab=, with counts, hiding Needs a name while empty", async () => {
@@ -139,14 +135,14 @@ describe('the sidebar nav', () => {
 })
 
 describe('the bottom nav', () => {
-  it('lists the pages, without Encoding in download-only mode', async () => {
+  it('lists the pages', async () => {
     const { queryClient } = renderWithRouter(<BottomNav />)
-    await apply(queryClient, state({}, null, { mode: 'download-only' }))
+    await apply(queryClient, state())
     const nav = await screen.findByRole('navigation', { name: 'Pages' })
     expect(
       within(nav)
         .getAllByRole('link')
         .map((a) => a.textContent),
-    ).toEqual(['Add', 'Downloads', 'Library', 'Review'])
+    ).toEqual(['Add', 'Downloads', 'Encoding', 'Library', 'Review'])
   })
 })

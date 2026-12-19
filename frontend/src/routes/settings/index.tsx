@@ -1,7 +1,5 @@
 import { useSearch } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import type { State } from '@/api/models'
-import { useLiveSelect } from '@/api/queries'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { PageTabs } from '@/components/page-tabs'
 import { TabsContent } from '@/components/ui/tabs'
@@ -16,8 +14,6 @@ import { ExtensionCard } from './extension-card'
 import { NamingCard } from './naming-card'
 import { SiteMaxCard } from './site-max-card'
 
-const isDownloadOnly = (s: State) => s.mode === 'download-only'
-
 /**
  * Everything that can be set, in tabs, a card for each subject. What isn't marked as this
  * browser's own is kept on the server, so it's the same on every device. Settings used in the
@@ -26,7 +22,6 @@ const isDownloadOnly = (s: State) => s.mode === 'download-only'
  */
 export function SettingsPage() {
   const { tab } = useSearch({ strict: false }) as { tab?: string }
-  const downloadOnly = useLiveSelect(isDownloadOnly)
   const open = SETTINGS_TABS.find((t) => t === tab) ?? 'general'
 
   const cards: Record<SettingsTab, ReactNode> = {
@@ -38,7 +33,7 @@ export function SettingsPage() {
     ),
     library: (
       <>
-        {!downloadOnly && <CopiesCard />}
+        <CopiesCard />
         <DiskCard />
       </>
     ),

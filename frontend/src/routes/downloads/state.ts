@@ -2,8 +2,8 @@
 import type { DownloadRow, State } from '@/api/models'
 
 export interface Groups {
-  downloadOnly: boolean
-  target: string
+  /** The library's Mac download folder, if it has one: what waits there is moved in by hand. */
+  downloadFolder: string | null
   naming: number[]
   active: number[]
   waiting: number[]
@@ -28,8 +28,7 @@ export interface SiteGroup {
  * row renders itself from its own cache entry. */
 export function groupDownloads(state: State): Groups {
   const groups: Groups = {
-    downloadOnly: state.mode === 'download-only',
-    target: state.target,
+    downloadFolder: state.download_folder ?? null,
     naming: [],
     active: [],
     waiting: [],

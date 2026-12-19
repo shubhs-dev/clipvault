@@ -92,7 +92,7 @@ describe('the Settings page', () => {
     const user = userEvent.setup()
     const { queryClient } = renderWithRouter(<SettingsPage />)
     const pace = { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null, site_max: 3, site_maxes: {} }
-    queryClient.setQueryData(keys.state, { mode: 'library', copy_preference: 'quality', pace, auto_retry: true })
+    queryClient.setQueryData(keys.state, { copy_preference: 'quality', pace, auto_retry: true })
     expect(await screen.findByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('Appearance')).toBeInTheDocument()
     for (const [tab, shown] of [

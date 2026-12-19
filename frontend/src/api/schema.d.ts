@@ -2709,17 +2709,20 @@ export interface components {
         State: {
             /** Version */
             version: number;
-            /**
-             * Mode
-             * @enum {string}
-             */
-            mode: "library" | "download-only";
             /** Library */
             library: string;
             /** Library Name */
             library_name: string;
             /** Target */
             target: string;
+            /**
+             * Library Disk
+             * @default present
+             * @enum {string}
+             */
+            library_disk?: "present" | "missing" | "foreign" | "unidentified";
+            /** Download Folder */
+            download_folder?: string | null;
             /** Downloads */
             downloads: components["schemas"]["DownloadRow"][];
             overall: components["schemas"]["Overall"];

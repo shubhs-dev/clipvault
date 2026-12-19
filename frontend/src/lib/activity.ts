@@ -55,7 +55,7 @@ export interface EncodingActivity {
   problem: boolean
 }
 
-/** The encoder at a glance; null in download-only mode, and when it's just watching. */
+/** The encoder at a glance; null when it's just watching. */
 export function encodingActivity(state: State): EncodingActivity | null {
   const p = state.pipeline
   if (!p) return null
@@ -74,10 +74,9 @@ export function encodingActivity(state: State): EncodingActivity | null {
   return { percent: null, line: waiting, problem: p.state === 'disk_missing' }
 }
 
-/** The tab's title: the library's name (clipvault in download-only mode, which has no library),
- * with the download or encode percent while one runs. */
+/** The tab's title: the library's name, with the download or encode percent while one runs. */
 export function tabTitle(state: State): string {
-  const name = (state.mode === 'download-only' ? '' : state.library_name) || 'clipvault'
+  const name = state.library_name || 'clipvault'
   const downloads = state.overall.running > 0 ? Math.round(state.overall.percent) : null
   if (downloads !== null) return `${name} · ${downloads}%`
   const encoding = state.pipeline ? batchPercent(state.pipeline) : null

@@ -90,9 +90,9 @@ function NavSettings() {
   )
 }
 
-const libraryOf = (s: State) => ({ downloadOnly: s.mode === 'download-only', name: s.library_name, target: s.target })
+const libraryOf = (s: State) => ({ name: s.library_name, target: s.target })
 
-/** Which library this is (or download-only mode), and whether live updates are arriving. */
+/** Which library this is, and whether live updates are arriving. */
 function LibraryStatus() {
   const library = useLiveSelect(libraryOf)
   const connected = useConnected()
@@ -120,16 +120,12 @@ function LibraryStatus() {
         </div>
         <div className="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
           <span className="truncate font-semibold">clipvault</span>
-          <span className="text-muted-foreground truncate text-xs">
-            {library ? (library.downloadOnly ? 'download only' : library.name) : '…'}
-          </span>
+          <span className="text-muted-foreground truncate text-xs">{library ? library.name : '…'}</span>
         </div>
       </div>
     </Hint>
   )
 }
-
-const isDownloadOnly = (s: State) => s.mode === 'download-only'
 
 const downloadCounts = (s: State): Record<DownloadTab, number> => {
   const g = groupDownloads(s)
@@ -144,13 +140,11 @@ const downloadCounts = (s: State): Record<DownloadTab, number> => {
 const encodingCounts = (s: State): Partial<Record<EncodingTab, number>> =>
   s.pipeline ? { merges: s.pipeline.merges.length, results: s.pipeline.recent.length } : {}
 
-/** Add, then the pages. Downloads, Encoding, Library and Settings open (by their chevron) to show their tabs; no Encoding in
- * download-only mode. */
+/** Add, then the pages. Downloads, Encoding, Library and Settings open (by their chevron) to show their tabs. */
 export function NavMain() {
   const { pathname, search } = useLocation()
   const tab = (search as { tab?: string }).tab
   const view = (search as { view?: string }).view ?? 'all'
-  const downloadOnly = useLiveSelect(isDownloadOnly)
   const reviewCount = useReviewCount() ?? 0
   const downloads = useLiveSelect(downloadCounts)
   const encoding = useLiveSelect(encodingCounts) ?? {}
@@ -204,22 +198,20 @@ export function NavMain() {
                 link: <Link to="/downloads" search={{ tab: t }} />,
               }))}
             />
-            {!downloadOnly && (
-              <NavItem
-                label="Encoding"
-                icon={Cpu}
-                active={onEncoding}
-                link={<Link to="/encoding" />}
-                summary={<EncodingSummary />}
-                sub={ENCODING_TABS.map((t) => ({
-                  key: t,
-                  label: ENCODING_TAB_LABEL[t],
-                  count: encoding[t],
-                  active: onEncoding && (tab ?? 'now') === t,
-                  link: <Link to="/encoding" search={{ tab: t }} />,
-                }))}
-              />
-            )}
+            <NavItem
+              label="Encoding"
+              icon={Cpu}
+              active={onEncoding}
+              link={<Link to="/encoding" />}
+              summary={<EncodingSummary />}
+              sub={ENCODING_TABS.map((t) => ({
+                key: t,
+                label: ENCODING_TAB_LABEL[t],
+                count: encoding[t],
+                active: onEncoding && (tab ?? 'now') === t,
+                link: <Link to="/encoding" search={{ tab: t }} />,
+              }))}
+            />
             <NavItem
               label="Library"
               icon={Film}

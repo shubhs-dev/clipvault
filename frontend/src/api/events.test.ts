@@ -42,7 +42,6 @@ const row = (id: number, percent: number): DownloadRow => ({
 
 const state = (downloads: DownloadRow[], review = 0): State => ({
   version: 1,
-  mode: 'library',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',

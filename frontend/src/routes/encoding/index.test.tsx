@@ -38,7 +38,6 @@ const pipeline = (over: Partial<Pipeline> = {}): Pipeline => ({
 
 const state = (p: Pipeline | null): State => ({
   version: 1,
-  mode: p ? 'library' : 'download-only',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',
@@ -86,9 +85,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('the Encoding page', () => {
-  it('says there is no encoding in download-only mode', async () => {
+  it('says there is no encoder when the server has no pipeline', async () => {
     await renderPage(state(null))
-    expect(screen.getByText(/Nothing is encoded in download-only mode/)).toBeInTheDocument()
+    expect(screen.getByText(/This clipvault isn't running an encoder/)).toBeInTheDocument()
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
   })
 

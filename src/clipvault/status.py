@@ -313,19 +313,30 @@ DISK_SAMPLE_EVERY = 30.0   # seconds: free space changes slowly, and the state i
 
 
 class DiskMeter:
-    """Used and free space on the disks clipvault writes to: the library's, and the download
-    folder's when it's on another disk (download-only mode has only that one). Sampled at most
-    every DISK_SAMPLE_EVERY seconds, whatever asks. A disk that can't be read (unplugged) is left
+    """Used and free space on the disks clipvault writes to: the library's, and the Mac
+    download folder's when the library has one (one entry per device). Sampled at most every
+    DISK_SAMPLE_EVERY seconds, whatever asks (`refresh` makes the next ask sample again). A disk that can't be read (unplugged) is left
     out: that's the pipeline's `disk_missing`, not low space."""
 
-    def __init__(self, folders: list[tuple[str, Path]], warn: core.DiskWarn | None = None,
+    def __init__(self, folders: list[tuple[str, Path]] | Callable[[], list[tuple[str, Path]]],
+                 warn: core.DiskWarn | None = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
-        self.folders = folders
+        self._folders = folders
         self.warn = warn or core.DiskWarn()
         self._clock = clock
         self._lock = threading.Lock()
         self._sampled: float | None = None
         self._disks: list[dict[str, Any]] = []
+
+    @property
+    def folders(self) -> list[tuple[str, Path]]:
+        """What it measures now (a callable's answer is asked each sample)."""
+        return self._folders() if callable(self._folders) else self._folders
+
+    def refresh(self) -> None:
+        """Sample again at the next snapshot (the folders changed)."""
+        with self._lock:
+            self._sampled = None
 
     def set_warn(self, warn: core.DiskWarn) -> None:
         with self._lock:

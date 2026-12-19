@@ -52,9 +52,48 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
                                 paused
 ```
 
-- Jobs run in `<target>/_incoming/<id>/`. In library mode a finished file moves straight into the
-  root (`imported`); in download-only mode (`-X DIR`) into DIR (`downloaded`) until
-  `import_waiting()` moves it.
+- Jobs run in `<base>/_incoming/<id>/`; the base is chosen when the job starts (`_place`, the
+  job's `blocked` hook, so again on each restart) and kept for the download's life:
+
+  |When the job starts|Base|Finished file|
+  |---|---|---|
+  |its Mac folder already holds its files (marker names it, files inside)|the Mac download folder|`downloaded`, in the folder|
+  |it started in the root this run|the root; fails as before if the disk is away (a retry fails again until it's back)|`imported`, in the root|
+  |the disk is `present`|the root|`imported`|
+  |the disk is away, the library has a Mac download folder|the folder (made with parents)|`downloaded`|
+  |away, no folder|nothing: the job fails with `disk_problem`; normally never reached: `HOLD_DISK_AWAY`|—|
+
+  `import_waiting()` ("Move into library", `POST /api/downloads/import`) moves `downloaded` files
+  into the root with their sidecars (below), with the disk back (`ValueError`, so 409, while away). Nothing moves by itself
+  when the disk returns. A restart finds a Mac-folder job by its marker; a download whose partial
+  files are on an away disk starts afresh in the Mac folder (the root's `_incoming/<id>/` is left
+  alone). The library root's `_incoming/` is `DownloadManager.staging`; `target` is where a
+  download started now would be saved (the Mac folder while away and set, else the root).
+- **Sidecars of a Mac-folder download** (subtitles, thumbnails yt-dlp left): `_deliver` moves
+  only the video into the Mac folder and leaves the rest in the job folder
+  `<folder>/_incoming/<id>/` with its marker, so the grouping needs no row field. `_import` takes
+  them along when the marker names the download (`job_owner`), never overwriting (`move_file`):
+  one that clashes stays, its reason is returned in `import_waiting`'s problems and noted in the
+  row's `error`; the video's move alone decides `imported`. The folder goes when only its marker
+  is left. A download with no sidecars has no job folder after delivery; one delivered before
+  this had its sidecars moved into the Mac folder beside the video, and they stay there.
+- **The Mac download folder** is `"downloads"` in the library's `"libraries"` entry in
+  `config.json` (`store.set_download_folder`/`download_folder`; `DownloadManager.set_download_folder`
+  also releases held downloads). It has no flag or environment variable: the page writes it
+  per library (a flag or one variable can't name two libraries' folders), and a flag would
+  fight the page's value. Validation (`check_download_folder`): absolute (`~/` allowed), inside
+  the user's home and not the home itself, not inside or around the library root, the Mac data
+  folder or the config folder, not overlapping another library's folder (two libraries'
+  `_incoming/<id>/` would collide, and the marker would trash one's partials), not a file.
+  Re-checked on every read (a hand-edited value is a `StoreError`). Only Mac-mode libraries
+  have one (the value survives a switch back to disk mode, unused).
+- **Away without a folder** (`HOLD_DISK_AWAY`, `"disk_away"`): `disk_seen(state)`, called by the
+  pipeline loop each poll (`cli.run`'s `on_disk`) and at `start()`, holds the queue (`hold`) when
+  the library keeps its database on the Mac, its disk isn't `present` and there's no folder, and
+  releases it when either changes. Disk-mode libraries never hold for this. A running root
+  download is stopped by the hold (its partial stays in the root, resumed there when the disk is
+  back). `State` carries `library_disk` (`store.DiskState`), `download_folder`, `target` and
+  `hold`; waiting files are the `downloaded` rows.
 - **`move_file` never overwrites:** a clash leaves the file where it is, `downloaded` with the
   reason in `error`. Across disks it copies to a hidden `.name.clipvault-partial`, checks the size,
   then renames and removes the source.
@@ -86,8 +125,8 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   form's duplicate check, `known`/`active` (the extension) and On the way in. A paused row can
   be cancelled, not removed.
 - **Holding the queue** (`hold(reason)`, `release(reason)`; reasons `backup.HOLD_CONFLICT`
-  while the database's copies disagree and `HOLD_REOPEN` while its connection is reopened,
-  `db.md`). Like pausing everything, without touching the user's pauses: queued downloads
+  while the database's copies disagree, `HOLD_REOPEN` while its connection is reopened
+  (`db.md`), and `HOLD_DISK_AWAY`, above). Like pausing everything, without touching the user's pauses: queued downloads
   leave the engine, running ones are cancelled with their ids in `holding` and `_on_done`
   makes them `queued` again, all of them in `held` (rows stay `queued`, so a quit during a
   hold resumes them next time). `_submit` holds anything queued meanwhile (added, resumed,

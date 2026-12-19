@@ -88,16 +88,17 @@ inline above the videos: they always start at the top of the page.
 no keeper runs: `mode` (`disk`/`mac`), `database` (its path), `backed_up` and `backup_error`
 (the last backup this run), `conflict` (the reason, and `mac`/`disk` `CopyFacts`: schema, row
 counts, last change, which writer and Mac wrote it, when) and `resolving` (a pick being
-carried out). `State.hold` lists why the download queue is held. The page's conflict banner
+carried out). `State.hold` lists why the download queue is held (`db_conflict`, `reopening`, `disk_away`). The page's conflict banner
 calls `Keeper.resolve_conflict(keep)` (`ResolveError` → 409; it blocks up to `RESOLVE_WAIT`,
 then `TimeoutError` while the pipeline's thread is still at it). `db.md` has the rest.
 
 ## Free disk space
 
 `State.disk` holds `disks` (`{label, path, total, used, free, level}`, bytes) and `warn`, the
-limits. `status.DiskMeter` measures the library's folder and the download target
-(`shutil.disk_usage`), one entry per device (`st_dev`), so a target on the library's disk
-shows once and download-only mode shows only the target. It samples at most every
+limits. `status.DiskMeter` measures the library's folder and, when it has one, its Mac download
+folder (`shutil.disk_usage`; `ClipvaultServer._disk_folders`, asked at each sample), one entry
+per device (`st_dev`). With the library's disk away only the Mac folder shows. Setting the folder
+re-measures (`DownloadManager.folder_changed` → `DiskMeter.refresh`). It samples at most every
 `DISK_SAMPLE_EVERY` (30 s), however often the state is asked. A folder it can't read (an
 unplugged disk) is left out: that's the pipeline's `disk_missing`, never "low".
 `core.disk_level` (strict, no I/O) is `low` under `low_percent` or `low_gb` free, whichever comes
@@ -231,4 +232,4 @@ A secondary icon button beside Add in the sidebar (`components/clear-finished.ts
 |encode results (`PipelineStatus.recent`) whose status isn't `failed`|failed results|
 |merges `done`/`stopped`/`discarded` (`PipelineStatus.clear_finished`)|`failed`, `unverified` (its output needs a look), `queued`, `running`|
 
-Download-only mode has no pipeline: only downloads are cleared. The page's counts mirror the server's rules (`CLEARABLE_MERGES` in both): change them together. The per-tab Clear buttons are separate (`/api/downloads/clear`, `/api/pipeline/clear-recent`).
+A server without a pipeline (tests only) clears only downloads. The page's counts mirror the server's rules (`CLEARABLE_MERGES` in both): change them together. The per-tab Clear buttons are separate (`/api/downloads/clear`, `/api/pipeline/clear-recent`).

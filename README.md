@@ -55,7 +55,6 @@ the library — the pipeline is HandBrake encoding and sorting welded into one u
 ```bash
 clipvault /Volumes/Media/Library         # watch, poll every 30s, serve the web page
 clipvault -W                             # just the pipeline, no web page
-clipvault -X ~/Downloads/tmp             # download only, into that folder
 clipvault -I                             # make every preview and fingerprint now
 clipvault . -A ~/Desktop/clip.mp4        # add a video as is: tagged and filed, never encoded
 clipvault -P 9000 -b                     # web page on port 9000, don't open a browser
@@ -199,7 +198,6 @@ size and folder. It's a report only: nothing is moved or deleted.
 | `-S, --no-subs` | off | Don't scan for or merge matching subtitle files |
 | `-s, --subs-only` | off | Merge waiting subtitle files and exit; encode and sort nothing |
 | `-W, --no-web` | off | Run the pipeline without the web page (and so without downloads) |
-| `-X, --download-only` | off | Serve only downloads, into `DIR` (default: `.`); encode nothing |
 | `-P, --port` | `8642` | Port for the web page on 127.0.0.1 |
 | `-E, --host` | — | Another name the web page answers to besides localhost, e.g. the Mac's Tailscale name (repeatable); env `CLIPVAULT_HOSTS`, else `"hosts"` in the config folder's `config.json` |
 | `-u, --update` | — | Install the latest release from GitHub with uv (`-u 0.1.0`: that version), then exit; restart clipvault to use it. (`-U` is `--unnamed`) |
@@ -362,11 +360,15 @@ idle. If the library's disk is unplugged, the pipeline waits — nothing is sync
 marked missing — and the page says so until the disk is back. An imported download's row
 follows its video to wherever the pipeline files it.
 
-**Download-only** (`-X DIR`) — for when the library's disk is full: nothing is encoded, and
-downloads go into `DIR` (default: the current folder) instead, still recorded in the library's
-database. Once there's room, **Move into library** on the page moves them into the root
-(copying across disks safely, checking the size before removing the original), and the
-pipeline takes it from there.
+**Downloading with the disk away** — a library whose database is kept on the Mac can have a
+download folder on the Mac too (a folder inside your home, one per library; set on the page).
+While the library's disk is unplugged, downloads go there, still recorded in the library's
+database, and wait until you press **Move into library** once the disk is back (copying across
+disks safely, checking the size before removing the original); the pipeline takes it from there.
+While the disk is connected, downloads go straight into the library root as always. A library
+with no such folder holds its downloads until the disk is back. The Library tab is read-only
+while the disk is away (lists, search, filters and previews work; Play, rename, trash, merge and
+Review decisions wait).
 
 **Adopting** (`-A FILE...`) — for a video that's already in good shape: it joins the library
 without being encoded. Each file is moved into the root (from anywhere — another disk, one of

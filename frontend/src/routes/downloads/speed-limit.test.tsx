@@ -12,7 +12,6 @@ import { paceLine } from './state'
 
 const state = (pace: Partial<State['pace']> = {}): State => ({
   version: 1,
-  mode: 'library',
   library: '/lib',
   library_name: 'lib',
   target: '/lib',
