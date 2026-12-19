@@ -34,7 +34,8 @@ without that every POST from `localhost:5173` would be a 403.
 |Script|Does|
 |---|---|
 |`dev`, `build`, `preview`|Vite; `build` is `tsc -b` then Vite into `src/clipvault/data/app/` (it empties that folder). Routes are lazy chunks, and `vite.config.ts` splits react / base-ui / tanstack into their own files|
-|`typecheck`, `lint`, `test`, `test:watch`|tsc, ESLint, Vitest; all must pass before a merge|
+|`typecheck`, `lint`, `format:check`, `test`, `test:watch`|tsc, oxlint, oxfmt, Vitest; all must pass before a merge|
+|`format`|oxfmt writes the formatting (`.oxfmtrc.json`)|
 |`api`|regenerates `src/api/schema.d.ts` from the backend's OpenAPI description, with no server running (`../scripts/openapi.py` builds the FastAPI app and dumps `app.openapi()`)|
 |`check-api`|fails when the committed `schema.d.ts` is stale; run it locally before merging (not in CI)|
 

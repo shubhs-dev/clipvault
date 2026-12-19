@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "semi": false,
+  "singleQuote": true,
+  "ignorePatterns": [
+    "dist",
+    "coverage",
+    ".agents",
+    ".claude",
+    "src/components/ui/**",
+    "src/api/schema.d.ts",
+    "pnpm-lock.yaml",
+    "**/*.md"
+  ]
+}

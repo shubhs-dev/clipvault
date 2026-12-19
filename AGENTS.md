@@ -83,7 +83,7 @@ takes the release's `.whl` and runs `uv tool install --managed-python --force <w
 `.github/workflows/ci.yml`: one macOS job (where it runs) on pushes to `main` and on
 Dependabot's PRs, never on other PRs, since nothing waits for it: `uv sync --locked`, ruff,
 pyright, pytest, with ffmpeg and HandBrakeCLI from Homebrew, then the frontend's typecheck, lint,
-Vitest and build. `release.yml` runs on merges to `main` that change `pyproject.toml`, and on
+format check, Vitest and build. `release.yml` runs on merges to `main` that change `pyproject.toml`, and on
 version tags. No Windows or Linux runners. Never skip or disable a test to get green.
 
 - Dependabot (`.github/dependabot.yml`) opens one grouped PR a month for each ecosystem
@@ -161,8 +161,16 @@ site-packages once installed.
 React 19 + Vite + TypeScript + Tailwind v4 + shadcn/ui (`base-rhea` style, zinc + indigo theme, Base UI), TanStack
 Query and Router. `pnpm run build` writes the app into `src/clipvault/data/app/`, which the server
 serves at `/`. `pnpm run dev` proxies `/api` to a local clipvault on 8642; `pnpm run typecheck`,
-`lint`, `test`, `build` and `check-api` must pass before merging, plus `tests/test_e2e.py` after
-a change that touches screens or the server. `frontend/README.md` has the rest.
+`lint`, `format:check`, `test`, `build` and `check-api` must pass before merging, plus
+`tests/test_e2e.py` after a change that touches screens or the server. `frontend/README.md` has
+the rest.
+
+- Lint is oxlint (`.oxlintrc.json`: ESLint's recommended, typescript-eslint's recommended, React's
+  hooks and React Compiler rules, `only-export-components`), formatting is oxfmt
+  (`.oxfmtrc.json`: no semicolons, single quotes, width 120; `pnpm run format` writes it). No
+  ESLint or Prettier. oxfmt skips the generated `src/components/ui/` and `schema.d.ts`, and
+  Markdown, whose tables stay compact. Suppress a rule with `// oxlint-disable-next-line <rule>`
+  and a reason.
 
 - The API types are generated: `src/api/schema.d.ts` comes from the backend's OpenAPI
   description (`pnpm run api`, no server needed; `scripts/openapi.py`). A change to
@@ -180,8 +188,7 @@ a change that touches screens or the server. `frontend/README.md` has the rest.
 
 Rules (shadcn was misused in an earlier project):
 
-- Latest versions, checked with `pnpm view` when installing; TypeScript stays on the newest
-  version typescript-eslint supports.
+- Latest versions, checked with `pnpm view` when installing.
 - shadcn only through its CLI (`pnpm dlx shadcn@latest add …`); never the old `shadcn-ui` package or
   hand-copied components. `src/components/ui/*` stays as generated; app components compose them.
 - Theme only through shadcn's CSS variables (`bg-background`, `text-muted-foreground`, …); no
