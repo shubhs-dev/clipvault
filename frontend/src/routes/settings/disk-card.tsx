@@ -24,7 +24,10 @@ const schema = z
     path: ['criticalPercent'],
     message: 'Critical must be below low.',
   })
-  .refine((v) => Number(v.criticalGb) <= Number(v.lowGb), { path: ['criticalGb'], message: 'Critical must be below low.' })
+  .refine((v) => Number(v.criticalGb) <= Number(v.lowGb), {
+    path: ['criticalGb'],
+    message: 'Critical must be below low.',
+  })
 type DiskValues = z.infer<typeof schema>
 type Name = keyof DiskValues
 
@@ -79,8 +82,8 @@ export function DiskCard() {
       <CardHeader>
         <CardTitle>Disk space</CardTitle>
         <CardDescription>
-          The sidebar shows the free space on the library's disk, amber when it runs low and red when it's almost
-          full. It only warns: downloads and encodes keep going.
+          The sidebar shows the free space on the library's disk, amber when it runs low and red when it's almost full.
+          It only warns: downloads and encodes keep going.
         </CardDescription>
       </CardHeader>
       <CardContent>

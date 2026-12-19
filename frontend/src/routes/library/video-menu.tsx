@@ -42,7 +42,14 @@ export function VideoMenu({ video: v, onOpen, selected, onSelect, onFacet, child
       <ContextMenu>
         <ContextMenuTrigger render={children} />
         <ContextMenuContent className="w-60">
-          <MenuItems video={v} onOpen={onOpen} selected={selected} onSelect={onSelect} onFacet={onFacet} onTrash={() => setTrashing(true)} />
+          <MenuItems
+            video={v}
+            onOpen={onOpen}
+            selected={selected}
+            onSelect={onSelect}
+            onFacet={onFacet}
+            onTrash={() => setTrashing(true)}
+          />
         </ContextMenuContent>
       </ContextMenu>
       {id != null && (
@@ -67,7 +74,14 @@ export function VideoMenu({ video: v, onOpen, selected, onSelect, onFacet, child
 }
 
 /** The menu's items: mounted only while it's open, so a grid of cards asks nothing until then. */
-function MenuItems({ video: v, onOpen, selected, onSelect, onFacet, onTrash }: Omit<VideoMenuProps, 'children'> & { onTrash: () => void }) {
+function MenuItems({
+  video: v,
+  onOpen,
+  selected,
+  onSelect,
+  onFacet,
+  onTrash,
+}: Omit<VideoMenuProps, 'children'> & { onTrash: () => void }) {
   const me = useQuery(meQuery)
   const id = v.id
   const ref = { id, path: v.path }

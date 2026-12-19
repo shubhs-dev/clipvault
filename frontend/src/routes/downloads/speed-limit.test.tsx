@@ -11,9 +11,16 @@ import { SpeedLimit } from './speed-limit'
 import { paceLine } from './state'
 
 const state = (pace: Partial<State['pace']> = {}): State => ({
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
+  downloads: [],
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 },
-  pipeline: null, review_count: 0, index: null,
+  pipeline: null,
+  review_count: 0,
+  index: null,
   pace: { count: 3, ceiling: 4, mode: 'auto', speed: 18_240_000, limit_mbps: null, ...pace },
 })
 

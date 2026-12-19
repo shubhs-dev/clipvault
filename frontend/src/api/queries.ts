@@ -58,7 +58,9 @@ export const useLibrary = (query: LibraryQuery, enabled = true) =>
       return last.videos.length > 0 && next < last.total ? next : undefined
     },
     placeholderData: (previous, previousQuery) =>
-      (previousQuery?.queryKey[2] as LibraryQuery | undefined)?.view === query.view ? keepPreviousData(previous) : undefined,
+      (previousQuery?.queryKey[2] as LibraryQuery | undefined)?.view === query.view
+        ? keepPreviousData(previous)
+        : undefined,
   })
 
 export const useLibraryVideo = (id: number) =>
@@ -77,7 +79,6 @@ export const useDuplicates = (query: DuplicatesQuery) =>
     placeholderData: keepPreviousData,
   })
 
-export const usePartGroups = (enabled = true) =>
-  useQuery({ queryKey: keys.parts, queryFn: endpoints.parts, enabled })
+export const usePartGroups = (enabled = true) => useQuery({ queryKey: keys.parts, queryFn: endpoints.parts, enabled })
 
 export const useReviewItems = () => useQuery({ queryKey: keys.review, queryFn: endpoints.review })

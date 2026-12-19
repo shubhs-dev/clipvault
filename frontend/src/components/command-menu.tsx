@@ -42,7 +42,17 @@ import { useDebouncedValue } from '@/hooks/use-debounced-value'
 import { libraryLinkSearch } from '@/lib/library-memory'
 import { endSession } from '@/lib/session'
 import { MOD_KEY } from '@/lib/shortcut'
-import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, ENCODING_TAB_LABEL, ENCODING_TABS, LIBRARY_TAB_LABEL, LIBRARY_TABS, SETTINGS_TAB_LABEL, SETTINGS_TABS, type SettingsTab } from '@/lib/tabs'
+import {
+  DOWNLOAD_TAB_LABEL,
+  DOWNLOAD_TABS,
+  ENCODING_TAB_LABEL,
+  ENCODING_TABS,
+  LIBRARY_TAB_LABEL,
+  LIBRARY_TABS,
+  SETTINGS_TAB_LABEL,
+  SETTINGS_TABS,
+  type SettingsTab,
+} from '@/lib/tabs'
 import { groupDownloads } from '@/routes/downloads/state'
 
 const OpenContext = createContext<() => void>(() => {})
@@ -51,7 +61,8 @@ const OpenContext = createContext<() => void>(() => {})
 const useOpenCommandMenu = () => use(OpenContext)
 
 /** The keyboard opens it: ⌘K / Ctrl+K, from anywhere (even a text field: it's a shortcut, not a letter). */
-const isMenuShortcut = (e: KeyboardEvent) => e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey
+const isMenuShortcut = (e: KeyboardEvent) =>
+  e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey
 
 /** Holds the command menu for the app shell: ⌘K / Ctrl+K toggles it, and `useOpenCommandMenu`
  * opens it from the sidebar's Search… or the phone's search button. */
@@ -122,8 +133,7 @@ function CommandMenu({ close }: { close: () => void }) {
     close()
     fn()
   }
-  const go = (to: string, search?: object) =>
-    run(() => void navigate({ to, search: search ?? {} }))
+  const go = (to: string, search?: object) => run(() => void navigate({ to, search: search ?? {} }))
 
   return (
     <Command>
@@ -142,7 +152,9 @@ function CommandMenu({ close }: { close: () => void }) {
                 onSelect={go('/library', { video: v.id ?? undefined })}
               >
                 <Thumbnail video={v} still className="w-12 rounded-sm" />
-                <span className="min-w-0 flex-1 truncate">{v.complete ? `${v.people.join(', ')} — ${v.title}` : v.filename}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  {v.complete ? `${v.people.join(', ')} — ${v.title}` : v.filename}
+                </span>
                 <span className="text-muted-foreground shrink-0 text-xs">{v.collection}</span>
               </CommandItem>
             ))}
@@ -151,13 +163,28 @@ function CommandMenu({ close }: { close: () => void }) {
 
         <CommandGroup heading="Pages">
           <Page icon={CirclePlus} label="Add a link" keywords={['new', 'download', 'one link']} onSelect={go('/add')} />
-          <Page icon={ListPlus} label="Add many links" keywords={['bulk', 'paste']} onSelect={go('/add', { tab: 'many' })} />
+          <Page
+            icon={ListPlus}
+            label="Add many links"
+            keywords={['bulk', 'paste']}
+            onSelect={go('/add', { tab: 'many' })}
+          />
           {DOWNLOAD_TABS.map((t) => (
-            <Page key={t} icon={Download} label={`Downloads: ${DOWNLOAD_TAB_LABEL[t]}`} onSelect={go('/downloads', { tab: t })} />
+            <Page
+              key={t}
+              icon={Download}
+              label={`Downloads: ${DOWNLOAD_TAB_LABEL[t]}`}
+              onSelect={go('/downloads', { tab: t })}
+            />
           ))}
           {!state?.downloadOnly &&
             ENCODING_TABS.map((t) => (
-              <Page key={t} icon={Cpu} label={`Encoding: ${ENCODING_TAB_LABEL[t]}`} onSelect={go('/encoding', { tab: t })} />
+              <Page
+                key={t}
+                icon={Cpu}
+                label={`Encoding: ${ENCODING_TAB_LABEL[t]}`}
+                onSelect={go('/encoding', { tab: t })}
+              />
             ))}
           {LIBRARY_TABS.map((v) => (
             <Page
@@ -181,19 +208,25 @@ function CommandMenu({ close }: { close: () => void }) {
 
         <CommandSeparator />
         <CommandGroup heading="Actions">
-          {state && !state.downloadOnly && state.paused !== undefined &&
+          {state &&
+            !state.downloadOnly &&
+            state.paused !== undefined &&
             (state.paused ? (
               <Page
                 icon={Play}
                 label="Resume encoding"
-                onSelect={run(() => act.mutate(() => endpoints.pipeline.resume().then(() => toast.success('Encoding resumed'))))}
+                onSelect={run(() =>
+                  act.mutate(() => endpoints.pipeline.resume().then(() => toast.success('Encoding resumed'))),
+                )}
               />
             ) : (
               <Page
                 icon={Pause}
                 label="Pause encoding"
                 keywords={['stop']}
-                onSelect={run(() => act.mutate(() => endpoints.pipeline.pause().then(() => toast.success('Encoding paused'))))}
+                onSelect={run(() =>
+                  act.mutate(() => endpoints.pipeline.pause().then(() => toast.success('Encoding paused'))),
+                )}
               />
             ))}
           {state && state.waiting > 0 && (
@@ -213,7 +246,12 @@ function CommandMenu({ close }: { close: () => void }) {
           )}
           <Page icon={Sun} label="Light theme" keywords={['appearance']} onSelect={run(() => setTheme('light'))} />
           <Page icon={Moon} label="Dark theme" keywords={['appearance']} onSelect={run(() => setTheme('dark'))} />
-          <Page icon={Monitor} label="Theme follows the device" keywords={['appearance', 'system']} onSelect={run(() => setTheme('system'))} />
+          <Page
+            icon={Monitor}
+            label="Theme follows the device"
+            keywords={['appearance', 'system']}
+            onSelect={run(() => setTheme('system'))}
+          />
           <Page
             icon={LogOut}
             label="Log out"
@@ -226,7 +264,17 @@ function CommandMenu({ close }: { close: () => void }) {
   )
 }
 
-function Page({ icon: Icon, label, keywords, onSelect }: { icon: LucideIcon; label: string; keywords?: string[]; onSelect: () => void }) {
+function Page({
+  icon: Icon,
+  label,
+  keywords,
+  onSelect,
+}: {
+  icon: LucideIcon
+  label: string
+  keywords?: string[]
+  onSelect: () => void
+}) {
   return (
     <CommandItem value={label} keywords={keywords} onSelect={onSelect}>
       <Icon />

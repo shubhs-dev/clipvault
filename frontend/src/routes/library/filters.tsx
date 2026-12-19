@@ -70,7 +70,13 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
         <div className="flex gap-2">
           <SearchBox q={search.q} onSearch={(q) => onChange({ q }, { replace: true })} />
           {filtering && (
-            <Button type="button" variant="outline" className="md:hidden" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            <Button
+              type="button"
+              variant="outline"
+              className="md:hidden"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+            >
               <SlidersHorizontal data-icon="inline-start" />
               Filters{active > 0 && ` (${active})`}
             </Button>
@@ -170,7 +176,9 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
                   items={SORT_ITEMS}
                   value={search.sort ?? 'name'}
                   // A new order starts in its own natural direction, so `order` is dropped.
-                  onValueChange={(sort) => onChange({ sort: (sort ?? undefined) as Sort | undefined, order: undefined })}
+                  onValueChange={(sort) =>
+                    onChange({ sort: (sort ?? undefined) as Sort | undefined, order: undefined })
+                  }
                 >
                   <SelectTrigger id="library-sort" className="min-w-0 flex-1">
                     <SelectValue />
@@ -296,11 +304,7 @@ function SearchBox({ q, onSearch }: { q: string | undefined; onSearch: (q: strin
       />
       {text && (
         <InputGroupAddon align="inline-end">
-          <InputGroupButton
-            size="icon-xs"
-            aria-label="Clear search"
-            onClick={clear}
-          >
+          <InputGroupButton size="icon-xs" aria-label="Clear search" onClick={clear}>
             <X />
           </InputGroupButton>
         </InputGroupAddon>
@@ -360,7 +364,14 @@ function PickFilter({
           else onPick(item, undefined)
         }}
       >
-        <ComboboxInput id={id} placeholder={allLabel} showClear autoComplete="off" spellCheck={false} className="w-full" />
+        <ComboboxInput
+          id={id}
+          placeholder={allLabel}
+          showClear
+          autoComplete="off"
+          spellCheck={false}
+          className="w-full"
+        />
         <ComboboxContent className="min-w-(--anchor-width)">
           <ComboboxEmpty>No {label.toLowerCase()} matches</ComboboxEmpty>
           <ComboboxList>
@@ -373,7 +384,9 @@ function PickFilter({
                 ) : (
                   item
                 )}
-                {counts.has(item) && <span className="text-muted-foreground ml-auto text-xs tabular-nums">{counts.get(item)}</span>}
+                {counts.has(item) && (
+                  <span className="text-muted-foreground ml-auto text-xs tabular-nums">{counts.get(item)}</span>
+                )}
               </ComboboxItem>
             )}
           </ComboboxList>

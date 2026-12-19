@@ -35,7 +35,10 @@ export function EncodingSummary() {
 
 function Summary({ label, percent, children }: { label: string; percent: number | null; children: React.ReactNode }) {
   return (
-    <div className="text-muted-foreground flex flex-col gap-1 pt-0.5 pr-2 pb-1.5 pl-8 text-xs tabular-nums group-data-[collapsible=icon]:hidden" data-testid={`${label.toLowerCase()}-summary`}>
+    <div
+      className="text-muted-foreground flex flex-col gap-1 pt-0.5 pr-2 pb-1.5 pl-8 text-xs tabular-nums group-data-[collapsible=icon]:hidden"
+      data-testid={`${label.toLowerCase()}-summary`}
+    >
       {percent !== null && <Progress value={percent} aria-label={`${label}: overall progress`} />}
       {children}
     </div>

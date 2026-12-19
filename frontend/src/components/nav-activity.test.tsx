@@ -11,15 +11,32 @@ import { DownloadsSummary, EncodingSummary, TabTitle } from './nav-activity'
 const IDLE: Overall = { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 }
 
 const ENCODING: Pipeline = {
-  state: 'encoding', detail: '', paused: false, batch_total: 2, batch_done: 0, waiting: [], recent: [],
-  next_poll: null, settings: {}, merges: [],
+  state: 'encoding',
+  detail: '',
+  paused: false,
+  batch_total: 2,
+  batch_done: 0,
+  waiting: [],
+  recent: [],
+  next_poll: null,
+  settings: {},
+  merges: [],
   current: { file: 'a.mp4', step: 'encoding', preset: 'p', encoder: 'e', percent: 50, eta: 60, started: 0 },
 }
 
 const state = (overall: Partial<Overall> = {}, pipeline: Pipeline | null = null, over: Partial<State> = {}): State => ({
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
-  overall: { ...IDLE, ...overall }, pipeline, review_count: 0, index: null,
-  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null }, ...over,
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
+  downloads: [],
+  overall: { ...IDLE, ...overall },
+  pipeline,
+  review_count: 0,
+  index: null,
+  pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
+  ...over,
 })
 
 async function apply(queryClient: Parameters<typeof applyState>[0], next: State) {
@@ -54,7 +71,10 @@ describe('the sidebar summaries', () => {
 
   it('show the downloads and the encode while they run, and the tab title follows', async () => {
     const { queryClient } = renderWithClient(<Summaries />)
-    await apply(queryClient, state({ total: 3, running: 2, queued: 1, naming: 1, percent: 30, speed: 2_000_000 }, ENCODING))
+    await apply(
+      queryClient,
+      state({ total: 3, running: 2, queued: 1, naming: 1, percent: 30, speed: 2_000_000 }, ENCODING),
+    )
 
     const downloads = screen.getByTestId('downloads-summary')
     expect(downloads).toHaveTextContent('2 downloading · 1 queued · 2.0 MB/s')
@@ -71,9 +91,7 @@ describe('the sidebar summaries', () => {
 
 describe('the sidebar nav', () => {
   const menuLinks = async () =>
-    (await screen.findAllByRole('link'))
-      .filter((a) => a.dataset.sidebar === 'menu-button')
-      .map((a) => a.textContent)
+    (await screen.findAllByRole('link')).filter((a) => a.dataset.sidebar === 'menu-button').map((a) => a.textContent)
 
   it('lists Add, then the pages in order and Settings, without Encoding in download-only mode', async () => {
     const { queryClient } = renderWithRouter(<AppSidebar />)
@@ -125,6 +143,10 @@ describe('the bottom nav', () => {
     const { queryClient } = renderWithRouter(<BottomNav />)
     await apply(queryClient, state({}, null, { mode: 'download-only' }))
     const nav = await screen.findByRole('navigation', { name: 'Pages' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Add', 'Downloads', 'Library', 'Review'])
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((a) => a.textContent),
+    ).toEqual(['Add', 'Downloads', 'Library', 'Review'])
   })
 })

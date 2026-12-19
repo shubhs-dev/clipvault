@@ -18,7 +18,12 @@ export function AutoRetrySwitch() {
   })
   return (
     <div className="flex items-center gap-2">
-      <Switch id="auto-retry" checked={live?.on ?? false} disabled={set.isPending} onCheckedChange={(on) => set.mutate(on)} />
+      <Switch
+        id="auto-retry"
+        checked={live?.on ?? false}
+        disabled={set.isPending}
+        onCheckedChange={(on) => set.mutate(on)}
+      />
       <Label htmlFor="auto-retry">Auto retry</Label>
     </div>
   )

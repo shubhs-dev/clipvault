@@ -1,6 +1,20 @@
 import { createContext, use, type ReactNode } from 'react'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui/drawer'
 import { useIsPhone } from '@/hooks/use-phone'
 import { cn } from '@/lib/utils'
 
@@ -76,7 +90,10 @@ export function ResponsiveDialogFooter({ className, children }: { className?: st
   return use(PhoneContext) ? (
     <DrawerFooter
       // Main action on top, as the dialog footer's column puts it on phones.
-      className={cn('flex-col-reverse rounded-b-[inherit] border-t bg-muted/50 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]', className)}
+      className={cn(
+        'flex-col-reverse rounded-b-[inherit] border-t bg-muted/50 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))]',
+        className,
+      )}
     >
       {children}
     </DrawerFooter>

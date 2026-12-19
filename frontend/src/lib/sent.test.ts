@@ -15,7 +15,11 @@ describe('parseSendHash', () => {
   })
 
   it('takes a link without a title', () => {
-    expect(parseSendHash('#send?url=https%3A%2F%2Fa.example%2F')).toEqual({ url: 'https://a.example/', title: '', named: {} })
+    expect(parseSendHash('#send?url=https%3A%2F%2Fa.example%2F')).toEqual({
+      url: 'https://a.example/',
+      title: '',
+      named: {},
+    })
   })
 
   it('reads the name fields sent on their own, leaving out empty ones', () => {

@@ -10,8 +10,13 @@ afterEach(() => vi.unstubAllGlobals())
 
 const parts = [video(1, { filename: 'Carol - Ridge Part 1.mp4' }), video(2, { filename: 'Carol - Ridge Part 2.mp4' })]
 const plan = (over: Partial<MergePlan> = {}): MergePlan => ({
-  ids: [1, 2], members: parts, name: { people: 'Carol', title: 'Ridge', collection: 'Peaks' }, ext: '.mp4',
-  notes: [{ level: 'ok', text: "The parts match, so they're joined as they are." }], blocking: false, ...over,
+  ids: [1, 2],
+  members: parts,
+  name: { people: 'Carol', title: 'Ridge', collection: 'Peaks' },
+  ext: '.mp4',
+  notes: [{ level: 'ok', text: "The parts match, so they're joined as they are." }],
+  blocking: false,
+  ...over,
 })
 
 function api(over: Partial<MergePlan> = {}) {
@@ -25,7 +30,9 @@ function api(over: Partial<MergePlan> = {}) {
     'POST /api/name/fields': () => json(200, draft('Carol - Ridge - Peaks')),
     'GET /api/suggest': () => json(200, { suggestions: [] }),
     'GET /api/library': () => json(200, page(parts)),
-    'POST /api/library/merge': record('merge', () => json(201, { id: 1, paths: [], name: 'x', state: 'queued', detail: '', output: '' })),
+    'POST /api/library/merge': record('merge', () =>
+      json(201, { id: 1, paths: [], name: 'x', state: 'queued', detail: '', output: '' }),
+    ),
   })
 }
 

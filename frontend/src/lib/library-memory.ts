@@ -57,6 +57,6 @@ export function libraryLinkSearch(view?: LibraryScreen): LibrarySearch {
 /** Same, as a hook that updates when the memory does. */
 export function useLibraryLinkSearch(view?: LibraryScreen): LibrarySearch {
   const raw = useSyncExternalStore(subscribe, readRaw, () => '')
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `raw` is the memory's version
+  // oxlint-disable-next-line react/exhaustive-deps -- `raw` is the memory's version
   return useMemo(() => libraryLinkSearch(view), [raw, view])
 }

@@ -1,5 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Link, Outlet, RouterProvider } from '@tanstack/react-router'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Link,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
@@ -60,7 +68,12 @@ beforeEach(() => {
   answer = videos
   onTheWay = []
   trashAnswer = () =>
-    json(200, { results: [{ id: 1, path: videos[0]!.path, ok: true, error: '' }, { id: 3, path: videos[2]!.path, ok: true, error: '' }] })
+    json(200, {
+      results: [
+        { id: 1, path: videos[0]!.path, ok: true, error: '' },
+        { id: 3, path: videos[2]!.path, ok: true, error: '' },
+      ],
+    })
   stubApi({
     'GET /api/library': () => json(200, page(answer)),
     'GET /api/library/in-progress': () => json(200, { items: onTheWay }),
@@ -141,8 +154,12 @@ describe('the Library page', () => {
     await userEvent.click(within(bar).getByRole('button', { name: 'Move selected to Trash…' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Move 2 videos to the Trash?' })
     const list = within(dialog).getByRole('list', { name: 'Videos to trash' })
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([videos[0]!.filename, videos[2]!.filename])
-    expect(posted.trashMany).toBeUndefined()   // nothing sent before the confirm
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([videos[0]!.filename, videos[2]!.filename])
+    expect(posted.trashMany).toBeUndefined() // nothing sent before the confirm
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Move to Trash' }))
     await vi.waitFor(() => expect(posted.trashMany).toEqual([{ ids: [1, 3] }]))
@@ -152,17 +169,21 @@ describe('the Library page', () => {
   it('keeps selected what could not go, and says why', async () => {
     const error = vi.spyOn(toast, 'error').mockImplementation(() => '')
     trashAnswer = () =>
-      json(200, { results: [
-        { id: 1, path: videos[0]!.path, ok: true, error: '' },
-        { id: 3, path: videos[2]!.path, ok: false, error: 'the pipeline is working on that file right now' },
-      ] })
+      json(200, {
+        results: [
+          { id: 1, path: videos[0]!.path, ok: true, error: '' },
+          { id: 3, path: videos[2]!.path, ok: false, error: 'the pipeline is working on that file right now' },
+        ],
+      })
     await renderPage()
     await screen.findByRole('button', { name: /Clip 1/ })
     await userEvent.click(screen.getByRole('checkbox', { name: `Select ${videos[0]!.filename}` }))
     await userEvent.click(screen.getByRole('checkbox', { name: `Select ${videos[2]!.filename}` }))
     await userEvent.click(screen.getByRole('button', { name: 'Move selected to Trash…' }))
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Move to Trash' }))
-    await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringMatching(/1 stayed: .*working on that file/)))
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith(expect.stringMatching(/1 stayed: .*working on that file/)),
+    )
     expect(within(screen.getByRole('region', { name: 'Selection' })).getByText('1 selected')).toBeInTheDocument()
   })
 
@@ -177,7 +198,7 @@ describe('the Library page', () => {
 
   it('remembers the layout in this browser, and the list sorts by its headers', async () => {
     let router = await renderPage()
-    expect(await screen.findByRole('list', { name: 'Videos' })).toBeInTheDocument()   // medium grid
+    expect(await screen.findByRole('list', { name: 'Videos' })).toBeInTheDocument() // medium grid
     await userEvent.click(screen.getByRole('button', { name: 'List' }))
     expect(localStorage.getItem(LAYOUT_KEY)).toBe('list')
     const table = await screen.findByRole('table', { name: 'Videos' })
@@ -212,8 +233,12 @@ function NavLinks() {
   const unnamed = useLibraryLinkSearch('unnamed')
   return (
     <nav>
-      <Link to="/library" search={search}>Library nav</Link>
-      <Link to="/library" search={unnamed}>Library unnamed</Link>
+      <Link to="/library" search={search}>
+        Library nav
+      </Link>
+      <Link to="/library" search={unnamed}>
+        Library unnamed
+      </Link>
       <Link to="/review">Elsewhere nav</Link>
     </nav>
   )
@@ -223,20 +248,35 @@ describe('remembering the Library while away', () => {
   async function renderApp(url: string) {
     const queryClient = createQueryClient()
     queryClient.setDefaultOptions({ queries: { retry: false } })
-    const root = createRootRoute({ component: () => (<><NavLinks /><Outlet /></>) })
+    const root = createRootRoute({
+      component: () => (
+        <>
+          <NavLinks />
+          <Outlet />
+        </>
+      ),
+    })
     const app = createRoute({ getParentRoute: () => root, id: '_app', component: Outlet })
     const library = createRoute({
       getParentRoute: () => app,
       path: '/library',
       validateSearch: parseSearch,
-      component: () => (<Shell><LibraryPage /></Shell>),
+      component: () => (
+        <Shell>
+          <LibraryPage />
+        </Shell>
+      ),
     })
     const elsewhere = createRoute({ getParentRoute: () => app, path: '/review', component: () => <p>Elsewhere</p> })
     const router = createRouter({
       routeTree: root.addChildren([app.addChildren([library, elsewhere])]),
       history: createMemoryHistory({ initialEntries: [url] }),
     })
-    render(<QueryClientProvider client={queryClient}><RouterProvider router={router} /></QueryClientProvider>)
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
     await screen.findByRole('tablist')
     return router
   }
@@ -255,7 +295,9 @@ describe('remembering the Library while away', () => {
   it('keeps the filters when a tab link switches the view', async () => {
     const router = await renderApp('/library?person=Bob&sort=size')
     await userEvent.click(screen.getByRole('link', { name: 'Library unnamed' }))
-    await vi.waitFor(() => expect(router.state.location.search).toEqual({ view: 'unnamed', person: 'Bob', sort: 'size' }))
+    await vi.waitFor(() =>
+      expect(router.state.location.search).toEqual({ view: 'unnamed', person: 'Bob', sort: 'size' }),
+    )
   })
 
   it('remembers cleared filters as cleared', async () => {

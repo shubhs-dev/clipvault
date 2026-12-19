@@ -41,7 +41,12 @@ export function PipelineControls({ pipeline: p }: { pipeline: Pipeline }) {
   return (
     <>
       {!p.paused && (
-        <Button size="sm" variant="outline" disabled={control.isPending} onClick={() => control.mutate(endpoints.pipeline.pause)}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={control.isPending}
+          onClick={() => control.mutate(endpoints.pipeline.pause)}
+        >
           <Pause data-icon="inline-start" />
           Pause
         </Button>
@@ -230,7 +235,9 @@ function RecentRow({ result: r }: { result: RecentFile }) {
       </TableCell>
       <TableCell className="text-right tabular-nums">{size || '—'}</TableCell>
       <TableCell className="text-right tabular-nums">{savedPercent(r) || '—'}</TableCell>
-      <TableCell className="text-muted-foreground hidden max-w-72 text-xs whitespace-normal break-all md:table-cell">{r.path || '—'}</TableCell>
+      <TableCell className="text-muted-foreground hidden max-w-72 text-xs whitespace-normal break-all md:table-cell">
+        {r.path || '—'}
+      </TableCell>
       <TableCell className="text-muted-foreground pr-4 text-right tabular-nums">{clockTime(r.at)}</TableCell>
     </TableRow>
   )

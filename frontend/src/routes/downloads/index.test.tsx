@@ -1,5 +1,12 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -11,15 +18,32 @@ import { Shell } from '@/test/shell'
 import { DownloadsPage } from '.'
 
 const row = (id: number, status: DownloadRow['status']): DownloadRow => ({
-  id, url: `https://devtube.example/${id}`, name: `Clip ${id}`, page_title: '', status, error: '', file: '',
-  library_path: '', added_at: '', fetching: false, percent: 0, speed: '', eta: '',
+  id,
+  url: `https://devtube.example/${id}`,
+  name: `Clip ${id}`,
+  page_title: '',
+  status,
+  error: '',
+  file: '',
+  library_path: '',
+  added_at: '',
+  fetching: false,
+  percent: 0,
+  speed: '',
+  eta: '',
 })
 
 const STATE: State = {
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib',
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
   downloads: [row(1, 'naming'), row(2, 'cancelled')],
   overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 1, percent: 0, speed: 0 },
-  pipeline: null, review_count: 0, index: null,
+  pipeline: null,
+  review_count: 0,
+  index: null,
   pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
 }
 

@@ -74,7 +74,11 @@ export function EncodingPage() {
         </TabsContent>
         <TabsContent value="results" className="mt-4">
           {pipeline.recent.length === 0 ? (
-            <EmptyState icon={ListChecks} title="No recent results" description="Files the pipeline finishes show up here." />
+            <EmptyState
+              icon={ListChecks}
+              title="No recent results"
+              description="Files the pipeline finishes show up here."
+            />
           ) : (
             <RecentResults recent={pipeline.recent} />
           )}

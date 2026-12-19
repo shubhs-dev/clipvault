@@ -4,15 +4,37 @@ import { activeFilters, parseSearch, toQuery } from './search'
 describe('the Library URL', () => {
   it('keeps well-formed values and drops the rest', () => {
     expect(
-      parseSearch({ view: 'duplicates', q: 'lake', person: 'Alice', sort: 'size', order: 'desc', video: '12', bogus: 1 }),
+      parseSearch({
+        view: 'duplicates',
+        q: 'lake',
+        person: 'Alice',
+        sort: 'size',
+        order: 'desc',
+        video: '12',
+        bogus: 1,
+      }),
     ).toEqual({
-      view: 'duplicates', q: 'lake', person: 'Alice', collection: undefined, tag: undefined,
-      resolution: undefined, sort: 'size', order: 'desc', video: 12,
+      view: 'duplicates',
+      q: 'lake',
+      person: 'Alice',
+      collection: undefined,
+      tag: undefined,
+      resolution: undefined,
+      sort: 'size',
+      order: 'desc',
+      video: 12,
     })
     const bad = parseSearch({ view: 'nope', sort: 'nope', order: 'sideways', video: 'x', q: '  ' })
     expect(bad).toEqual({
-      view: undefined, q: undefined, person: undefined, collection: undefined, tag: undefined,
-      resolution: undefined, sort: undefined, order: undefined, video: undefined,
+      view: undefined,
+      q: undefined,
+      person: undefined,
+      collection: undefined,
+      tag: undefined,
+      resolution: undefined,
+      sort: undefined,
+      order: undefined,
+      video: undefined,
     })
   })
 
@@ -25,8 +47,17 @@ describe('the Library URL', () => {
   })
 
   it('turns a search into the API query', () => {
-    const q = toQuery(parseSearch({ person: 'Alice', collection: 'Lakes', resolution: '1080p', sort: 'size', order: 'asc' }))
-    expect(q).toMatchObject({ view: 'all', person: 'Alice', collection: 'Lakes', resolution: '1080p', sort: 'size', order: 'asc' })
+    const q = toQuery(
+      parseSearch({ person: 'Alice', collection: 'Lakes', resolution: '1080p', sort: 'size', order: 'asc' }),
+    )
+    expect(q).toMatchObject({
+      view: 'all',
+      person: 'Alice',
+      collection: 'Lakes',
+      resolution: '1080p',
+      sort: 'size',
+      order: 'asc',
+    })
   })
 
   it("keeps the Duplicates view's own order, by space unless it's by name", () => {

@@ -34,7 +34,11 @@ export function CopyPreferenceField() {
   const { value, choose } = useCopyPreference()
   if (!value) return null
   return (
-    <RadioGroup aria-label="When comparing copies, prefer" value={value} onValueChange={(v) => choose(v as CopyPreference)}>
+    <RadioGroup
+      aria-label="When comparing copies, prefer"
+      value={value}
+      onValueChange={(v) => choose(v as CopyPreference)}
+    >
       {CHOICES.map((c) => (
         <Field key={c.value} orientation="horizontal">
           <RadioGroupItem value={c.value} id={`prefer-${c.value}`} />

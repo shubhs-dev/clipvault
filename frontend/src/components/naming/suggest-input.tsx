@@ -80,7 +80,13 @@ export function SuggestInput({ kind, value, onChange, onKeyDown, ...inputProps }
           if (event.key === 'Enter' && open && items.length > 0) event.preventDefault()
           // Tab completes the name (the cursor stays, for the next person); once nothing is
           // offered, Tab moves on.
-          if (event.key === 'Tab' && !event.shiftKey && open && highlighted !== undefined && items.includes(highlighted)) {
+          if (
+            event.key === 'Tab' &&
+            !event.shiftKey &&
+            open &&
+            highlighted !== undefined &&
+            items.includes(highlighted)
+          ) {
             event.preventDefault()
             pick(highlighted)
             setHighlighted(undefined)

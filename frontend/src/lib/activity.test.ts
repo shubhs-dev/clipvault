@@ -5,20 +5,40 @@ import { batchPercent, downloadActivity, encodingActivity, tabTitle } from './ac
 const IDLE: Overall = { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 }
 
 const pipeline = (over: Partial<Pipeline> = {}): Pipeline => ({
-  state: 'idle', detail: '', paused: false, batch_total: 0, batch_done: 0, current: null, waiting: [],
-  recent: [], next_poll: null, settings: {}, merges: [], ...over,
+  state: 'idle',
+  detail: '',
+  paused: false,
+  batch_total: 0,
+  batch_done: 0,
+  current: null,
+  waiting: [],
+  recent: [],
+  next_poll: null,
+  settings: {},
+  merges: [],
+  ...over,
 })
 
 const encoding = (over: Partial<Pipeline> = {}): Pipeline =>
   pipeline({
-    state: 'encoding', batch_total: 4, batch_done: 1,
+    state: 'encoding',
+    batch_total: 4,
+    batch_done: 1,
     current: { file: 'a.mp4', step: 'encoding', preset: 'p', encoder: 'e', percent: 50, eta: 725, started: 0 },
     ...over,
   })
 
 const state = (overall: Partial<Overall> = {}, p: Pipeline | null = pipeline()): State => ({
-  version: 1, mode: 'library', library: '/lib', library_name: 'lib', target: '/lib', downloads: [],
-  overall: { ...IDLE, ...overall }, pipeline: p, review_count: 0, index: null,
+  version: 1,
+  mode: 'library',
+  library: '/lib',
+  library_name: 'lib',
+  target: '/lib',
+  downloads: [],
+  overall: { ...IDLE, ...overall },
+  pipeline: p,
+  review_count: 0,
+  index: null,
   pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null },
 })
 
@@ -29,12 +49,18 @@ describe('downloadActivity', () => {
 
   it('counts what downloads and waits, with the speed and the overall percent', () => {
     expect(downloadActivity(state({ total: 4, running: 2, queued: 1, percent: 41.6, speed: 3_100_000 }))).toEqual({
-      percent: 42, line: '2 downloading · 1 queued · 3.1 MB/s', hint: '',
+      percent: 42,
+      line: '2 downloading · 1 queued · 3.1 MB/s',
+      hint: '',
     })
   })
 
   it('points out rows to name and failures, with no bar when nothing downloads', () => {
-    expect(downloadActivity(state({ naming: 1, failed: 2 }))).toEqual({ percent: null, line: '', hint: '1 to name · 2 failed' })
+    expect(downloadActivity(state({ naming: 1, failed: 2 }))).toEqual({
+      percent: null,
+      line: '',
+      hint: '1 to name · 2 failed',
+    })
   })
 })
 
@@ -45,11 +71,17 @@ describe('encodingActivity', () => {
   })
 
   it('gives the batch percent, which file and the time left', () => {
-    expect(encodingActivity(state({}, encoding()))).toEqual({ percent: 38, line: 'file 2 of 4 · 12m 05s left', problem: false })
+    expect(encodingActivity(state({}, encoding()))).toEqual({
+      percent: 38,
+      line: 'file 2 of 4 · 12m 05s left',
+      problem: false,
+    })
   })
 
   it('says when it will pause after the file, or is checking one', () => {
-    expect(encodingActivity(state({}, encoding({ paused: true })))?.line).toBe('file 2 of 4 · 12m 05s left · pausing after this file')
+    expect(encodingActivity(state({}, encoding({ paused: true })))?.line).toBe(
+      'file 2 of 4 · 12m 05s left · pausing after this file',
+    )
     const checking = encoding({ batch_total: 1, batch_done: 0 })
     checking.current = { ...checking.current!, step: 'checking', percent: 0, eta: null }
     expect(encodingActivity(state({}, checking))?.line).toBe('1 file · checking')

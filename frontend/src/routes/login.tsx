@@ -43,7 +43,13 @@ export function LoginPage() {
   const [waitUntil, setWaitUntil] = useState<number | null>(null)
   const secondsLeft = useSecondsLeft(waitUntil)
 
-  const { control, handleSubmit, setError, setFocus, formState: { errors } } = useForm<LoginValues>({
+  const {
+    control,
+    handleSubmit,
+    setError,
+    setFocus,
+    formState: { errors },
+  } = useForm<LoginValues>({
     resolver: zodResolver(schema),
     defaultValues: { password: '' },
   })
@@ -68,9 +74,7 @@ export function LoginPage() {
   })
 
   const waiting = secondsLeft > 0
-  const rootMessage = waiting
-    ? `Too many wrong passwords. Try again in ${secondsLeft} s.`
-    : errors.root?.message
+  const rootMessage = waiting ? `Too many wrong passwords. Try again in ${secondsLeft} s.` : errors.root?.message
 
   return (
     <div className="flex min-h-dvh items-center justify-center p-4">

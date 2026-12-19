@@ -42,7 +42,8 @@ export function CollapsibleList<T>({
 
   const filtering = filterText !== undefined && items.length >= FILTER_FROM
   const needle = query.trim().toLocaleLowerCase()
-  const matching = filtering && needle ? items.filter((item) => filterText(item).toLocaleLowerCase().includes(needle)) : items
+  const matching =
+    filtering && needle ? items.filter((item) => filterText(item).toLocaleLowerCase().includes(needle)) : items
   // A filter shows every match: it is already the short list asked for.
   const collapsed = !open && !needle && matching.length > limit
   const shown = collapsed ? matching.slice(0, limit) : matching

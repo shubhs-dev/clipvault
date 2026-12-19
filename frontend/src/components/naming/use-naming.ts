@@ -121,8 +121,7 @@ export function useNaming({ initial = EMPTY, fill, path, split, onEdit }: Naming
   })
 
   // The answer for what's in the fields now, if it has come.
-  const splitSettled =
-    splitAnswer !== undefined && !splitQuery.isPlaceholderData && askedTitle === pageTitle
+  const splitSettled = splitAnswer !== undefined && !splitQuery.isPlaceholderData && askedTitle === pageTitle
   const current: { draft: Draft; basis: string } | undefined = following
     ? splitSettled
       ? { draft: splitAnswer, basis: splitAnswer.fields.title }
@@ -177,7 +176,14 @@ export function useNaming({ initial = EMPTY, fill, path, split, onEdit }: Naming
     /** A segment's role picked: the fields follow the split again, with those roles. */
     pickRole: (index: number, role: Role) => {
       if (!splitAnswer) return
-      dispatch({ type: 'roles', roles: withRole(splitAnswer.segments.map((s) => s.role), index, role) })
+      dispatch({
+        type: 'roles',
+        roles: withRole(
+          splitAnswer.segments.map((s) => s.role),
+          index,
+          role,
+        ),
+      })
       onEdit?.()
     },
     /** Drop the typed fields: follow the split again. */

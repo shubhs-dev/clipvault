@@ -6,13 +6,23 @@ import { createQueryClient } from '@/lib/query-client'
 import { FilterBar } from './filters'
 import { parseSearch } from './search'
 
-const people = [{ name: 'Alice', count: 3 }, { name: 'Alicia', count: 1 }, { name: 'Bob', count: 2 }]
+const people = [
+  { name: 'Alice', count: 3 },
+  { name: 'Alicia', count: 1 },
+  { name: 'Bob', count: 2 },
+]
 
 function setup(search: Record<string, unknown> = {}) {
   const onChange = vi.fn()
   render(
     <QueryClientProvider client={createQueryClient()}>
-      <FilterBar search={parseSearch(search)} onChange={onChange} people={people} collections={[{ name: 'Lakes', count: 4 }]} desc={false} />
+      <FilterBar
+        search={parseSearch(search)}
+        onChange={onChange}
+        people={people}
+        collections={[{ name: 'Lakes', count: 4 }]}
+        desc={false}
+      />
     </QueryClientProvider>,
   )
   return onChange

@@ -36,9 +36,12 @@ describe('useLibrary', () => {
       'GET /api/library': (request) => {
         const offset = new URL(request.url).searchParams.get('offset')
         offsets.push(offset)
-        return json(200, offset === '0'
-          ? page([libraryVideo(1), libraryVideo(2)], { total: 3, offset: 0 })
-          : page([libraryVideo(3)], { total: 3, offset: 2 }))
+        return json(
+          200,
+          offset === '0'
+            ? page([libraryVideo(1), libraryVideo(2)], { total: 3, offset: 0 })
+            : page([libraryVideo(3)], { total: 3, offset: 2 }),
+        )
       },
     })
     renderWithClient(<Names />)
@@ -71,7 +74,10 @@ describe('useLibrary', () => {
     let answerBob = () => {}
     stubApi({
       'GET /api/library': (request) => {
-        const reply = json(200, page([libraryVideo(new URL(request.url).searchParams.get('person') ? 9 : 1)], { total: 1 }))
+        const reply = json(
+          200,
+          page([libraryVideo(new URL(request.url).searchParams.get('person') ? 9 : 1)], { total: 1 }),
+        )
         if (!new URL(request.url).searchParams.get('person')) return reply
         return new Promise((resolve) => (answerBob = () => resolve(reply)))
       },
