@@ -398,6 +398,23 @@ def test_upgrading_a_v7_database_adds_download_retries(tmp_path):
         assert db.downloads()[0].retries == 0
 
 
+def test_upgrading_a_v12_database_adds_the_mac_side_encode(tmp_path):
+    with LibraryDB.open(tmp_path) as db:
+        db.save_download(Download("https://x/a", "A - B - C", status="downloaded"))
+        for column in ("encode", "encode_note", "source_height", "original_size", "backend",
+                       "fingerprint"):
+            db.conn.execute(f"ALTER TABLE downloads DROP COLUMN {column}")
+        db.conn.execute("PRAGMA user_version = 12")
+        db.conn.commit()
+    with LibraryDB.open(tmp_path) as db:
+        assert db.conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        dl = db.downloads()[0]
+        assert (dl.status, dl.encode, dl.source_height, dl.backend) == ("downloaded", "", 0, "")
+        dl.encode, dl.source_height, dl.original_size = "encoded", 2160, 900
+        db.save_download(dl)
+        assert db.downloads()[0].encode == "encoded"
+
+
 def test_upgrading_a_v9_database_keeps_the_queue_in_the_order_it_was_added(tmp_path):
     with LibraryDB.open(tmp_path) as db:
         for name in ("A", "B"):
