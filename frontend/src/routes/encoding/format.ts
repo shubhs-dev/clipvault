@@ -13,7 +13,14 @@ const STATE_TEXT: Record<string, string> = {
 
 /** The pipeline's state as the page header's badge shows it. */
 export function stateText(p: Pipeline): string {
-  return p.paused && p.state === 'encoding' ? 'pausing after this file' : (STATE_TEXT[p.state] ?? p.state)
+  if (p.paused && p.state === 'encoding') return 'pausing after this file'
+  if (encodingAway(p)) return 'encoding on this Mac'
+  return STATE_TEXT[p.state] ?? p.state
+}
+
+/** Whether the batch is downloads in the Mac download folder, encoded while the disk is away. */
+export function encodingAway(p: Pipeline): boolean {
+  return p.state === 'encoding' && p.detail === 'away'
 }
 
 /** How much smaller the encode came out, as "38%"; empty when there's no encoded size. */

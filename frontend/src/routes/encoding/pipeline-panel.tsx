@@ -15,7 +15,7 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemTitle 
 import { Progress } from '@/components/ui/progress'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { clockTime, humanSize, humanTimeLeft } from '@/lib/format'
-import { savedPercent } from './format'
+import { encodingAway, savedPercent } from './format'
 
 const RESULT_TEXT: Record<string, string> = {
   sorted: 'sorted',
@@ -25,6 +25,7 @@ const RESULT_TEXT: Record<string, string> = {
   failed: 'failed',
   stopped: 'stopped',
   'dry-run': 'dry run',
+  encoded: 'encoded on this Mac',
 }
 function nextLine(p: Pipeline): string {
   if (p.state === 'idle' && p.next_poll) return `Watching the library root; next look at ${clockTime(p.next_poll)}.`
@@ -103,6 +104,15 @@ export function PipelineNow({ pipeline: p }: { pipeline: Pipeline }) {
           <HardDrive />
           <AlertDescription>
             {p.detail} isn't there. Is the library's disk connected? Nothing is synced or encoded until it's back.
+          </AlertDescription>
+        </Alert>
+      )}
+      {encodingAway(p) && (
+        <Alert>
+          <HardDrive />
+          <AlertDescription>
+            The library's disk is away, so these are downloads waiting in the download folder on this Mac. They're filed
+            once you move them into the library.
           </AlertDescription>
         </Alert>
       )}

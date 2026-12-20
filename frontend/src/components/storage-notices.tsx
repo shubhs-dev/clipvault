@@ -128,7 +128,7 @@ export function DiskAwayNotice({ page }: { page: 'library' | 'downloads' }) {
       <HardDrive />
       <AlertTitle>{away.problem}</AlertTitle>
       <AlertDescription className="flex flex-col items-start gap-2">
-        <p>{text}</p>
+        <p className="[overflow-wrap:anywhere]">{text}</p>
         {page === 'downloads' && (!away.onMac || !away.folder) && (
           <Button size="sm" variant="outline" render={<Link to="/settings" search={{ tab: 'library' }} />}>
             Open Settings

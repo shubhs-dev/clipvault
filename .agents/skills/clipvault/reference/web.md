@@ -91,6 +91,13 @@ counts, last change, which writer and Mac wrote it, when), `resolving` (a pick b
 carried out) and `switching` (where the database is being moved: `Keeper.request_switch`,
 `db.md`). `State.hold` lists why the download queue is held (`db_conflict`, `reopening`, `disk_away`).
 
+While the disk is away the pipeline encodes downloads waiting in the Mac download folder
+(`pipeline.md`): its state is `encoding` with detail `away` (the Encoding page says "encoding
+on this Mac" and why, and the result is `encoded`), and each `DownloadRow` carries `encode`
+(`db.ENCODE_STATES`) and `encode_note`. The Waiting tab badges them (`encodeBadge` in
+`routes/downloads/state.ts`: "waiting to encode" only for a file in the Mac folder with the
+disk away), shows the note, and disables Remove while one is encoding.
+
 |Route|Calls|Answers|
 |---|---|---|
 |`POST /api/settings/storage` `{mode}`|`Keeper.request_switch`|`Storage`; 409 when it can't or failed|

@@ -64,6 +64,10 @@ class DownloadRow(Model):
     position: int = 0            # its place in the queue: the page lists the waiting ones by it
     site: str = ""               # its lane (lanes.site_key): the In progress tab groups by it
     held: bool = False           # kept out of the queue while it's held (State.hold), still queued
+    # Its encode in the Mac download folder while the disk is away (db.ENCODE_STATES), and why
+    # it was skipped or failed, or what the encode did.
+    encode: Literal["", "encoding", "encoded", "skipped", "failed"] = ""
+    encode_note: str = ""
     percent: float
     speed: str
     eta: str

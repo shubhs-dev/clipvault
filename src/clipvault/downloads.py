@@ -1389,6 +1389,7 @@ class DownloadManager:
                     "speed": live.speed if dl.status == "downloading" else "",
                     "eta": live.eta if dl.status == "downloading" else "",
                     "site": lanes.site_key(dl.url),
+                    "encode": dl.encode, "encode_note": dl.encode_note,
                 })
             return {
                 "version": self.version,

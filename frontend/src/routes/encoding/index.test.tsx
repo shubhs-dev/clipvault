@@ -126,6 +126,44 @@ describe('the Encoding page', () => {
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument()
   })
 
+  it('says when it is encoding downloads on this Mac while the disk is away', async () => {
+    await renderPage(
+      state(
+        pipeline({
+          state: 'encoding',
+          detail: 'away',
+          batch_total: 2,
+          current: {
+            file: 'Clip 1.mkv',
+            step: 'encoding',
+            preset: 'hw-1080',
+            encoder: 'cpu',
+            percent: 40,
+            eta: 30,
+            started: 0,
+          },
+          waiting: ['Clip 2.mkv'],
+          recent: [
+            {
+              file: 'Clip 0.mkv',
+              status: 'encoded',
+              reason: '',
+              path: '',
+              original_size: 100,
+              compressed_size: 40,
+              at: 1,
+            },
+          ],
+        }),
+      ),
+    )
+    expect(screen.getByRole('heading', { name: /Encoding.*encoding on this Mac/ })).toBeInTheDocument()
+    expect(screen.getByText(/downloads waiting in the download folder on this Mac/)).toBeInTheDocument()
+    expect(screen.getByText('Clip 1.mkv')).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('tab', { name: /Results/ }))
+    expect(await screen.findByText('encoded on this Mac')).toBeInTheDocument()
+  })
+
   it('counts merges and results on their tabs, and says when there are no merges', async () => {
     await renderPage(state(pipeline({ recent: [result(1), result(2)] })), 'merges')
     expect(screen.getByRole('tab', { name: /Results\s*2/ })).toBeInTheDocument()

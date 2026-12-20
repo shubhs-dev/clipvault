@@ -202,7 +202,11 @@ use the project's TypeScript 6.
   - `components/storage-notices.tsx`: `StorageBanner`, in `AppShell` above every page while the
     database's copies disagree (keep one, confirmed); `DiskAwayNotice` on Library and Downloads
     while the library's disk isn't `present` (`lib/storage.ts`: `diskProblem`), saying what
-    still works and where downloads go.
+    still works and where downloads go. Long paths wrap anywhere (`[overflow-wrap:anywhere]`)
+    so a phone never scrolls sideways.
+  - Encoding on the Mac while the disk is away: the Waiting tab's encode badge and note
+    (`encodeBadge`, `awayFolderOf` in `routes/downloads/state.ts`), and the Encoding page's
+    "encoding on this Mac" state and notice (`encodingAway` in `routes/encoding/format.ts`).
   - `components/collapsible-list.tsx` (`CollapsibleList`): every list that can realistically
     grow long and isn't its page's whole content (Settings' remembered names, Up next, Merges,
     On the way in) shows the first `COLLAPSED_COUNT` (5) with "Show all N", and a filter box
