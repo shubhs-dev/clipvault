@@ -5,6 +5,7 @@ import { useEvents } from '@/api/events'
 import { useReviewCount } from '@/api/queries'
 import { AppSidebar } from '@/components/app-sidebar'
 import { CommandMenuProvider } from '@/components/command-menu'
+import { StorageBanner } from '@/components/storage-notices'
 import { ActivityBadge, TabTitle } from '@/components/nav-activity'
 import { Badge } from '@/components/ui/badge'
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar'
@@ -74,6 +75,7 @@ export function AppShell() {
           {/* On desktop the inset is its own scroller, so the page header sticks inside the
               rounded card instead of the card's top scrolling away. */}
           <SidebarInset className="min-w-0 md:h-[calc(100svh-1rem)] md:overflow-y-auto">
+            <StorageBanner />
             <Outlet />
           </SidebarInset>
           <BottomNav />

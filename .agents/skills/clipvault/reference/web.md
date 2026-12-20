@@ -89,9 +89,17 @@ no keeper runs: `mode` (`disk`/`mac`), `database` (its path), `backed_up` and `b
 (the last backup this run), `conflict` (the reason, and `mac`/`disk` `CopyFacts`: schema, row
 counts, last change, which writer and Mac wrote it, when), `resolving` (a pick being
 carried out) and `switching` (where the database is being moved: `Keeper.request_switch`,
-`db.md`). `State.hold` lists why the download queue is held (`db_conflict`, `reopening`, `disk_away`). The page's conflict banner
-calls `Keeper.resolve_conflict(keep)` (`ResolveError` → 409; it blocks up to `RESOLVE_WAIT`,
-then `TimeoutError` while the pipeline's thread is still at it). `db.md` has the rest.
+`db.md`). `State.hold` lists why the download queue is held (`db_conflict`, `reopening`, `disk_away`).
+
+|Route|Calls|Answers|
+|---|---|---|
+|`POST /api/settings/storage` `{mode}`|`Keeper.request_switch`|`Storage`; 409 when it can't or failed|
+|`POST /api/storage/keep` `{keep}`|`Keeper.resolve_conflict`|`Storage`; 409 likewise|
+|`POST /api/settings/download-folder` `{path}`|`DownloadManager.set_download_folder` (null or "" clears)|`{download_folder}`; 400 with why a folder can't be used (`StoreError`)|
+
+The first two block a server thread until the pipeline's thread has done it (up to
+`RESOLVE_WAIT`; still going is a 409 saying so) and answer 409 where no keeper runs. `db.md` has
+the rest.
 
 ## Free disk space
 

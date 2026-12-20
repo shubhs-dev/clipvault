@@ -13,6 +13,7 @@ import { DownloadsCard } from './downloads-card'
 import { ExtensionCard } from './extension-card'
 import { NamingCard } from './naming-card'
 import { SiteMaxCard } from './site-max-card'
+import { StorageCard } from './storage-card'
 
 /**
  * Everything that can be set, in tabs, a card for each subject. What isn't marked as this
@@ -33,6 +34,7 @@ export function SettingsPage() {
     ),
     library: (
       <>
+        <StorageCard />
         <CopiesCard />
         <DiskCard />
       </>

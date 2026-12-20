@@ -1,4 +1,4 @@
-import type { Draft, LibraryPage, MediaInfo, Video, VideoDetail } from '@/api/models'
+import type { CopyFacts, Draft, LibraryPage, MediaInfo, State, Storage, Video, VideoDetail } from '@/api/models'
 
 /** A library video with sensible defaults; override what the test cares about. */
 export function video(id: number, over: Partial<Video> = {}): Video {
@@ -75,6 +75,54 @@ export function mediaInfo(over: Partial<MediaInfo> = {}): MediaInfo {
     video_bitrate: 4_000_000,
     video_bitrate_estimated: false,
     audio: [{ codec: 'AAC', channels: 2, layout: 'stereo', bitrate: 128_000, language: 'eng' }],
+    ...over,
+  }
+}
+
+/** The live state with nothing going on: a disk-mode library whose disk is there. */
+export function state(over: Partial<State> = {}): State {
+  return {
+    version: 1,
+    library: '/Volumes/Lib',
+    library_name: 'Lib',
+    target: '/Volumes/Lib',
+    library_disk: 'present',
+    download_folder: null,
+    downloads: [],
+    overall: { total: 0, done: 0, running: 0, queued: 0, failed: 0, naming: 0, percent: 0, speed: 0 },
+    pipeline: null,
+    review_count: 0,
+    index: null,
+    pace: { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null, sites: [], site_max: 3, site_maxes: {} },
+    hold: [],
+    storage: storage(),
+    ...over,
+  }
+}
+
+export function storage(over: Partial<Storage> = {}): Storage {
+  return {
+    mode: 'disk',
+    database: '/Volumes/Lib/.clipvault.db',
+    backed_up: null,
+    backup_error: '',
+    conflict: null,
+    resolving: null,
+    switching: null,
+    ...over,
+  }
+}
+
+export function copyFacts(over: Partial<CopyFacts> = {}): CopyFacts {
+  return {
+    schema: 12,
+    videos: 10,
+    downloads: 2,
+    last_change: '2026-12-01T10:00:00',
+    writer: 'backup',
+    writer_host: 'Studio',
+    written_at: '2026-12-01T10:00:00',
+    modified: 1_780_000_000,
     ...over,
   }
 }

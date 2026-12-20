@@ -1,7 +1,7 @@
 // One function per API call the page makes, each returning the server's typed answer or
 // throwing an ApiError. Writes with nothing to say send `{}` (the server takes JSON only).
 import { client, unwrap } from './client'
-import type { CopyPreference, DuplicatesQuery, LibraryQuery, MoveTo, Role } from './models'
+import type { CopyPreference, DuplicatesQuery, LibraryQuery, MoveTo, Role, StorageMode } from './models'
 
 const empty = { body: {} }
 
@@ -54,6 +54,12 @@ export const endpoints = {
     unwrap(client.POST('/api/settings/disk', { body })),
   /** Which of several copies to tick and suggest. */
   setCopyPreference: (prefer: CopyPreference) => unwrap(client.POST('/api/settings/copies', { body: { prefer } })),
+  /** Keep the library's database on this Mac or on its disk; resolves once it has moved. */
+  setStorage: (mode: StorageMode) => unwrap(client.POST('/api/settings/storage', { body: { mode } })),
+  /** Settle a conflict between the database's copies: the other goes to the Trash. */
+  keepCopy: (keep: StorageMode) => unwrap(client.POST('/api/storage/keep', { body: { keep } })),
+  /** Where downloads go while the library's disk is away; null clears it. */
+  setDownloadFolder: (path: string | null) => unwrap(client.POST('/api/settings/download-folder', { body: { path } })),
   newExtensionToken: () => unwrap(client.POST('/api/settings/extension/token', empty)),
   revokeExtensionToken: () => unwrap(client.POST('/api/settings/extension/revoke', empty)),
   suggest: (kind: 'people' | 'collections', q: string) =>

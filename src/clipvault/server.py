@@ -64,6 +64,7 @@ from clipvault.downloads import DownloadManager, check_limit, url_key
 from clipvault.index import Indexer
 from clipvault.library import DiskAway, Library, LibraryError
 from clipvault.status import DiskMeter, PipelineStatus
+from clipvault.store import StoreError
 from clipvault.update import current_version
 
 DEFAULT_PORT = 8642
@@ -301,6 +302,18 @@ class CopyPreferenceIn(Body):
 
 class AutoRetryIn(Body):
     on: bool
+
+
+class StorageIn(Body):
+    mode: Literal["disk", "mac"]   # where the library's database goes
+
+
+class KeepIn(Body):
+    keep: Literal["mac", "disk"]   # which copy of the database to keep
+
+
+class DownloadFolderIn(Body):
+    path: str | None = Field(None, max_length=1024)   # None or "": no folder
 
 
 class NameItemIn(Body):
@@ -867,6 +880,45 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         off drops the downloads waiting for a retry straight into failed."""
         config.set_auto_retry(body.on, srv.auth.folder)
         return {"on": body.on, "failed": mgr.set_auto_retry(body.on)}
+
+    def keeper() -> Keeper:
+        if srv.keeper is None:
+            raise ApiError(HTTPStatus.CONFLICT, "this run of clipvault doesn't manage where "
+                           "the database lives (a dry run, or one without the library's lock)")
+        return srv.keeper
+
+    @api.post("/api/settings/storage", response_model=schemas.Storage, responses=_errors(409))
+    def set_storage(body: StorageIn) -> dict[str, Any]:
+        """Keep the library's database on this Mac or on its disk. The pipeline pauses the
+        downloads, moves it and carries on (backup.Keeper.request_switch); this waits for it.
+        409 when it can't (the disk away, the copies in conflict) or failed."""
+        try:
+            keeper().request_switch(body.mode)
+        except TimeoutError as exc:
+            raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
+        return keeper().snapshot()
+
+    @api.post("/api/storage/keep", response_model=schemas.Storage, responses=_errors(409))
+    def keep_copy(body: KeepIn) -> dict[str, Any]:
+        """Settle a conflict: keep this Mac's copy of the database or the disk's. The other goes
+        to the Trash (backup.Keeper.resolve_conflict); this waits for it."""
+        try:
+            keeper().resolve_conflict(body.keep)
+        except TimeoutError as exc:
+            raise ApiError(HTTPStatus.CONFLICT, str(exc)) from exc
+        return keeper().snapshot()
+
+    @api.post("/api/settings/download-folder", response_model=schemas.DownloadFolderOut,
+              responses=_errors(400))
+    def set_download_folder(body: DownloadFolderIn) -> dict[str, Any]:
+        """The folder on this Mac downloads go to while the library's disk is away (null or
+        "": none, and downloads wait for the disk). Only for a library that keeps its
+        database on this Mac. 400 says why a folder can't be used."""
+        try:
+            folder = mgr.set_download_folder(body.path or None)
+        except StoreError as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
+        return {"download_folder": str(folder) if folder is not None else None}
 
     @api.post("/api/downloads/import", response_model=schemas.Imported)
     def import_waiting(_: Empty) -> dict[str, Any]:
