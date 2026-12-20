@@ -31,8 +31,8 @@ After that, `clipvault -u` installs the latest release (`clipvault -u 0.1.0` a g
 is also how you roll back), and `clipvault -V` shows what is installed. Updating changes the
 installed program only: restart a running clipvault in its terminal (Ctrl+C, then run it again)
 to use it. ⚠️ A release that upgrades the library database can't be rolled back past: an older
-clipvault refuses a database a newer one has written (0.11.0 upgrades it, so `-u 0.10.0` then
-won't open the library).
+clipvault refuses a database a newer one has written (0.11.0 and 0.12.0 each upgrade it, so
+after 0.12.0, `-u 0.11.0` won't open the library).
 
 **From a checkout** (development): the web app is built with Node and pnpm (`corepack enable`
 gives the pnpm version `frontend/package.json` names), into the package, before the page works:
@@ -365,8 +365,15 @@ follows its video to wherever the pipeline files it.
 **Downloading with the disk away** — a library whose database is kept on the Mac can have a
 download folder on the Mac too (a folder inside your home, one per library; set on the page).
 While the library's disk is unplugged, downloads go there, still recorded in the library's
-database, and wait until you press **Move into library** once the disk is back (copying across
-disks safely, checking the size before removing the original); the pipeline takes it from there.
+database, and are encoded there one at a time, under the same Pause, Stop now, `-H` and `-L`
+as the library's own files; the Encoding page says it's encoding on this Mac, and each waiting
+download has a badge (waiting to encode, encoding, encoded, likely a downgrade, encode failed).
+A successful encode replaces its original, which goes to the Trash. A download the database
+says is clearly a downgrade of a video you have is left as it is, and one whose encode fails is
+encoded later. If the disk comes back mid-encode, that encode finishes first. Downloads wait
+until you press **Move into library** once the disk is back (copying across disks safely,
+checking the size before removing the original); the pipeline takes it from there, sorting
+an encoded one without encoding it again and judging duplicates against the real files.
 While the disk is connected, downloads go straight into the library root as always. A library
 with no such folder holds its downloads until the disk is back. The Library tab is read-only
 while the disk is away (lists, search, filters and previews work; Play, rename, trash, merge and
