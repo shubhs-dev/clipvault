@@ -183,3 +183,15 @@ the manager's lock before the queue is released, and `cli.run` reads `keeper.sto
 A new holder that keeps its own copy goes on working on the old place: writing previews into a
 trashed Mac folder, or judging the disk by the wrong mode (§18). Read it from a holder that
 follows, or add it to the hook. → `db.md`
+
+## 23. An encode on the Mac judges only what the database knows
+
+While the disk is away the library's files aren't there to probe or compare, so a download
+encoded in the Mac folder (`cli.encode_away`) is checked against the database's rows alone
+(`away.likely_downgrade`): a clear downgrade is skipped, anything less certain is encoded.
+Filing, the duplicate verdict and `_review/` stay with the pipeline, once the download is moved
+in as `compressed` with the encode's facts (`_move_in_encoded`). Don't sort or park from the
+Mac side: the verdict needs the real files, and a wrong one moves or trashes work with no one
+watching. A download mid-encode is never moved in (`import_waiting` reports it), and an
+encode's partial output is hidden beside its source so the folder never shows half a file.
+→ `pipeline.md`
