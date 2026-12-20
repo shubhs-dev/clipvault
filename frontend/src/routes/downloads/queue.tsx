@@ -49,7 +49,7 @@ import { TabsContent } from '@/components/ui/tabs'
 import { DOWNLOAD_TAB_LABEL, DOWNLOAD_TABS, type DownloadTab } from '@/lib/tabs'
 import { AutoRetrySwitch } from './auto-retry'
 import { SpeedLimit } from './speed-limit'
-import { groupDownloads, maxRetriesOf, retryText, siteLine, type SiteGroup } from './state'
+import { awayFolderOf, encodeBadge, groupDownloads, maxRetriesOf, retryText, siteLine, type SiteGroup } from './state'
 
 const STATUS_TEXT: Record<DownloadStatus, string> = {
   naming: 'needs a name',
@@ -160,7 +160,7 @@ export function Queue({ tab, onName, onReAdd }: QueueProps & { tab?: string }) {
         {DOWNLOAD_TABS.map((value) => (
           <TabsContent key={value} value={value} className="mt-4 flex flex-col gap-3">
             {value === 'waiting' && groups.waiting.length > 0 && (
-              <p className="text-muted-foreground text-xs">
+              <p className="text-muted-foreground text-xs [overflow-wrap:anywhere]">
                 {groups.downloadFolder
                   ? `Saved in ${groups.downloadFolder}. Move them into the library once its disk is connected.`
                   : "These couldn't be moved into the library root, usually because a file of that name is already there."}
@@ -294,6 +294,7 @@ export const DownloadItem = memo(function DownloadItem({
 } & QueueProps) {
   const row = useDownload(id)
   const maxRetries = useLiveSelect(maxRetriesOf)
+  const awayFolder = useLiveSelect(awayFolderOf) ?? null
   const act = useMutation({ mutationFn: (call: () => Promise<unknown>) => call() })
   if (!row) return null
 
@@ -312,6 +313,10 @@ export const DownloadItem = memo(function DownloadItem({
   // Still in the queue one way or another: it can be cancelled, not removed.
   const pending = active || paused
   const retry = active ? retryText(row, maxRetries) : ''
+  const encode = encodeBadge(row, awayFolder)
+  // Its file is being encoded: it stays on the list until that's done.
+  const encoding = row.encode === 'encoding' && row.status === 'downloaded'
+  const encodeNote = row.status === 'downloaded' ? row.encode_note : ''
   const stats =
     row.status === 'downloading'
       ? [`${row.percent.toFixed(1)}%`, row.speed, row.eta && `ETA ${row.eta}`].filter(Boolean).join(' · ')
@@ -390,6 +395,12 @@ export const DownloadItem = memo(function DownloadItem({
         </ItemContent>
         <ItemActions className="max-sm:w-full max-sm:justify-end">
           {retry && <Badge variant="outline">{retry}</Badge>}
+          {encode && (
+            <Badge variant={encode.destructive ? 'destructive' : 'outline'}>
+              {encoding && <Spinner aria-hidden />}
+              {encode.text}
+            </Badge>
+          )}
           <Badge variant={row.status === 'failed' ? 'destructive' : 'secondary'}>
             {row.pausing ? 'pausing' : row.retry_waiting ? 'waiting to retry' : STATUS_TEXT[row.status]}
           </Badge>
@@ -403,7 +414,7 @@ export const DownloadItem = memo(function DownloadItem({
                 {movable && <DropdownMoveItems place={place} onMove={move} disabled={act.isPending} />}
                 {canReAdd && <DropdownMenuItem onClick={() => onReAdd(row)}>Edit and re-add</DropdownMenuItem>}
                 {!pending && (
-                  <DropdownMenuItem variant="destructive" disabled={act.isPending} onClick={remove}>
+                  <DropdownMenuItem variant="destructive" disabled={act.isPending || encoding} onClick={remove}>
                     Remove
                   </DropdownMenuItem>
                 )}
@@ -411,10 +422,11 @@ export const DownloadItem = memo(function DownloadItem({
             </DropdownMenu>
           )}
         </ItemActions>
-        {(pending || stats || row.error) && (
+        {(pending || stats || row.error || encodeNote) && (
           <ItemFooter className="flex-col items-stretch gap-1.5">
             {pending && <Progress value={row.percent} aria-label={`${name}: downloaded`} />}
             {stats && <div className="text-muted-foreground text-xs tabular-nums">{stats}</div>}
+            {encodeNote && <div className="text-muted-foreground text-xs break-words">{encodeNote}</div>}
             {row.error && <div className="text-destructive text-xs break-words">{row.error}</div>}
           </ItemFooter>
         )}

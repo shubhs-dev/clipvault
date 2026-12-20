@@ -1816,6 +1816,17 @@ export interface components {
              * @default false
              */
             held?: boolean;
+            /**
+             * Encode
+             * @default
+             * @enum {string}
+             */
+            encode?: "" | "encoding" | "encoded" | "skipped" | "failed";
+            /**
+             * Encode Note
+             * @default
+             */
+            encode_note?: string;
             /** Percent */
             percent: number;
             /** Speed */

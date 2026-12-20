@@ -322,8 +322,8 @@ def test_library_tabs_facets_and_trash_selected(page, clipvault):
 
 
 def test_download_while_the_disk_is_away(browser, tmp_path_factory):
-    """A library kept on the Mac: set a download folder, unplug the disk, download, plug it
-    back in, move the download into the library."""
+    """A library kept on the Mac: set a download folder, unplug the disk, download, see it
+    encoded on the Mac, plug the disk back in, move the download into the library."""
     with running_clipvault(tmp_path_factory.mktemp("e2e-away"), "-t", "2", mac=True) as running:
         url, root, _ = running
         context = browser.new_context(viewport={"width": 1100, "height": 800})
@@ -353,6 +353,10 @@ def test_download_while_the_disk_is_away(browser, tmp_path_factory):
                 assert time.monotonic() < end, "the download never reached the Mac folder"
                 time.sleep(0.5)
             assert not list(away.rglob("Ada Lovelace*"))       # nothing written to the disk
+
+            # The pipeline encodes it there while the disk is away.
+            page.goto(f"{url}/downloads?tab=waiting")
+            expect(page.get_by_text("encoded", exact=True)).to_be_visible(timeout=120_000)
 
             away.rename(root)
             page.goto(f"{url}/downloads?tab=waiting")

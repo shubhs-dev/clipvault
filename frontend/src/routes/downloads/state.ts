@@ -94,6 +94,39 @@ export function retryText(row: DownloadRow, max = AUTO_RETRY_OFF.max_retries): s
   return row.retries ? `retry ${row.retries} of ${max}` : ''
 }
 
+export interface EncodeBadge {
+  text: string
+  destructive: boolean
+}
+
+/** A waiting download's encode in the Mac download folder while the library's disk is away, as
+ * its badge says it; null when there's nothing to say: not waiting, or not yet encoded and not
+ * about to be (the disk is there, or its file waits elsewhere, such as the library root after a
+ * name clash): the pipeline encodes it once it's moved in. `awayFolder` is the Mac download
+ * folder while the disk is away, else null. */
+export function encodeBadge(row: DownloadRow, awayFolder: string | null): EncodeBadge | null {
+  if (row.status !== 'downloaded') return null
+  switch (row.encode ?? '') {
+    case 'encoding':
+      return { text: 'encoding', destructive: false }
+    case 'encoded':
+      return { text: 'encoded', destructive: false }
+    case 'skipped':
+      return { text: 'likely a downgrade', destructive: false }
+    case 'failed':
+      return { text: 'encode failed', destructive: true }
+    default:
+      return awayFolder && row.file.startsWith(`${awayFolder}/`)
+        ? { text: 'waiting to encode', destructive: false }
+        : null
+  }
+}
+
+/** The Mac download folder while the library's disk is away (what's there is encoded), else null. */
+export function awayFolderOf(state: State): string | null {
+  return (state.library_disk ?? 'present') !== 'present' ? (state.download_folder ?? null) : null
+}
+
 /** A site's header line: "devtube.example · 2 running · 3 waiting · 4.1 MB/s each". */
 export function siteLine(site: string, pace: State['pace'] | undefined): string {
   const lane = pace?.sites?.find((s) => s.site === site)

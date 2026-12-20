@@ -198,6 +198,50 @@ describe('Queue under live updates', () => {
     setSiteMax.mockRestore()
   })
 
+  it('badges a waiting download with its encode on this Mac while the disk is away', async () => {
+    const qc = createQueryClient()
+    const waiting = (id: number, encode: DownloadRow['encode'], note = ''): DownloadRow => ({
+      ...row(id, 'downloaded'),
+      file: `/Users/me/Downloads/Lib/Clip ${id}.mp4`,
+      encode,
+      encode_note: note,
+    })
+    const away = {
+      ...state([
+        waiting(1, ''),
+        waiting(2, 'encoding'),
+        waiting(3, 'encoded', '1.2 GB → 300 MB'),
+        waiting(4, 'skipped', 'likely a downgrade of Lakes/Clip 4 [1080p].mp4'),
+        waiting(5, 'failed', "HandBrake failed: it's encoded once it's moved in"),
+        // Held in the library root by a name clash: never encoded on the Mac.
+        { ...row(6, 'downloaded'), file: '/Volumes/Lib/_incoming/6/Clip 6.mp4' },
+      ]),
+      library_disk: 'missing' as const,
+      download_folder: '/Users/me/Downloads/Lib',
+    }
+    act(() => applyState(qc, away))
+    await renderQueue(qc, { tab: 'waiting' })
+    const badge = (id: number, text: string) => within(screen.getByTestId(`download-${id}`)).getByText(text)
+    expect(badge(1, 'waiting to encode')).toBeInTheDocument()
+    expect(badge(2, 'encoding')).toBeInTheDocument()
+    expect(badge(3, 'encoded')).toBeInTheDocument()
+    expect(badge(3, '1.2 GB → 300 MB')).toBeInTheDocument()
+    expect(badge(4, 'likely a downgrade')).toBeInTheDocument()
+    expect(badge(5, 'encode failed')).toBeInTheDocument()
+    expect(within(screen.getByTestId('download-6')).queryByText('waiting to encode')).not.toBeInTheDocument()
+
+    // Remove waits for an encode under way.
+    await userEvent
+      .setup()
+      .click(within(screen.getByTestId('download-2')).getByRole('button', { name: 'More actions' }))
+    expect(await screen.findByRole('menuitem', { name: 'Remove' })).toHaveAttribute('aria-disabled', 'true')
+
+    // With the disk back, one not yet encoded says nothing: the pipeline encodes it once it's in.
+    await update(qc, { ...away, library_disk: 'present' })
+    expect(within(screen.getByTestId('download-1')).queryByText('waiting to encode')).not.toBeInTheDocument()
+    expect(badge(3, 'encoded')).toBeInTheDocument()
+  })
+
   it('offers no Edit and re-add on a row still downloading', async () => {
     const qc = createQueryClient()
     act(() => applyState(qc, state([row(5, 'downloading')])))
