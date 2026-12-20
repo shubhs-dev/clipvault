@@ -30,7 +30,9 @@ serve the page without one). Then start it on the library: `clipvault /Volumes/M
 After that, `clipvault -u` installs the latest release (`clipvault -u 0.1.0` a given one, which
 is also how you roll back), and `clipvault -V` shows what is installed. Updating changes the
 installed program only: restart a running clipvault in its terminal (Ctrl+C, then run it again)
-to use it.
+to use it. ⚠️ A release that upgrades the library database can't be rolled back past: an older
+clipvault refuses a database a newer one has written (0.11.0 upgrades it, so `-u 0.10.0` then
+won't open the library).
 
 **From a checkout** (development): the web app is built with Node and pnpm (`corepack enable`
 gives the pnpm version `frontend/package.json` names), into the package, before the page works:
@@ -411,7 +413,15 @@ yourself are recorded as they are, and files that have gone are marked missing. 
 instead keep its database, lock and image cache in a folder of its own on the Mac (under
 `CLIPVAULT_DATA_DIR`, by default `libraries/` in the config folder), so clipvault starts and
 answers queries without the disk; the disk then holds a `.clipvault-id`, and a disk at that path
-without the same ID is left alone.
+without the same ID is left alone. Switch between the two on the page (**Settings → Library**),
+while clipvault runs: downloads pause for the move and carry on.
+
+With the database on the Mac, the disk still carries everything: a full backup (`.clipvault.db`
+and `.clipvault-cache/`) is written whenever the disk is connected and every few minutes after,
+so any Mac can open the library from the disk alone, and a Mac that lost its copy restores it
+from there at start. If the disk's copy was changed elsewhere since this Mac last backed it up
+(used on another Mac, or by an older clipvault), the two are never merged: everything waits
+until you keep one of them on the page, and the other goes to the Trash.
 
 clipvault takes the library's lock (`.clipvault.lock`), so a second clipvault won't start on a library one is already running on.
 
