@@ -14,7 +14,7 @@ file for the area you're changing before you change it.
 |File|Read it when|
 |---|---|
 |**`reference/gotchas.md`**|**Before touching the library disk, file moves, locks, subprocesses or file-name handling.** Numbered landmines|
-|`reference/pipeline.md`|The shape (one process, localhost), the encode/sort loop, filename tags, encoder choice, bit depth, subtitles, `-A`, queries, `PipelineStatus`|
+|`reference/pipeline.md`|The shape (one process, localhost), the encode/sort loop, filename tags, encoder choice, bit depth, subtitles, `-A`, queries, `PipelineStatus`, encoding in the Mac download folder while the disk is away|
 |`reference/db.md`|`.clipvault.db` and where it lives (disk or Mac, `store.py`), a Mac-mode library's backup on its disk and settling which copy to keep (`backup.py`, `reconcile.py`): match keys, schema versions and migrations, `sync_library`, `_incoming/`, ignore markers (including the old `.vidlib-ignore`)|
 |`reference/naming-and-parts.md`|Turning a page title into `People - Title - Collection`; finding and merging parts|
 |`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c), `downloads.py` (the queue, `move_file`, the Mac download folder while the disk is away) and `pacing.py` (how many at once, the speed cap)|

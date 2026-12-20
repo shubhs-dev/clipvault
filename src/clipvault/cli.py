@@ -104,10 +104,11 @@ different libraries run side by side — when the port is taken, the page moves 
 free one, with a warning.
 
 With the database on the Mac, a library can also have a download folder on the Mac (Settings →
-Storage on the page): while its disk is away, downloads go there instead, and wait recorded
-in the database until "Move into library" on the page moves them into ROOT, to be encoded
-and sorted. Without such a folder, downloads wait for the disk. While the disk is there,
-downloads go straight into ROOT.
+Storage on the page): while its disk is away, downloads go there instead, and are encoded
+there one at a time (under the same pause, -H and -L; a likely downgrade is left as it is).
+They wait recorded in the database until "Move into library" on the page moves them into
+ROOT, to be sorted (and encoded, if they weren't). Without such a folder, downloads wait for
+the disk. While the disk is there, downloads go straight into ROOT.
 
 LOGIN AND OTHER DEVICES
 
@@ -225,13 +226,14 @@ from toolboxcli._common.progress import bar as progress_bar
 from toolboxcli._common.tooling import detached_kwargs, require_tool
 from toolboxcli._common.trash import move_to_trash
 
-from clipvault import backup, config, core, index, update
+from clipvault import away, backup, config, core, index, update
 from clipvault.auth import Auth
 from clipvault.db import (
     DUPLICATE_WHY,
     IGNORE_FILE,
     INCOMING_DIR,
     REVIEW_DIR,
+    Download,
     LibraryDB,
     Video,
     is_ignored,
@@ -948,40 +950,15 @@ def process(video: Path, root: Path, db: LibraryDB, plan: EncoderPlan | None, ar
         warn(f"Could not lock for processing: {name}")
         return {"file": name, "status": "failed", "original_size": orig_size}
 
-    preset_file, preset_label = load_preset(preset_stem)
-
-    progress, task = display.encode_task(
-        f"[cyan]{name}[/]  [dim]{fmt_size(orig_size)} · {preset_stem}[/]"
-    )
-    cancel = display.status.cancel
-    display.status.encoding(preset_stem, plan.backend.name)
     try:
-        succeeded = transcode(
-            src_processing, tmp, preset_file, preset_label, progress, task,
-            extra_args=plan.args_for(preset_stem, ten_bit=ten_bit),
-            low_priority=not args.no_nice, cancel=cancel,
-        )
-        # An auto-selected backend that fails gets one CPU retry; an explicitly requested
-        # one does not — the same rule _common/encoders.py follows.
-        if (not succeeded and not cancel.is_set() and plan.auto_selected
-                and plan.backend.name != "cpu"):
-            warn(f"{plan.backend.name} encode failed for {name} — retrying on CPU")
-            if tmp.exists():
-                tmp.unlink()
-            progress.update(task, completed=0)
-            display.status.encoding(preset_stem, "cpu")
-            succeeded = transcode(
-                src_processing, tmp, preset_file, preset_label, progress, task,
-                extra_args=plan.args_for(preset_stem, force_cpu=True, ten_bit=ten_bit),
-                low_priority=not args.no_nice, cancel=cancel,
-            )
+        succeeded = encode(src_processing, tmp, name, orig_size, preset_stem, plan, ten_bit,
+                           args, display)
     except KeyboardInterrupt:
         # Ctrl+C: transcode() has stopped HandBrake. Put the source back under its own
         # name now rather than leave it as .processing until the next start.
         _restore(src_processing, video, tmp)
         raise
-    finally:
-        display.end_encode(task)
+    cancel = display.status.cancel
 
     if cancel.is_set():
         # Stopped from the web page: put the file back as it was, and don't count it as a
@@ -1038,6 +1015,138 @@ def process(video: Path, root: Path, db: LibraryDB, plan: EncoderPlan | None, ar
     return _finish(video, final, root, db, plan, args, row,
                    orig_size, comp_size, src_height, out_height, out_duration,
                    out_depth, out_has_sub, encoded=True, fingerprint=fingerprint)
+
+
+def encode(src: Path, out: Path, name: str, size: int, preset_stem: str, plan: EncoderPlan,
+           ten_bit: bool, args, display: BatchDisplay) -> bool:
+    """HandBrake *src* into *out* with *preset_stem* on the plan's backend: whether *out* holds a
+    finished encode. Stop now (display.status.cancel, set) also answers False; Ctrl+C is
+    raised once HandBrake has stopped, for the caller to put its files back. *name* and *size*
+    are for the progress line. Shared by the root's files (process) and downloads encoded in
+    the Mac download folder while the disk is away (encode_away)."""
+    preset_file, preset_label = load_preset(preset_stem)
+    progress, task = display.encode_task(
+        f"[cyan]{name}[/]  [dim]{fmt_size(size)} · {preset_stem}[/]"
+    )
+    cancel = display.status.cancel
+    display.status.encoding(preset_stem, plan.backend.name)
+    try:
+        succeeded = transcode(
+            src, out, preset_file, preset_label, progress, task,
+            extra_args=plan.args_for(preset_stem, ten_bit=ten_bit),
+            low_priority=not args.no_nice, cancel=cancel,
+        )
+        # An auto-selected backend that fails gets one CPU retry; an explicitly requested
+        # one does not — the same rule _common/encoders.py follows.
+        if (not succeeded and not cancel.is_set() and plan.auto_selected
+                and plan.backend.name != "cpu"):
+            warn(f"{plan.backend.name} encode failed for {name} — retrying on CPU")
+            if out.exists():
+                out.unlink()
+            progress.update(task, completed=0)
+            display.status.encoding(preset_stem, "cpu")
+            succeeded = transcode(
+                src, out, preset_file, preset_label, progress, task,
+                extra_args=plan.args_for(preset_stem, force_cpu=True, ten_bit=ten_bit),
+                low_priority=not args.no_nice, cancel=cancel,
+            )
+    finally:
+        display.end_encode(task)
+    return succeeded and not cancel.is_set()
+
+
+def encode_download(dl: Download, downloads: DownloadManager, db: LibraryDB, plan: EncoderPlan,
+                    args, display: BatchDisplay) -> dict:
+    """Encode one download waiting in the Mac download folder, the library's disk away
+    (away.py). A likely downgrade (by the database alone) is skipped; an encode that fails is
+    left as it came. Either way the pipeline judges it once it's moved into the library.
+    Returns a result row for the summary table."""
+    assert dl.id is not None
+    src = Path(dl.file)
+    name = src.name
+    probed = probe(src)
+    if probed is None:
+        downloads.set_encode(dl.id, "failed", "ffprobe couldn't read it")
+        warn(f"Not encoded (ffprobe could not read it): {name}")
+        return {"file": name, "status": "failed", "reason": "unreadable"}
+    height, duration, depth, _ = probed
+    fingerprint = index.render(src, duration)
+    older = away.likely_downgrade(db, src.stem, height, duration, fingerprint, args.on_duplicate)
+    if older is not None:
+        downloads.set_encode(dl.id, "skipped", f"likely a downgrade of {older.path}",
+                             source_height=height, fingerprint=fingerprint)
+        info(f"{name}: likely a downgrade of {older.path} — not encoded; judged once it's moved in")
+        return {"file": name, "status": "skipped", "reason": "likely downgrade"}
+    if not wait_stable(src):
+        info(f"Skipping (still being written): {name}")
+        return {"file": name, "status": "skipped", "reason": "still changing"}
+
+    ten_bit = plan.wants_10bit(depth) and plan.has_10bit()
+    preset_stem = core.select_preset(height, args.preset_1080, args.preset_720)
+    orig_size = src.stat().st_size
+    out = away.partial_path(src)
+    downloads.set_encode(dl.id, "encoding")
+    try:
+        succeeded = encode(src, out, name, orig_size, preset_stem, plan, ten_bit, args, display)
+    except KeyboardInterrupt:
+        out.unlink(missing_ok=True)
+        downloads.set_encode(dl.id, "")
+        raise
+    if display.status.cancel.is_set():
+        out.unlink(missing_ok=True)
+        downloads.set_encode(dl.id, "")   # encoded again once the pipeline is resumed
+        info(f"Stopped: {name}")
+        return {"file": name, "status": "stopped"}
+    if not succeeded or not out.exists():
+        out.unlink(missing_ok=True)
+        downloads.set_encode(dl.id, "failed", "HandBrake failed: it's encoded once it's moved in")
+        warn(f"Encode failed: {name} — it's encoded once it's moved into the library")
+        return {"file": name, "status": "failed", "original_size": orig_size}
+
+    comp_size = out.stat().st_size
+    final, encoded = away.keep_smaller(src, out)
+    pct = (1 - comp_size / orig_size) * 100 if orig_size else 0
+    if encoded:
+        note = f"{fmt_size(orig_size)} → {fmt_size(comp_size)}"
+        console.print(f"  [green]✓[/] {name}  [dim]{note} ({pct:+.1f}%), on this Mac[/]")
+    else:
+        comp_size = orig_size
+        note = "original kept: the encode wasn't smaller"
+        console.print(f"  [yellow]≈[/] {name}  [dim]original kept ({pct:+.1f}%)[/]")
+    downloads.set_encode(dl.id, "encoded", note, file=final, source_height=height,
+                         original_size=orig_size, backend=plan.backend.name,
+                         fingerprint=fingerprint)
+    return {"file": name, "status": "encoded", "original_size": orig_size,
+            "compressed_size": comp_size}
+
+
+def encode_away(downloads: DownloadManager, db: LibraryDB, plan: EncoderPlan, args,
+                status: PipelineStatus, store: LibraryStore) -> list[dict]:
+    """One batch of the downloads waiting in the Mac download folder, the library's disk
+    away: encoded in the queue's order (which the page can change as it goes), until done,
+    paused, or the disk is back (the encode under way finishes first). Returns the results."""
+    todo = {Path(d.file).name: d for d in downloads.to_encode()}
+    if not todo:
+        return []
+    if downloads.folder is not None:
+        away.drop_partials(downloads.folder)
+    console.print(f"[bold]Encoding {len(todo)} download(s) on this Mac while the disk is away[/]\n")
+    results: list[dict] = []
+    status.begin_batch(list(todo), detail="away")
+    try:
+        with BatchDisplay(len(todo), status) as display:
+            while not status.paused and (name := status.next_file()) is not None:
+                if store.disk_state() == "present":
+                    break   # the disk is back: its own work comes first
+                status.begin_file(name)
+                result = encode_download(todo[name], downloads, db, plan, args, display)
+                display.finish(result)
+                status.end_file(result)
+                results.append(result)
+    finally:
+        status.end_batch()
+    show_summary(results)
+    return results
 
 
 def _finish(video: Path, final: Path, root: Path, db: LibraryDB, plan: EncoderPlan | None, args,
@@ -1927,7 +2036,7 @@ def _run_library(root: Path, args, lock: LibraryLock | None,
         if wants_web(args):
             with web_ui(root, args, lock=lock, store=store, keeper=keeper) as web:
                 run(root, db, args, web.status, web.settled, store=store, keeper=keeper,
-                    on_disk=web.manager.disk_seen)
+                    on_disk=web.manager.disk_seen, downloads=web.manager)
         else:
             keep_awake = KeepAwake()
             status = PipelineStatus()
@@ -2098,14 +2207,38 @@ def _pipeline_settings(args) -> dict[str, object]:
             "on_duplicate": args.on_duplicate, "bit_depth": args.bit_depth}
 
 
+def _may_encode(status: PipelineStatus, args, window) -> bool:
+    """Whether the pipeline may start work now. When it mayn't (paused, outside the -H window,
+    load above -L), says why on the page and waits; the caller polls again."""
+    if status.paused:
+        status.set_state("paused")
+        status.sleep(args.interval)
+        return False
+    if window is not None and not core.within_hours(window):
+        delay = core.seconds_until(window)
+        status.set_state("outside_hours", args.hours)
+        info(f"Outside the encode window — sleeping {delay // 60} min")
+        status.sleep(min(delay, 3600))
+        return False
+    if not load_ok(args.max_load):
+        status.set_state("high_load", str(args.max_load))
+        info(f"Load above {args.max_load} — waiting {args.interval}s")
+        status.sleep(args.interval)
+        return False
+    return True
+
+
 def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
         on_settled: Callable[[str, str], None] | None = None,
         store: LibraryStore | None = None, keeper: backup.Keeper | None = None,
-        on_disk: Callable[[DiskState], None] | None = None) -> None:
+        on_disk: Callable[[DiskState], None] | None = None,
+        downloads: DownloadManager | None = None) -> None:
     """Reports and queries, or the pipeline. *status* is what the web page shows of the
     pipeline (and how it pauses it); *on_settled(name, path)* is told where each file that
     was in the root ended up, so a download can follow its video; *on_disk(state)* is told the
-    library disk's state at each poll (the download manager holds or lets go of downloads). *keeper* backs a database
+    library disk's state at each poll (the download manager holds or lets go of downloads).
+    *downloads* is the download manager, whose downloads waiting in the Mac download folder
+    are encoded while the disk is away (encode_away). *keeper* backs a database
     kept on the Mac up to the disk before each poll, and carries out the page's pick when the
     copies disagree (backup.py), on this thread."""
     status = status or PipelineStatus()
@@ -2216,10 +2349,21 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
                 if keeper is not None:
                     keeper.apply_decision()   # a pick from the page fails: it needs the disk
                     keeper.poll()       # notes the disk away: a backup is due when it's back
-                status.set_state("disk_missing", str(root))
                 if disk != disk_warned:
                     warn(f"{current.disk_problem(disk)} Waiting.")
                     disk_warned = disk
+                # A database on the Mac: what downloaded into the Mac folder meanwhile is
+                # encoded there, under the same Pause, -H and -L as the disk's files.
+                if (downloads is not None and plan is not None and not args.dry_run
+                        and current.mode == "mac" and downloads.to_encode()
+                        and (keeper is None or keeper.conflict is None)):
+                    # _may_encode waits when it says no; either way the disk may be back by now.
+                    if _may_encode(status, args, window):
+                        encode_away(downloads, db, plan, args, status, current)
+                    if args.once:
+                        break
+                    continue
+                status.set_state("disk_missing", str(root))
                 if args.once:
                     break
                 status.sleep(args.interval)
@@ -2243,22 +2387,7 @@ def run(root: Path, db: LibraryDB, args, status: PipelineStatus | None = None,
                 recover_interrupted(root)
                 recovered = True
 
-            if status.paused:
-                status.set_state("paused")
-                status.sleep(args.interval)
-                continue
-
-            if window is not None and not core.within_hours(window):
-                delay = core.seconds_until(window)
-                status.set_state("outside_hours", args.hours)
-                info(f"Outside the encode window — sleeping {delay // 60} min")
-                status.sleep(min(delay, 3600))
-                continue
-
-            if not load_ok(args.max_load):
-                status.set_state("high_load", str(args.max_load))
-                info(f"Load above {args.max_load} — waiting {args.interval}s")
-                status.sleep(args.interval)
+            if not _may_encode(status, args, window):
                 continue
 
             # Merges queued from the page run first, one at a time, on this thread.

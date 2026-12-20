@@ -133,6 +133,20 @@ and clears the recent results (`recent`, the last `RECENT` = 30, in memory only)
   as "every video missing", and in Mac mode a disk holding another library (or no ID) is waited
   out the same way (`disk_missing`). `recover_interrupted` runs once, at the first poll that
   finds the disk.
+- **Encoding while the disk is away** (`cli.encode_away`, `away.py`): with the database on the
+  Mac, a disk-away poll with downloads waiting in the Mac download folder
+  (`DownloadManager.to_encode`: `downloaded`, `encode == ""`, outside the root, file there)
+  runs a batch of them instead of `disk_missing`, after the same gates (`_may_encode`: Pause,
+  `-H`, `-L`) and never during a `db_conflict`. The batch is `encoding` with detail `"away"`,
+  in queue order (`move` works). Per download (`encode_download`): ffprobe, the fingerprint,
+  then `away.likely_downgrade` from the database alone (a copy with no height or length
+  recorded, or a fingerprint that says the pictures differ, isn't judged) → `skipped`; else
+  `cli.encode` (the step `process` uses: preset, 10-bit, the CPU retry, Stop now) into a hidden
+  `.<stem>.mp4.clipvault-encoding` beside it, and `away.keep_smaller`: the smaller encode
+  becomes `<stem>.mp4` (never overwriting) and the original goes to the Trash, else the
+  original stays. The row (`set_encode`) gets `encoded` and what was measured, for the move in
+  (`downloads.md`). A failed encode is `failed` and left as it came; a stopped one goes back to
+  `""`. Between files the batch ends if the disk is back; the encode under way finishes first.
 - With the database on the Mac, each poll that finds the disk first gives `backup.Keeper` its
   turn (`db.md`): the page's pick between the database's copies (`apply_decision`), then the
   backup when due (`poll`). While the copies disagree the loop waits in `db_conflict` (the

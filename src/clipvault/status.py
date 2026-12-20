@@ -9,7 +9,8 @@ short.
 The loop's states:
     starting       before the first poll
     scanning       syncing the library and looking for new files
-    encoding       a batch is running (see `current` and `waiting`)
+    encoding       a batch is running (see `current` and `waiting`); detail "away": downloads
+                   in the Mac download folder, encoded while the library's disk is away
     idle           nothing to do until the next poll
     paused         paused from the page; the current file, if any, finished first
     outside_hours  -H: waiting for the encode window
@@ -98,9 +99,11 @@ class PipelineStatus:
                 self.current = None
         self._changed()
 
-    def begin_batch(self, files: list[str]) -> None:
+    def begin_batch(self, files: list[str], detail: str = "") -> None:
+        """*detail* "away": the batch is downloads encoded in the Mac download folder while
+        the library's disk is away (cli.encode_away)."""
         with self._lock:
-            self.state, self.detail = "encoding", ""
+            self.state, self.detail = "encoding", detail
             self.batch_total, self.batch_done = len(files), 0
             self.waiting = list(files)
         self._changed()

@@ -346,6 +346,9 @@ class DownloadManager:
                 if dl.status == "downloading":   # interrupted: yt-dlp resumes its .part
                     dl.status = "queued"
                     self.db.save_download(dl)
+                if dl.encode == "encoding":      # interrupted: encoded again from the start
+                    dl.encode = ""
+                    self.db.save_download(dl)
                 self.items[dl.id] = dl
             for dl in sorted(self.items.values(), key=lambda d: (d.position, d.id or 0)):
                 if dl.status == "queued":
@@ -918,6 +921,9 @@ class DownloadManager:
                 if dl.status == "downloading":   # left running by whoever wrote this copy
                     dl.status = "queued"
                     self.db.save_download(dl)
+                if dl.encode == "encoding":
+                    dl.encode = ""
+                    self.db.save_download(dl)
                 self.items[dl.id] = dl
             for dl in sorted(self.items.values(), key=lambda d: (d.position, d.id or 0)):
                 if dl.status == "queued":
@@ -1034,6 +1040,34 @@ class DownloadManager:
             return [d for d in self.items.values()
                     if d.status == "downloaded" and d.file and Path(d.file).is_file()]
 
+    def to_encode(self) -> list[Download]:
+        """Downloads waiting in the Mac download folder that no encode has taken yet, in the
+        queue's order: what the pipeline encodes while the library's disk is away
+        (cli.encode_away)."""
+        with self.lock:
+            found = [d for d in self.items.values()
+                     if d.status == "downloaded" and d.encode == "" and d.file
+                     and not Path(d.file).is_relative_to(self.library) and Path(d.file).is_file()]
+            return sorted(found, key=lambda d: (d.position, d.id or 0))
+
+    def set_encode(self, download_id: int, state: str, note: str = "", file: Path | None = None,
+                   **measured: Any) -> None:
+        """Record a Mac-folder encode's *state* (db.ENCODE_STATES) and *note*; with *file*, where
+        the download's video now is (an encode can change its extension), and with *measured*,
+        what the encode found (source_height, original_size, backend, fingerprint). A download
+        removed from the list meanwhile is left alone."""
+        with self.lock:
+            dl = self.items.get(download_id)
+            if dl is None:
+                return
+            dl.encode, dl.encode_note = state, note
+            if file is not None:
+                dl.file = str(file)
+            for key, value in measured.items():
+                setattr(dl, key, value)
+            self.db.save_download(dl)
+            self._bump()
+
     def import_waiting(self) -> tuple[int, list[str]]:
         """Move every waiting download, and its sidecar files, into the library root:
         (moved, problems; a sidecar that couldn't move is a problem, its video still moved). ValueError
@@ -1044,6 +1078,11 @@ class DownloadManager:
                              f"{problem}")
         moved, problems = 0, []
         for dl in self.waiting():
+            if dl.encode == "encoding":
+                # Its encode finishes first (the disk came back during it); it moves next time.
+                problems.append(f"{Path(dl.file).name} is still being encoded — move it in "
+                                "once that's done")
+                continue
             try:
                 problems.extend(self._import(dl, Path(dl.file)))
                 moved += 1

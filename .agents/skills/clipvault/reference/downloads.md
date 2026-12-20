@@ -73,7 +73,9 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   in through `_move_in_encoded`: its library row is written first as `compressed`, with the
   encode's `source_height`, `original_size`, `backend` and `fingerprint` (the rule `-A` follows,
   `cli.adopt`), so the pipeline files it without encoding it again; a failed move puts the row
-  back.
+  back. One still `encoding` (the disk came back during it) stays, reported in the problems.
+  The pipeline finds what to encode with `to_encode()` and records each step with
+  `set_encode()` (`pipeline.md`); a restart turns a row left `encoding` back to `""`.
 - **Sidecars of a Mac-folder download** (subtitles, thumbnails yt-dlp left): `_deliver` moves
   only the video into the Mac folder and leaves the rest in the job folder
   `<folder>/_incoming/<id>/` with its marker, so the grouping needs no row field. `_import` takes
