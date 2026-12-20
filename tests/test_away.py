@@ -213,6 +213,55 @@ def test_moving_in_once_the_disk_is_back(home, manager):
     assert mgr.snapshot()["target"] == str(found.root)
 
 
+def test_an_encoded_download_moves_in_as_already_compressed(home, manager):
+    found = mac_library(home / "Volumes" / "Lib")
+    folder = home / "Downloads" / "Lib"
+    store.set_download_folder(found.root, folder)
+    unplug(found.root)
+    mgr = manager(found)
+    dl = mgr.add(URL, "Alice - Day 2 - Lakes")
+    until(lambda: status_of(mgr, dl) == "downloaded")
+    with mgr.lock:
+        row = mgr.items[dl.id]
+        row.encode, row.source_height, row.original_size, row.backend, row.fingerprint = (
+            "encoded", 2160, 5000, "videotoolbox", "f1")
+        mgr.db.save_download(row)
+
+    plug(found)
+    mgr.disk_seen("present")
+    assert mgr.import_waiting() == (1, [])
+    video = mgr.db.get("Alice - Day 2 - Lakes.mp4")
+    assert video is not None and video.status == "compressed"
+    assert (video.source_height, video.original_size, video.backend, video.fingerprint) == (
+        2160, 5000, "videotoolbox", "f1")
+    file = found.root / "Alice - Day 2 - Lakes.mp4"
+    assert (video.size, video.mtime) == (file.stat().st_size, file.stat().st_mtime)
+    # The pipeline tags and files it, and never encodes it again.
+    assert clipvault.already_done(video, 8, "auto")
+
+
+def test_an_encoded_download_that_cant_move_in_leaves_no_row(home, manager):
+    found = mac_library(home / "Volumes" / "Lib")
+    folder = home / "Downloads" / "Lib"
+    store.set_download_folder(found.root, folder)
+    unplug(found.root)
+    mgr = manager(found)
+    dl = mgr.add(URL, "Alice - Day 2 - Lakes")
+    until(lambda: status_of(mgr, dl) == "downloaded")
+    with mgr.lock:
+        row = mgr.items[dl.id]
+        row.encode = "encoded"
+        mgr.db.save_download(row)
+
+    plug(found)
+    mgr.disk_seen("present")
+    (found.root / "Alice - Day 2 - Lakes.mp4").write_bytes(b"in the way")
+    moved, problems = mgr.import_waiting()
+    assert moved == 0 and "already exists" in problems[0]
+    assert mgr.db.get("Alice - Day 2 - Lakes.mp4") is None
+    assert mgr.items[dl.id].status == "downloaded"
+
+
 def test_a_subtitle_downloaded_while_away_moves_in_beside_its_video(home, manager):
     found = mac_library(home / "Volumes" / "Lib")
     folder = home / "Downloads" / "Lib"

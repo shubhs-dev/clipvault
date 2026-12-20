@@ -69,6 +69,11 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   files are on an away disk starts afresh in the Mac folder (the root's `_incoming/<id>/` is left
   alone). The library root's `_incoming/` is `DownloadManager.staging`; `target` is where a
   download started now would be saved (the Mac folder while away and set, else the root).
+  A download with `encode == "encoded"` (encoded in the Mac folder while away, schema 13) moves
+  in through `_move_in_encoded`: its library row is written first as `compressed`, with the
+  encode's `source_height`, `original_size`, `backend` and `fingerprint` (the rule `-A` follows,
+  `cli.adopt`), so the pipeline files it without encoding it again; a failed move puts the row
+  back.
 - **Sidecars of a Mac-folder download** (subtitles, thumbnails yt-dlp left): `_deliver` moves
   only the video into the Mac folder and leaves the rest in the job folder
   `<folder>/_incoming/<id>/` with its marker, so the grouping needs no row field. `_import` takes

@@ -17,7 +17,7 @@ from conftest import needs, session_cookie
 
 from clipvault import backup, store
 from clipvault.backup import Keeper, Participant
-from clipvault.db import Download, LibraryDB, Video
+from clipvault.db import SCHEMA_VERSION, Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager
 from clipvault.instance import LibraryBusy, LibraryLock
 from clipvault.reconcile import DiskCopy, MacRecord, decide
@@ -678,7 +678,7 @@ def test_the_page_receives_the_conflict(tmp_path):
         state = client.get("/api/state").json()
         conflict = state["storage"]["conflict"]
         assert conflict["disk"]["videos"] == 2 and conflict["mac"]["videos"] == 1
-        assert conflict["disk"]["writer"] == "disk" and conflict["disk"]["schema"] == 12
+        assert conflict["disk"]["writer"] == "disk" and conflict["disk"]["schema"] == SCHEMA_VERSION
         assert state["hold"] == [backup.HOLD_CONFLICT]
     finally:
         server.socket.close()

@@ -60,7 +60,7 @@ from toolboxcli._common.console import warn
 from toolboxcli._common.trash import move_to_trash
 
 from clipvault import config, core, fetcher, lanes, naming, pacing, store as store_mod
-from clipvault.db import INCOMING_DIR, Download, LibraryDB
+from clipvault.db import INCOMING_DIR, Download, LibraryDB, Video
 from clipvault.store import DiskState, LibraryStore, StoreError
 
 # The statuses where a download is waiting on, or running in, the engine.
@@ -1079,13 +1079,45 @@ class DownloadManager:
                     sidecars = mine
             except OSError:
                 pass   # none (made before sidecars were kept, or another download's folder)
-        final = move_file(file, self.library)
+        if dl.encode == "encoded":
+            final = self._move_in_encoded(dl, file)
+        else:
+            final = move_file(file, self.library)
         notes = self._move_sidecars(sidecars, self.library) if sidecars is not None else []
         with self.lock:
             dl.status, dl.error, dl.file = "imported", "; ".join(notes), ""
             dl.library_path = final.relative_to(self.library).as_posix()
             self.db.save_download(dl)
         return notes
+
+    def _move_in_encoded(self, dl: Download, file: Path) -> Path:
+        """Move a download encoded in the Mac folder into the root, its row saying it's already
+        compressed, so the pipeline tags, compares and files it but never encodes it again
+        (cli.already_done). The row is written before the file moves, as -A does (cli.adopt):
+        a poll in between would otherwise take the file for new input. A move that fails puts
+        the row back as it was."""
+        dest_rel = file.name
+        before = self.db.get(dest_rel)
+        st = file.stat()
+        row = Video(path=dest_rel, status="compressed", size=st.st_size, mtime=st.st_mtime,
+                    source_height=dl.source_height, original_size=dl.original_size,
+                    backend=dl.backend, fingerprint=dl.fingerprint)
+        self.db.upsert(row)
+        try:
+            final = move_file(file, self.library)
+        except OSError:
+            if before is not None:
+                self.db.upsert(before)
+            else:
+                self.db.remove(dest_rel)
+            raise
+        # A move across disks may round the mtime; keep the pair a hand rename is matched by.
+        st = final.stat()
+        if (row.size, row.mtime) != (st.st_size, st.st_mtime):
+            row.size, row.mtime = st.st_size, st.st_mtime
+            self.db.upsert(row)
+        self.db.log_event(dest_rel, "moved in", "encoded on the Mac while the disk was away")
+        return final
 
     def _move_sidecars(self, folder: Path, dest_dir: Path) -> list[str]:
         """Move a job folder's other files into *dest_dir*, never overwriting; returns why

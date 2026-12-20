@@ -55,8 +55,10 @@ OLD_IGNORE_FILE = ".vidlib-ignore"
 # 9: accepted_spellings. 10: downloads.position. 11: site_speeds. 12: meta, which says which
 # copy of the database this is (backup.py: the backup on a Mac-mode library's disk), and
 # downloads.token, which tells a download's job folder from another copy's download with the
-# same id (downloads.claim_folder).
-SCHEMA_VERSION = 12
+# same id (downloads.claim_folder). 13: a download's encode in the Mac download folder while
+# the library's disk is away (encode, encode_note, and what it measured: source_height,
+# original_size, backend, fingerprint).
+SCHEMA_VERSION = 13
 
 # Statuses a row can have. "compressed" is a known, already-compressed file that hasn't been
 # sorted yet; "missing" is a row whose file has disappeared.
@@ -211,6 +213,12 @@ CREATE TABLE IF NOT EXISTS meta (
 DOWNLOAD_STATUSES = ("naming", "queued", "downloading", "downloaded", "imported", "failed",
                      "cancelled")
 
+# A downloaded file's encode in the Mac download folder while the library's disk is away:
+# '' not yet; encoding; encoded (moved in as already compressed, never encoded again);
+# skipped (the database says it's likely a downgrade: the pipeline judges it once it's in);
+# failed (left as it came; the pipeline encodes it once it's in).
+ENCODE_STATES = ("", "encoding", "encoded", "skipped", "failed")
+
 
 @dataclass
 class Download:
@@ -229,6 +237,13 @@ class Download:
     # Random, set when it's first saved: with its url_key it names the download in its job
     # folder's marker, since two copies of the database can each have a download with one id.
     token: str = ""
+    encode: str = ""          # ENCODE_STATES
+    encode_note: str = ""     # why it was skipped or failed, or what the encode did
+    # What an encode in the Mac folder measured, for the library's row once it's moved in.
+    source_height: int = 0
+    original_size: int = 0
+    backend: str = ""
+    fingerprint: str = ""
     id: int | None = None
 
 
@@ -520,6 +535,19 @@ class LibraryDB:
                 self.conn.executemany("UPDATE downloads SET token = ? WHERE id = ?",
                                       [(derived_token(r[0], r[1], r[2]), r[0]) for r in rows])
                 self.conn.execute("PRAGMA user_version = 12")
+        if version < 13:
+            columns = {r[1] for r in self.conn.execute("PRAGMA table_info(downloads)")}
+            added = [("encode", "TEXT NOT NULL DEFAULT ''"),
+                     ("encode_note", "TEXT NOT NULL DEFAULT ''"),
+                     ("source_height", "INTEGER NOT NULL DEFAULT 0"),
+                     ("original_size", "INTEGER NOT NULL DEFAULT 0"),
+                     ("backend", "TEXT NOT NULL DEFAULT ''"),
+                     ("fingerprint", "TEXT NOT NULL DEFAULT ''")]
+            with self.conn:
+                for name, kind in added:
+                    if name not in columns:
+                        self.conn.execute(f"ALTER TABLE downloads ADD COLUMN {name} {kind}")
+                self.conn.execute("PRAGMA user_version = 13")
         if version > SCHEMA_VERSION:
             raise RuntimeError(
                 f"{self.path.name} was written by a newer clipvault (schema {version}); "
