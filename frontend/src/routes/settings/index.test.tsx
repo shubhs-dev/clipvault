@@ -1,15 +1,13 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { keys } from '@/api/keys'
 import type { Remembered } from '@/api/models'
-import { getReplaceChoice, setReplaceChoice } from '@/lib/replace-choice'
 import { json, posted, record, renderWithRouter, resetPosted, stubApi } from '@/test/render'
 import { SettingsPage } from './index'
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  setReplaceChoice('ask')
 })
 
 function serve(start: Remembered) {
@@ -18,6 +16,7 @@ function serve(start: Remembered) {
   const remembered = { spellings: [...start.spellings], skips: [...start.skips] }
   stubApi({
     'GET /api/settings/naming': () => json(200, remembered),
+    'POST /api/settings/sent-link': record('sentLink', () => json(200, {})),
     'POST /api/settings/naming/forget-spelling': record('spelling', () => {
       remembered.spellings.shift()
       return json(200, { ok: true })
@@ -55,16 +54,17 @@ describe('the Settings page', () => {
     await vi.waitFor(() => expect(screen.getAllByText('None yet.')).toHaveLength(2))
   })
 
-  it("changes this browser's answer for a link that arrives while the form is busy", async () => {
+  it('changes the answer for a link that arrives while the form is busy', async () => {
     serve({ spellings: [], skips: [] })
     const user = userEvent.setup()
-    setReplaceChoice('keep')
-    renderWithRouter(<SettingsPage />, { search: { tab: 'extension' } })
+    const { queryClient } = renderWithRouter(<SettingsPage />, { search: { tab: 'extension' } })
+    act(() => void queryClient.setQueryData(keys.state, { sent_link: 'keep' }))
     const select = await screen.findByLabelText('A link that arrives while the Add form holds another')
     expect(select).toHaveTextContent('Keep the form')
     await user.click(select)
     await user.click(await screen.findByRole('option', { name: 'Ask each time' }))
-    expect(getReplaceChoice()).toBe('ask')
+    await vi.waitFor(() => expect(posted.sentLink).toEqual([{ choice: 'ask' }]))
+    expect(select).toHaveTextContent('Ask each time')
   })
 
   it("makes the extension's token, shows it once, and revokes it", async () => {

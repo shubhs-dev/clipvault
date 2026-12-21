@@ -549,6 +549,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/sent-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Sent Link
+         * @description What the Add form does with a link the extension sends while it holds another.
+         */
+        post: operations["set_sent_link_api_settings_sent_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads/auto-retry": {
         parameters: {
             query?: never;
@@ -2739,6 +2759,27 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * SentLink
+         * @description What the Add form does with a link sent while it holds another.
+         */
+        SentLink: {
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "ask" | "replace" | "keep";
+        } & {
+            [key: string]: unknown;
+        };
+        /** SentLinkIn */
+        SentLinkIn: {
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: "ask" | "replace" | "keep";
+        };
         /** SiteMax */
         SiteMax: {
             /** Site Max */
@@ -2837,6 +2878,12 @@ export interface components {
              * @enum {string}
              */
             copy_preference?: "quality" | "size";
+            /**
+             * Sent Link
+             * @default ask
+             * @enum {string}
+             */
+            sent_link?: "ask" | "replace" | "keep";
             storage?: components["schemas"]["Storage"] | null;
             /**
              * Hold
@@ -5400,6 +5447,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CopyPreference"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    set_sent_link_api_settings_sent_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SentLinkIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentLink"];
                 };
             };
             /** @description Bad Request */

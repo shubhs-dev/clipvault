@@ -1,7 +1,7 @@
 // One function per API call the page makes, each returning the server's typed answer or
 // throwing an ApiError. Writes with nothing to say send `{}` (the server takes JSON only).
 import { client, unwrap } from './client'
-import type { CopyPreference, DuplicatesQuery, LibraryQuery, MoveTo, Role, StorageMode } from './models'
+import type { CopyPreference, DuplicatesQuery, LibraryQuery, MoveTo, Role, SentLinkChoice, StorageMode } from './models'
 
 const empty = { body: {} }
 
@@ -53,6 +53,7 @@ export const endpoints = {
   setDiskWarn: (body: { low_percent: number; low_gb: number; critical_percent: number; critical_gb: number }) =>
     unwrap(client.POST('/api/settings/disk', { body })),
   /** Which of several copies to tick and suggest. */
+  setSentLink: (choice: SentLinkChoice) => unwrap(client.POST('/api/settings/sent-link', { body: { choice } })),
   setCopyPreference: (prefer: CopyPreference) => unwrap(client.POST('/api/settings/copies', { body: { prefer } })),
   /** Keep the library's database on this Mac or on its disk; resolves once it has moved. */
   setStorage: (mode: StorageMode) => unwrap(client.POST('/api/settings/storage', { body: { mode } })),

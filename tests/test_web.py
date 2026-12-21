@@ -1078,3 +1078,16 @@ def test_a_past_download_that_was_trashed_is_gone(serve, library):
     client, _ = serve()
     [seen] = client.get(SEEN)[1]["seen"]
     assert not seen["present"] and seen["stage"] is None
+
+
+def test_the_answer_for_a_link_sent_to_a_busy_form_is_kept(serve, private_config):
+    client, _ = serve()
+    assert client.state()["sent_link"] == "ask"
+    assert client.post("/api/settings/sent-link", {"choice": "replace"}) == (
+        200, {"choice": "replace"})
+    assert client.state()["sent_link"] == "replace"
+    assert client.post("/api/settings/sent-link", {"choice": "maybe"})[0] == 400
+    again, _ = serve()                                 # a restart reads it back
+    assert again.state()["sent_link"] == "replace"
+    config.save({**config.load(private_config), "sent_link": "maybe"}, private_config)
+    assert config.sent_link(private_config) == "ask"

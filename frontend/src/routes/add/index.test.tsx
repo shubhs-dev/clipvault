@@ -5,11 +5,10 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyState } from '@/api/events'
 import type { DownloadRow, NameOut, State } from '@/api/models'
-import { getReplaceChoice, setReplaceChoice } from '@/lib/replace-choice'
 import { captureSend, clearSent, getSent } from '@/lib/sent'
 import { createQueryClient } from '@/lib/query-client'
 import { ADD_TABS, tabSearch } from '@/lib/tabs'
-import { json, stubApi } from '@/test/render'
+import { json, stubApi, posted, record, resetPosted } from '@/test/render'
 import { Shell } from '@/test/shell'
 import { AddPage } from '.'
 import { clearHandoff, getHandoff, handOff } from './handoff'
@@ -41,17 +40,18 @@ const NAME: NameOut = {
 }
 
 beforeEach(() => {
+  resetPosted()
   stubApi({
     'POST /api/name': () => json(200, NAME),
     'POST /api/name/fields': () => json(200, NAME),
     'GET /api/suggest': () => json(200, { suggestions: [] }),
     'GET /api/downloads/seen': () => json(200, { seen: [] }),
+    'POST /api/settings/sent-link': record('sentLink', () => json(200, {})),
   })
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  setReplaceChoice('ask')
   const sent = getSent()
   if (sent) clearSent(sent.seq)
   const handoff = getHandoff()
@@ -167,10 +167,18 @@ describe('a link sent from the browser', () => {
     send('https://devtube.example/9', 'Ninth')
     await user.click(await screen.findByRole('checkbox', { name: 'Remember my choice' }))
     await user.click(screen.getByRole('button', { name: 'Replace' }))
-    expect(getReplaceChoice()).toBe('replace')
+    await vi.waitFor(() => expect(posted.sentLink).toEqual([{ choice: 'replace' }]))
     send('https://devtube.example/10', 'Tenth')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(link().value).toBe('https://devtube.example/10')
+  })
+
+  it("goes by the server's remembered answer", async () => {
+    await renderPage({ ...STATE, sent_link: 'replace' })
+    send('https://devtube.example/14', 'Fourteenth')
+    send('https://devtube.example/15', 'Fifteenth')
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(link().value).toBe('https://devtube.example/15')
   })
 
   it('remembers Keep when asked to, and drops later links without asking', async () => {
@@ -180,7 +188,7 @@ describe('a link sent from the browser', () => {
     send('https://devtube.example/12', 'Twelfth')
     await user.click(await screen.findByRole('checkbox', { name: 'Remember my choice' }))
     await user.click(screen.getByRole('button', { name: 'Keep the form' }))
-    expect(getReplaceChoice()).toBe('keep')
+    await vi.waitFor(() => expect(posted.sentLink).toEqual([{ choice: 'keep' }]))
     send('https://devtube.example/13', 'Thirteenth')
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(link().value).toBe('https://devtube.example/11')

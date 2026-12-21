@@ -214,6 +214,11 @@ class CopyPreference(Model):
     prefer: Literal["quality", "size"]
 
 
+class SentLink(Model):
+    """What the Add form does with a link sent while it holds another."""
+    choice: Literal["ask", "replace", "keep"]
+
+
 class CopyFacts(Model):
     """One copy of the library's database, to choose between two (backup.CopyFacts)."""
     schema_version: int = Field(alias="schema")   # its schema; newer than this clipvault's can't be kept
@@ -265,6 +270,7 @@ class State(Model):
     index: IndexProgress | None
     disk: DiskState | None = None    # always sent
     copy_preference: Literal["quality", "size"] = "quality"    # always sent
+    sent_link: Literal["ask", "replace", "keep"] = "ask"       # always sent
     storage: Storage | None = None   # always sent
     hold: list[str] = []             # why the download queue is held ("db_conflict", "reopening", "disk_away"); always sent
 

@@ -171,7 +171,8 @@ shouldn't hold credentials. `config.json` holds `"password"`, `"hosts"` and
 `"download_limit_mbps"` (the Downloads page's speed cap) and `"download_auto_retry"` (its Auto
 retry switch; anything but `true` is off), both in `downloads.md`, `"disk_warn"` (when free
 space warns, above), `"copy_preference"` (which of several copies to suggest,
-`library-review.md`) and `"libraries"` (where each library's database lives, `db.md`). `config.json` is written
+`library-review.md`), `"sent_link"` (what the Add form does with a link sent while it holds
+another: `ask`, `replace` or `keep`) and `"libraries"` (where each library's database lives, `db.md`). `config.json` is written
 atomically and `0600`, the folder `0700`. ⚠️ Tests never touch the real folder: an autouse
 fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir. Tests that
 start the page through `clipvault` take the `web_password` fixture; tests driving a
@@ -190,9 +191,9 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
   A fragment, so a reused tab only changes its hash (no reload) and the values never reach the
   server. It's taken off the address before the router reads it, brings up `/add` from
   whichever page caught it, survives the login page, and fills an empty form; a form holding
-  something not yet added asks before replacing it, unless this browser remembered an answer
-  ("Remember my choice", or Settings: `lib/replace-choice.ts`, localStorage; Keep drops the
-  link with a toast). Changing the format needs the extension
+  something not yet added asks before replacing it, unless an answer is remembered
+  ("Remember my choice", or Settings: `lib/replace-choice.ts`, `sent_link` in the state and
+  config.json, so it outlives the browser's site data; Keep drops the link with a toast). Changing the format needs the extension
   changed with it.
 - The send link may also carry `people`, `video_title` and `collection` (the extension reads
   them off the page with per-site selectors; `title` stays the page title, as older builds
