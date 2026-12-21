@@ -243,6 +243,23 @@ def set_copy_preference(prefer: str, folder: Path | None = None) -> Path:
     return save(data, folder)
 
 
+# ── the Mac's screen while downloading ───────────────────────────────
+
+KEEP_SCREEN_ON_KEY = "keep_screen_on"
+
+
+def keep_screen_on(folder: Path | None = None) -> bool:
+    """Whether the Mac's screen stays on while something downloads. Anything but `true` is off."""
+    return load(folder).get(KEEP_SCREEN_ON_KEY) is True
+
+
+def set_keep_screen_on(on: bool, folder: Path | None = None) -> Path:
+    """Store the switch, keeping the other settings."""
+    data = load(folder)
+    data[KEEP_SCREEN_ON_KEY] = on
+    return save(data, folder)
+
+
 # ── a link sent while the Add form is busy ───────────────────────────
 
 SENT_LINK_KEY = "sent_link"

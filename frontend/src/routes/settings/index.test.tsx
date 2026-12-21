@@ -16,6 +16,7 @@ function serve(start: Remembered) {
   const remembered = { spellings: [...start.spellings], skips: [...start.skips] }
   stubApi({
     'GET /api/settings/naming': () => json(200, remembered),
+    'POST /api/settings/keep-screen-on': record('keepScreenOn', () => json(200, {})),
     'POST /api/settings/sent-link': record('sentLink', () => json(200, {})),
     'POST /api/settings/naming/forget-spelling': record('spelling', () => {
       remembered.spellings.shift()
@@ -85,6 +86,17 @@ describe('the Settings page', () => {
     renderWithRouter(<SettingsPage />)
     expect(await screen.findByText('0.5.5')).toBeInTheDocument()
     expect(screen.getByText('/Volumes/Videos')).toBeInTheDocument()
+  })
+
+  it("switches keeping the Mac's screen on", async () => {
+    serve({ spellings: [], skips: [] })
+    const { queryClient } = renderWithRouter(<SettingsPage />, { search: { tab: 'downloads' } })
+    const pace = { count: 2, ceiling: 4, mode: 'auto', speed: 0, limit_mbps: null, site_max: 3, site_maxes: {} }
+    act(() => void queryClient.setQueryData(keys.state, { pace, keep_screen_on: false }))
+    const toggle = await screen.findByRole('switch', { name: /Keep the Mac's screen on/ })
+    expect(toggle).not.toBeChecked()
+    await userEvent.click(toggle)
+    await vi.waitFor(() => expect(posted.keepScreenOn).toEqual([{ on: true }]))
   })
 
   it('opens on General, and every tab has something on it', async () => {

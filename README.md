@@ -299,8 +299,13 @@ when devices share a Wi-Fi, Tailscale connects them directly. A Mac that idle-sl
 page with it: clipvault holds it awake only while something downloads or encodes, so check the
 Mac's sleep settings if the page goes away while clipvault is idle.
 
+**When the queue finishes** — **Settings → Downloads → Notify me** has this browser say so once
+nothing is left downloading or queued: a system notification while you're elsewhere, a message
+on the page while you're looking at it, and a sound (its own switch). clipvault has to be open
+in a tab.
+
 **The library on the page** — the **Library** tab is a browsable view of the database: search
-by name, filter by person, collection and resolution, or switch to **Duplicates** (below), the
+by name, filter by people (pick several for the videos they're all in), collection and resolution, or switch to **Duplicates** (below), the
 badly named files (`-U`), or **Parts**: sets of videos that look like
 parts of one (`P1`, `Part 2`, `Ep 3`, `Part II`, `2/3`, `Part 1-5`…), matched loosely by title
 whatever their people or collection, with gaps and doubled parts flagged and a **Not parts**
@@ -357,7 +362,8 @@ which **Clear** empties. **Pause**
 stops after the current file; **Stop now** also stops its encode, leaving the file in the root
 untouched and not counted as a failure. New files wait in the root until you **Resume**. The
 `-H`/`-L` settings are shown but only changed on the command line. While anything downloads or
-encodes, clipvault keeps a Mac from idle-sleeping (`caffeinate -i`), and lets it sleep again once
+encodes, clipvault keeps a Mac from idle-sleeping (`caffeinate -i`; its screen still sleeps, unless **Settings → Downloads** keeps that on while
+downloading), and lets it sleep again once
 idle. If the library's disk is unplugged, the pipeline waits — nothing is synced, so nothing is
 marked missing — and the page says so until the disk is back. An imported download's row
 follows its video to wherever the pipeline files it.

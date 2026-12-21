@@ -5,11 +5,15 @@ import { Button } from '@/components/ui/button'
 import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
 import {
   Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  useComboboxAnchor,
 } from '@/components/ui/combobox'
 import {
   Drawer,
@@ -31,6 +35,7 @@ import {
   SORTS,
   SORT_LABEL,
   activeFilters,
+  peopleOf,
   takesFilters,
   takesSearch,
   type FilterPatch,
@@ -54,9 +59,10 @@ interface FilterBarProps {
 /**
  * The Library's filters, all reading and writing the URL's search params (the views are the
  * page's tabs): a search box, and (in a bottom drawer behind a "Filters" button on a phone,
- * always shown from `md`) person, collection, resolution and sort. Person and collection are
+ * always shown from `md`) people, collection, resolution and sort. People and collection are
  * picked from the library's own lists, so the server matches exactly what was picked; or
- * searched for as typed ("Any containing …"), matching every name that contains it.
+ * searched for as typed ("Any containing …"), matching every name that contains it. Several
+ * people list the videos with all of them.
  */
 export function FilterBar({ search, onChange, people, collections, desc }: FilterBarProps) {
   const [open, setOpen] = useState(false)
@@ -115,13 +121,11 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
           }
         >
           <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-            <PickFilter
-              label="Person"
-              allLabel="Everyone"
+            <PeopleFilter
               facets={people}
-              value={search.person}
+              picked={peopleOf(search)}
               has={search.person_has}
-              onPick={(person, has) => onChange({ person, person_has: has })}
+              onPick={(names, has) => onChange({ person: names.join(',') || undefined, person_has: has })}
             />
             <PickFilter
               label="Collection"
@@ -318,10 +322,101 @@ const CONTAINS = '\u0000'
 const isContains = (item: string) => item.startsWith(CONTAINS)
 const textOf = (item: string) => (isContains(item) ? item.slice(CONTAINS.length) : item)
 
-/** A person or collection chosen from the library's list, by exactly that name; or, with the
+/** The list's names, those the other filters leave videos for first. */
+const byMatching = (facets: Facet[]) =>
+  [...facets].sort((a, b) => Number(a.matching === 0) - Number(b.matching === 0)).map((f) => f.name)
+
+/** One choice in a filter's list: a name with its number of videos ("12"; while filters are set,
+ * how many of the videos they leave have it, then all of them: "3 (12)"), or the text to search for. */
+function PickItem({ item, facet }: { item: string; facet: Facet | undefined }) {
+  return (
+    <ComboboxItem value={item} className={cn(facet?.matching === 0 && 'text-muted-foreground')}>
+      {isContains(item) ? (
+        <span>
+          Any containing <q className="font-medium">{textOf(item)}</q>
+        </span>
+      ) : (
+        item
+      )}
+      {facet && (
+        <span className="text-muted-foreground ml-auto shrink-0 text-xs whitespace-nowrap tabular-nums">
+          {facet.matching == null ? facet.count : `${facet.matching} (${facet.count})`}
+        </span>
+      )}
+    </ComboboxItem>
+  )
+}
+
+/** The people a video has to have, all of them: names picked from the library's list, each a
+ * chip, and at most one text to match part of a name ("Any containing …", as in PickFilter). */
+function PeopleFilter({
+  facets,
+  picked,
+  has,
+  onPick,
+}: {
+  facets: Facet[]
+  picked: string[]
+  has: string | undefined
+  onPick: (names: string[], has: string | undefined) => void
+}) {
+  const [typed, setTyped] = useState('')
+  const anchor = useComboboxAnchor()
+  const selected = has ? [...picked, CONTAINS + has] : picked
+  const text = typed.trim()
+  const offer = text && text !== has ? [CONTAINS + text] : []
+  const items = [...new Set([...offer, ...selected, ...byMatching(facets)])]
+  const byName = new Map(facets.map((f) => [f.name, f]))
+
+  return (
+    <Field>
+      <FieldLabel htmlFor="library-person">People</FieldLabel>
+      <Combobox<string, true>
+        multiple
+        items={items}
+        value={selected}
+        autoHighlight
+        itemToStringLabel={textOf}
+        inputValue={typed}
+        onInputValueChange={setTyped}
+        onValueChange={(next) => {
+          setTyped('')
+          // A new text to match takes the old one's place.
+          const texts = next.filter(isContains).map(textOf)
+          onPick(
+            next.filter((item) => !isContains(item)),
+            texts.at(-1),
+          )
+        }}
+      >
+        <ComboboxChips ref={anchor} className="w-full">
+          {selected.map((item) => (
+            <ComboboxChip key={item} aria-label={textOf(item)} className="max-w-full">
+              <span className="truncate">{isContains(item) ? <q>{textOf(item)}</q> : item}</span>
+            </ComboboxChip>
+          ))}
+          <ComboboxChipsInput
+            id="library-person"
+            className={cn(selected.length > 0 && 'min-w-8')}
+            placeholder={selected.length ? '' : 'Everyone'}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </ComboboxChips>
+        <ComboboxContent anchor={anchor} className="min-w-[max(var(--anchor-width),15rem)]">
+          <ComboboxEmpty>No person matches</ComboboxEmpty>
+          <ComboboxList>{(item: string) => <PickItem key={item} item={item} facet={byName.get(item)} />}</ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+      {has && <FieldDescription>Any person containing “{has}”</FieldDescription>}
+    </Field>
+  )
+}
+
+/** A collection chosen from the library's list, by exactly that name; or, with the
  * first item while typing ("Any containing …", Enter takes it), every name containing what
  * was typed: a partial name, or one the list doesn't have. Clearing it (or "x") means
- * everyone. */
+ * all of them. */
 function PickFilter({
   label,
   allLabel,
@@ -335,18 +430,18 @@ function PickFilter({
   facets: Facet[]
   value: string | undefined
   has: string | undefined
-  /** A name picked (`name`), or text to match part of a name (`has`); neither: everyone. */
+  /** A name picked (`name`), or text to match part of a name (`has`); neither: all. */
   onPick: (name: string | undefined, has: string | undefined) => void
 }) {
   const [typed, setTyped] = useState('')
-  const names = facets.map((f) => f.name)
+  const names = byMatching(facets)
   const selected = value ?? (has ? CONTAINS + has : null)
   // A name from the URL that the library no longer has still shows, so it can be cleared.
   const kept = selected && !names.includes(selected) ? [selected] : []
   const text = typed.trim()
   const offer = text && text !== (selected && textOf(selected)) ? [CONTAINS + text] : []
   const items = [...new Set([...offer, ...kept, ...names])]
-  const counts = new Map(facets.map((f) => [f.name, f.count]))
+  const byName = new Map(facets.map((f) => [f.name, f]))
   const id = `library-${label.toLowerCase()}`
 
   return (
@@ -372,24 +467,9 @@ function PickFilter({
           spellCheck={false}
           className="w-full"
         />
-        <ComboboxContent className="min-w-(--anchor-width)">
+        <ComboboxContent className="min-w-[max(var(--anchor-width),15rem)]">
           <ComboboxEmpty>No {label.toLowerCase()} matches</ComboboxEmpty>
-          <ComboboxList>
-            {(item: string) => (
-              <ComboboxItem key={item} value={item}>
-                {isContains(item) ? (
-                  <span>
-                    Any containing <q className="font-medium">{textOf(item)}</q>
-                  </span>
-                ) : (
-                  item
-                )}
-                {counts.has(item) && (
-                  <span className="text-muted-foreground ml-auto text-xs tabular-nums">{counts.get(item)}</span>
-                )}
-              </ComboboxItem>
-            )}
-          </ComboboxList>
+          <ComboboxList>{(item: string) => <PickItem key={item} item={item} facet={byName.get(item)} />}</ComboboxList>
         </ComboboxContent>
       </Combobox>
       {has && !value && <FieldDescription>Any {label.toLowerCase()} containing this</FieldDescription>}

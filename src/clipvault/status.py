@@ -285,28 +285,35 @@ class PipelineStatus:
 
 class KeepAwake:
     """Hold a macOS `caffeinate -i` assertion while clipvault has work, so a MacBook doesn't
-    idle-sleep mid-download or mid-encode. `-w` ties it to this process, so it can never
+    idle-sleep mid-download or mid-encode; with *screen*, `-d` too, which keeps its display
+    on (and so unlocked). `-w` ties it to this process, so it can never
     outlive clipvault. Does nothing elsewhere, or without caffeinate."""
 
     def __init__(self) -> None:
         self._proc: subprocess.Popen[bytes] | None = None
+        self._screen = False   # whether the running one holds the display too
         self._lock = threading.Lock()
         self.available = sys.platform == "darwin" and shutil.which("caffeinate") is not None
 
-    def set(self, busy: bool) -> None:
+    def set(self, busy: bool, screen: bool = False) -> None:
         if not self.available:
             return
         with self._lock:
-            running = self._proc is not None and self._proc.poll() is None
-            if busy and not running:
+            old = self._proc if self._proc is not None and self._proc.poll() is None else None
+            if busy and (old is None or screen != self._screen):
+                # The new one starts before the old one goes: the Mac is never let go between.
                 self._proc = subprocess.Popen(
-                    ["caffeinate", "-i", "-w", str(os.getpid())],
+                    ["caffeinate", "-di" if screen else "-i", "-w", str(os.getpid())],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL)
-            elif not busy and running:
-                assert self._proc is not None
-                self._proc.terminate()
+                self._screen = screen
+            elif not busy:
                 self._proc = None
+            else:
+                return
+            if old is not None:
+                old.terminate()
+                old.wait()
 
     def close(self) -> None:
         self.set(False)

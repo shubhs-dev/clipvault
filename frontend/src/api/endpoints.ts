@@ -53,6 +53,7 @@ export const endpoints = {
   setDiskWarn: (body: { low_percent: number; low_gb: number; critical_percent: number; critical_gb: number }) =>
     unwrap(client.POST('/api/settings/disk', { body })),
   /** Which of several copies to tick and suggest. */
+  setKeepScreenOn: (on: boolean) => unwrap(client.POST('/api/settings/keep-screen-on', { body: { on } })),
   setSentLink: (choice: SentLinkChoice) => unwrap(client.POST('/api/settings/sent-link', { body: { choice } })),
   setCopyPreference: (prefer: CopyPreference) => unwrap(client.POST('/api/settings/copies', { body: { prefer } })),
   /** Keep the library's database on this Mac or on its disk; resolves once it has moved. */

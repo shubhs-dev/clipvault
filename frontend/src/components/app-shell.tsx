@@ -5,6 +5,7 @@ import { useEvents } from '@/api/events'
 import { useReviewCount } from '@/api/queries'
 import { AppSidebar } from '@/components/app-sidebar'
 import { CommandMenuProvider } from '@/components/command-menu'
+import { DownloadNotifier } from '@/components/download-notifier'
 import { StorageBanner } from '@/components/storage-notices'
 import { ActivityBadge, TabTitle } from '@/components/nav-activity'
 import { Badge } from '@/components/ui/badge'
@@ -71,6 +72,7 @@ export function AppShell() {
         <SidebarProvider defaultOpen={sidebarOpenAtStart()}>
           <TabTitle />
           <DiskWarnings />
+          <DownloadNotifier />
           <AppSidebar />
           {/* On desktop the inset is its own scroller, so the page header sticks inside the
               rounded card instead of the card's top scrolling away. */}

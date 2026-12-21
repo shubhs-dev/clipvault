@@ -93,7 +93,8 @@ both. A kept file goes back to the root, and the pipeline files it.
 The page also shows the pipeline: the file being encoded (preset, encoder, progress, time
 left), what's next, and what happened to recent files. Pause stops after the current file;
 Stop now also stops its encode, leaving the file in the root as it was. While anything
-downloads or encodes, the Mac is kept from idle-sleeping (caffeinate). If the library's disk
+downloads or encodes, the Mac is kept from idle-sleeping (caffeinate); Settings
+can keep its screen on too while anything downloads. If the library's disk
 is unplugged, clipvault waits — nothing is synced, so nothing is marked missing — until it's back.
 With the database on the Mac it also starts without the disk: the page, -l (and its filters),
 -D and -r answer from the database, and the pipeline waits; -n, -O, -A, -s and -I need the disk.
@@ -2116,7 +2117,8 @@ def web_ui(root: Path, args, lock: LibraryLock | None = None,
     keep_awake = KeepAwake()
 
     def check_awake() -> None:
-        keep_awake.set(manager.busy or status.busy)
+        downloading = manager.busy
+        keep_awake.set(downloading or status.busy, screen=downloading and manager.keep_screen_on)
 
     manager.after_change = check_awake
     status.on_change = manager.notify
