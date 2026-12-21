@@ -357,7 +357,8 @@ which **Clear** empties. **Pause**
 stops after the current file; **Stop now** also stops its encode, leaving the file in the root
 untouched and not counted as a failure. New files wait in the root until you **Resume**. The
 `-H`/`-L` settings are shown but only changed on the command line. While anything downloads or
-encodes, clipvault keeps a Mac from idle-sleeping (`caffeinate -i`), and lets it sleep again once
+encodes, clipvault keeps a Mac from idle-sleeping (`caffeinate -i`; its screen still sleeps, unless **Settings → Downloads** keeps that on while
+downloading), and lets it sleep again once
 idle. If the library's disk is unplugged, the pipeline waits — nothing is synced, so nothing is
 marked missing — and the page says so until the disk is back. An imported download's row
 follows its video to wherever the pipeline files it.

@@ -80,7 +80,8 @@ def manager(rate_ytdlp):
 
 
 def status_of(mgr: DownloadManager, dl) -> str:
-    return mgr.items[dl.id].status
+    with mgr.lock:      # a finished download is "downloaded" just before its file is moved
+        return mgr.items[dl.id].status
 
 
 # ── the setting ────────────────────────────────────────────────────────

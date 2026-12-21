@@ -219,6 +219,11 @@ class SentLink(Model):
     choice: Literal["ask", "replace", "keep"]
 
 
+class KeepScreenOn(Model):
+    """Whether the Mac's screen stays on while something downloads."""
+    on: bool
+
+
 class CopyFacts(Model):
     """One copy of the library's database, to choose between two (backup.CopyFacts)."""
     schema_version: int = Field(alias="schema")   # its schema; newer than this clipvault's can't be kept
@@ -271,6 +276,7 @@ class State(Model):
     disk: DiskState | None = None    # always sent
     copy_preference: Literal["quality", "size"] = "quality"    # always sent
     sent_link: Literal["ask", "replace", "keep"] = "ask"       # always sent
+    keep_screen_on: bool = False     # the Mac's, while downloading; always sent
     storage: Storage | None = None   # always sent
     hold: list[str] = []             # why the download queue is held ("db_conflict", "reopening", "disk_away"); always sent
 

@@ -1091,3 +1091,15 @@ def test_the_answer_for_a_link_sent_to_a_busy_form_is_kept(serve, private_config
     assert again.state()["sent_link"] == "replace"
     config.save({**config.load(private_config), "sent_link": "maybe"}, private_config)
     assert config.sent_link(private_config) == "ask"
+
+
+def test_keeping_the_screen_on_is_kept_over_the_api(serve, private_config):
+    client, manager = serve()
+    changed: list[bool] = []
+    manager.after_change = lambda: changed.append(manager.keep_screen_on)
+    assert client.state()["keep_screen_on"] is False
+    assert client.post("/api/settings/keep-screen-on", {"on": True}) == (200, {"on": True})
+    assert changed[-1] is True                         # applies to a download already running
+    assert client.state()["keep_screen_on"] is True
+    _, again = serve()                                 # a restart reads it back
+    assert again.keep_screen_on is True

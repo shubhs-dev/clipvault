@@ -300,6 +300,10 @@ class CopyPreferenceIn(Body):
     prefer: Literal["quality", "size"]
 
 
+class KeepScreenOnIn(Body):
+    on: bool
+
+
 class SentLinkIn(Body):
     choice: Literal["ask", "replace", "keep"]
 
@@ -886,6 +890,14 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         mgr.notify()
         return {"choice": body.choice}
 
+    @api.post("/api/settings/keep-screen-on", response_model=schemas.KeepScreenOn)
+    def set_keep_screen_on(body: KeepScreenOnIn) -> dict[str, Any]:
+        """Keep the Mac's screen on while something downloads. Applies at once."""
+        config.set_keep_screen_on(body.on, srv.auth.folder)
+        mgr.keep_screen_on = body.on
+        mgr.notify()
+        return {"on": body.on}
+
     @api.post("/api/downloads/auto-retry", response_model=schemas.AutoRetryOut)
     def set_auto_retry(body: AutoRetryIn) -> dict[str, Any]:
         """Turn automatic retries of failed downloads on or off. It's kept in config.json;
@@ -1295,6 +1307,7 @@ class ClipvaultServer:
         try:
             self.library.prefer = config.copy_preference(self.auth.folder)
             self.sent_link = config.sent_link(self.auth.folder)
+            manager.keep_screen_on = config.keep_screen_on(self.auth.folder)
         except config.ConfigError:
             pass   # reported above
         self.stopping = threading.Event()
@@ -1373,6 +1386,7 @@ class ClipvaultServer:
         state["disk"] = {"disks": self.disk.snapshot(), "warn": asdict(self.disk.warn)}
         state["copy_preference"] = self.library.prefer
         state["sent_link"] = self.sent_link
+        state["keep_screen_on"] = self.manager.keep_screen_on
         state["storage"] = (self.keeper.snapshot() if self.keeper is not None
                             else storage_state(self.manager.store))
         return state

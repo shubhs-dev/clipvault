@@ -201,6 +201,7 @@ class DownloadManager:
     after_change: Callable[[], None] | None = None
     clock: Callable[[], float] = time.monotonic
     pace_interval: float = 1.0          # seconds between the Pacer's samples; 0 = no ticker
+    keep_screen_on: bool = False        # the Mac's display too, while busy (cli's KeepAwake)
     auto_retry: bool = False            # a failed download goes back in the queue by itself
     retry_delay: float = RETRY_DELAY    # seconds it waits first
     site_max: int = lanes.SITE_MAX      # the most at once from one site…
