@@ -5,12 +5,14 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster } from '@/components/ui/sonner'
 import { applyAccent, watchAccent } from '@/lib/accent'
+import { startFavicon } from '@/lib/favicon'
 import { createQueryClient } from '@/lib/query-client'
 import { createAppRouter } from '@/router'
 import './index.css'
 
 applyAccent()
 watchAccent()
+startFavicon()
 
 const queryClient = createQueryClient()
 const router = createAppRouter(queryClient)

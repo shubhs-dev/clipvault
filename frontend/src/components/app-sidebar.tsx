@@ -1,6 +1,6 @@
 import { Link, useLocation } from '@tanstack/react-router'
 import { ChevronRight, CirclePlus, Cpu, Download, Film, Inbox, Settings, type LucideIcon } from 'lucide-react'
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import type { State } from '@/api/models'
 import { useConnected, useLiveSelect, useReviewCount } from '@/api/queries'
 import { ClearFinishedButton } from '@/components/clear-finished'
@@ -41,6 +41,8 @@ import {
   type EncodingTab,
 } from '@/lib/tabs'
 import { Logo } from '@/components/logo'
+import { rememberedLetter, setFaviconLetter } from '@/lib/favicon'
+import { logoLetter } from '@/lib/film-letter'
 import { useLibraryLinkSearch } from '@/lib/library-memory'
 import { cn } from '@/lib/utils'
 import { groupDownloads } from '@/routes/downloads/state'
@@ -96,6 +98,8 @@ const libraryOf = (s: State) => ({ name: s.library_name, target: s.target })
 function LibraryStatus() {
   const library = useLiveSelect(libraryOf)
   const connected = useConnected()
+  const letter = library ? logoLetter(library.name) : rememberedLetter()
+  useEffect(() => setFaviconLetter(letter), [letter])
   return (
     <Hint
       side="right"
@@ -108,7 +112,7 @@ function LibraryStatus() {
     >
       <div className="flex h-12 items-center gap-2 px-1.5 group-data-[collapsible=icon]:px-0">
         <div className="bg-sidebar-primary text-sidebar-primary-foreground relative flex size-8 shrink-0 items-center justify-center rounded-lg">
-          <Logo className="size-full" />
+          <Logo letter={letter} className="size-full" />
           <span
             role="status"
             aria-label={connected === false ? 'Reconnecting' : 'Live'}

@@ -1,14 +1,25 @@
-import type { SVGProps } from 'react'
+import { useId, type SVGProps } from 'react'
+import { filmLetter } from '@/lib/film-letter'
 
-/** The clipvault mark: a film strip folded into a V, sprocket holes cut out. Draws in `currentColor`
- * on a 32-unit grid, so it fills a square the same way public/favicon.svg does. */
-export function Logo(props: SVGProps<SVGSVGElement>) {
+/** The mark: a film strip folded into the library's letter, sprocket holes cut out. Draws in
+ * `currentColor` on a 32-unit grid, so it fills a square the same way the favicon does. */
+export function Logo({ letter, ...props }: SVGProps<SVGSVGElement> & { letter: string }) {
+  const { fill, strokes, width, holes, hole } = filmLetter(letter)
+  const cut = useId()
   return (
-    <svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor" {...props}>
-      <path
-        fillRule="evenodd"
-        d="M6 7h6.4L16 19.5 19.6 7H26l-7 18.5h-6zM8 9h1.6v1.6h-1.6zM22.4 9h1.6v1.6h-1.6zM9.4 13h1.6v1.6h-1.6zM21.0 13h1.6v1.6h-1.6zM10.8 17h1.6v1.6h-1.6zM19.6 17h1.6v1.6h-1.6zM12.4 21h1.6v1.6h-1.6zM18.0 21h1.6v1.6h-1.6z"
-      />
+    <svg viewBox="0 0 32 32" aria-hidden="true" {...props}>
+      <mask id={cut}>
+        <rect width="32" height="32" fill="white" />
+        {holes.map(([x, y]) => (
+          <rect key={`${x} ${y}`} x={x} y={y} width={hole} height={hole} rx=".3" fill="black" />
+        ))}
+      </mask>
+      <g mask={`url(#${cut})`} fill="none" stroke="currentColor" strokeWidth={width}>
+        {fill && <path d={fill} fill="currentColor" stroke="none" />}
+        {strokes.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
     </svg>
   )
 }
