@@ -54,7 +54,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from toolboxcli._common.console import warn
 from toolboxcli._common.trash import move_to_trash
@@ -81,8 +81,29 @@ HOLD_DISK_AWAY = "disk_away"
 _YOUTUBE_ID = re.compile(r"(?:v=|youtu\.be/|/shorts/|/live/|/embed/)([\w-]{11})")
 
 
+# Query parameters that say where a link was found, never which video it is.
+_TRACKING = re.compile(
+    r"utm_\w+|fbclid|gclid|dclid|msclkid|yclid|ttclid|twclid|igsh(?:id)?|mc_[ce]id|_ga|spm|si"
+    r"|ref|ref_src|ref_url|referrer|from|feature", re.IGNORECASE)
+
+
+def link_key(url: str) -> str:
+    """What two links to the same video share, for telling whether it's known: url_key
+    without the scheme's http/https, the tracking parameters and the parameters' order.
+    Only for comparing: a download's folder on disk is marked with its url_key."""
+    key = url_key(url)
+    parts = urlsplit(key)
+    if parts.scheme not in ("http", "https"):
+        return key
+    query = sorted((k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+                   if not _TRACKING.fullmatch(k))
+    return urlunsplit(("https", parts.netloc, parts.path, urlencode(query), ""))
+
+
 def url_key(url: str) -> str:
-    """What two links to the same video share. YouTube by video id, whatever the host or
+    """A link in one spelling. ⚠️ A partial download's folder is marked with it
+    (job_owner), so changing what it gives makes those start over; `link_key` is the looser
+    one for finding a video again. YouTube by video id, whatever the host or
     the extra parameters (youtu.be/x, m.youtube.com/watch?v=x&t=42); anything else without
     its #fragment and trailing slash, host in lower case."""
     url = url.strip()
@@ -592,8 +613,8 @@ class DownloadManager:
         if not url:
             raise ValueError("a URL is needed")
         with self.lock:
-            key = url_key(url)
-            if any(url_key(d.url) == key and d.status in (*PENDING, "naming")
+            key = link_key(url)
+            if any(link_key(d.url) == key and d.status in (*PENDING, "naming")
                    for d in self.items.values()):
                 raise ValueError("that URL is already in the queue")
             dl = self.db.save_download(Download(url=url, name=name.strip(),
@@ -610,11 +631,11 @@ class DownloadManager:
         """Each new URL waits in `naming` while its title is fetched, to be named by hand."""
         added: list[Download] = []
         with self.lock:
-            known = {url_key(d.url) for d in self.items.values() if d.status not in FINISHED}
+            known = {link_key(d.url) for d in self.items.values() if d.status not in FINISHED}
             for url in dict.fromkeys(u.strip() for u in urls):
-                if not url or url_key(url) in known:
+                if not url or link_key(url) in known:
                     continue
-                known.add(url_key(url))
+                known.add(link_key(url))
                 dl = self.db.save_download(Download(url=url, status="naming"))
                 assert dl.id is not None
                 self.items[dl.id] = dl
@@ -959,30 +980,30 @@ class DownloadManager:
             self.db.delete_download(dl.id)
 
     def seen(self, url: str) -> list[dict[str, Any]]:
-        """Earlier downloads of the same video (by url_key), newest first, each with where
+        """Earlier downloads of the same video (by link_key), newest first, each with where
         it is now and whether it's still there."""
         if not url.strip():
             return []
-        return self.known([url])[url_key(url)][0]
+        return self.known([url])[link_key(url)][0]
 
     def active(self, url: str) -> list[dict[str, Any]]:
-        """Downloads of the same video (by url_key) not in the library yet, oldest first:
+        """Downloads of the same video (by link_key) not in the library yet, oldest first:
         still in the queue, or downloaded and in the root waiting for the pipeline (status
         `waiting`) or being encoded (`encoding`)."""
         if not url.strip():
             return []
-        return self.known([url])[url_key(url)][1]
+        return self.known([url])[link_key(url)][1]
 
     def known(self, urls: list[str]) -> dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]]]]:
-        """`seen` and `active` for many links at once, keyed by each one's url_key: one
+        """`seen` and `active` for many links at once, keyed by each one's link_key: one
         pass over the downloads, for the extension's check of a whole listing page."""
         found: dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {
-            url_key(u): ([], []) for u in urls if u.strip()}
+            link_key(u): ([], []) for u in urls if u.strip()}
         assert self.store is not None   # set by __post_init__
         disk_ready = self.store.disk_ready()
         with self.lock:
             for dl in reversed(self.db.downloads(include_cleared=True)):
-                hit = found.get(url_key(dl.url)) if dl.status in ("downloaded", "imported") else None
+                hit = found.get(link_key(dl.url)) if dl.status in ("downloaded", "imported") else None
                 if hit is None:
                     continue
                 stage = self._unsorted(dl) if dl.status == "imported" else None
@@ -998,7 +1019,7 @@ class DownloadManager:
                 hit[0].append({"added_at": dl.added_at, "name": dl.name, "status": dl.status,
                                "where": where, "present": present, "stage": stage})
             for d in self.items.values():
-                hit = found.get(url_key(d.url))
+                hit = found.get(link_key(d.url))
                 if hit is None:
                     continue
                 if d.status in (*PENDING, "naming"):

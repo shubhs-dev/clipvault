@@ -42,6 +42,7 @@ function nameAnswer(roles: Role[] | null, named: Named | null = null, fill = fal
     problems: [],
     complete: true,
     same_as: title === 'Tokyo Alleys' ? ['City Walks/Erin - Tokyo Alleys - City Walks.mp4'] : [],
+    similar: title === 'Tokyo Alleys' ? ['City Walks/Erin, Frank - Tokyo Alleys - City Walks.mp4'] : [],
     found: [],
   }
 }
@@ -177,6 +178,7 @@ describe('AddForm', () => {
     expect(
       await screen.findByText(/Already in the library as City Walks\/Erin.* \(names are compared as typed and tidied/),
     ).toBeInTheDocument()
+    expect(screen.getByText(/Possibly in the library already, as City Walks\/Erin, Frank/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Tokyo Alleys: collection' }))
     await vi.waitFor(() => expect(asked.name.at(-1)).toEqual(['skip', 'people', 'collection', 'title', 'skip']))
