@@ -1034,7 +1034,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                 order: str = "", person_has: str = "",
                 collection_has: str = "") -> dict[str, Any]:
         """A page of videos. `person` and `collection` match a whole name (picked from the
-        lists); `person_has` and `collection_has` any name containing what was typed."""
+        lists); `person_has` and `collection_has` any name containing what was typed.
+        `person` may be several names, separated by commas: videos with all of them."""
         try:
             start = max(0, int(offset or 0))
         except ValueError as exc:

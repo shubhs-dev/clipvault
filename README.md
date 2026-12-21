@@ -300,7 +300,7 @@ page with it: clipvault holds it awake only while something downloads or encodes
 Mac's sleep settings if the page goes away while clipvault is idle.
 
 **The library on the page** — the **Library** tab is a browsable view of the database: search
-by name, filter by person, collection and resolution, or switch to **Duplicates** (below), the
+by name, filter by people (pick several for the videos they're all in), collection and resolution, or switch to **Duplicates** (below), the
 badly named files (`-U`), or **Parts**: sets of videos that look like
 parts of one (`P1`, `Part 2`, `Ep 3`, `Part II`, `2/3`, `Part 1-5`…), matched loosely by title
 whatever their people or collection, with gaps and doubled parts flagged and a **Not parts**

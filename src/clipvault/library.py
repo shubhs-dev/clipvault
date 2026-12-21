@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import threading
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
@@ -177,19 +178,28 @@ class Library:
         with self.lock:
             # A person or collection picked from the page's lists is exactly that one, not
             # every name containing it ("Ali" mustn't show Alice); one typed and searched for
-            # as it stands (`*_has`) matches part of a name. A picked one wins when both are
-            # given.
-            videos = self.db.search(
-                person=person or person_has or None,
-                collection=collection or collection_has or None,
-                resolution=resolution or None, tag=tag or None,
-                unnamed=view == "unnamed", exact_person=bool(person) or not person_has,
-                exact_collection=bool(collection) or not collection_has)
+            # as it stands (`*_has`) matches part of a name. Several people narrow the list to
+            # the videos with all of them (and with the typed one). A picked collection wins
+            # over a typed one.
+            any_collection = self.db.search(
+                people=[p for p in (n.strip() for n in person.split(",")) if p],
+                person=person_has or None, resolution=resolution or None, tag=tag or None,
+                unnamed=view == "unnamed")
+            in_collection = any_collection if not (collection or collection_has) else (
+                self.db.search(collection=collection or collection_has,
+                               exact_collection=bool(collection)))
             facets = self._facets()
-        videos = [v for v in videos if v.status != "review"]
-        if q.strip():
-            needle = naming.loose_key(q)
-            videos = [v for v in videos if needle in naming.loose_key(v.filename)]
+        needle = naming.loose_key(q) if q.strip() else ""
+        any_collection = [v for v in any_collection if v.status != "review"
+                          and needle in naming.loose_key(v.filename)]
+        kept = {v.path for v in in_collection}
+        videos = [v for v in any_collection if v.path in kept]
+        if person or person_has or resolution or tag or needle or view == "unnamed":
+            _count_matching(facets["collections"], Counter(
+                core.normalize(v.name.collection) for v in any_collection))
+        if len(videos) != facets["library"]["videos"]:
+            _count_matching(facets["people"], Counter(
+                key for v in videos for key in {core.normalize(p) for p in v.name.people}))
         if sort not in SORTS:
             raise LibraryError(f"sort is one of {', '.join(SORTS)}")
         if desc is None:
@@ -203,14 +213,15 @@ class Library:
                 "desc": desc, **facets}
 
     def _facets(self) -> dict[str, Any]:
-        """People and collections with how many videos each has, for the filters."""
+        """People and collections with how many videos each has, for the filters. Files in
+        Review aren't counted: the lists don't show them."""
         people = self.db.conn.execute(
             "SELECT p.name, count(*) FROM people p JOIN video_people vp ON vp.person_id = p.id "
-            "JOIN videos v ON v.id = vp.video_id WHERE v.status != 'missing' "
+            "JOIN videos v ON v.id = vp.video_id WHERE v.status NOT IN ('missing', 'review') "
             "GROUP BY p.id ORDER BY p.name COLLATE NOCASE").fetchall()
         collections = self.db.conn.execute(
             "SELECT min(collection), count(*) FROM videos WHERE collection != '' "
-            "AND status != 'missing' GROUP BY collection_key "
+            "AND status NOT IN ('missing', 'review') GROUP BY collection_key "
             "ORDER BY min(collection) COLLATE NOCASE").fetchall()
         counts = self.db.conn.execute(
             "SELECT count(*), coalesce(sum(size), 0) FROM videos "
@@ -807,3 +818,9 @@ def _same_file(a: Path, b: Path) -> bool:
         return os.path.samefile(a, b)
     except OSError:
         return False
+def _count_matching(facets: list[dict[str, Any]], counts: Counter[str]) -> None:
+    """Note on each person or collection how many of the filtered videos have it."""
+    for facet in facets:
+        facet["matching"] = counts[core.normalize(facet["name"])]
+
+

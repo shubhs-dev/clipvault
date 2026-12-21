@@ -28,6 +28,7 @@ export interface LibrarySearch {
   /** Absent means "all". */
   view?: LibraryScreen
   q?: string
+  /** People picked from the list, separated by commas (a name can't hold one): videos with all of them. */
   person?: string
   /** Any person whose name contains this: typed in the Person filter, not picked. */
   person_has?: string
@@ -93,6 +94,11 @@ export function toQuery(search: LibrarySearch): LibraryQuery {
 /** Sorting and the person/collection/resolution filters are for the lists. */
 export const takesFilters = isList
 export const takesSearch = (view: LibraryScreen | undefined) => view !== 'parts'
+
+/** The people picked, each by exactly that name. */
+export const peopleOf = (search: LibrarySearch): string[] => [
+  ...new Set((search.person ?? '').split(',').flatMap((name) => name.trim() || [])),
+]
 
 /** How many of the filters behind the "Filters" button are set. */
 export function activeFilters(search: LibrarySearch): number {
