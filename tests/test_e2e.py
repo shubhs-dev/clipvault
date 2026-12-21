@@ -189,7 +189,7 @@ def test_a_sent_link_opens_the_add_form(page, clipvault):
     url, _, _ = clipvault
     log_in(page, url)
     link = "https://devtube.example/watch/sent"
-    # What older video-helper builds open; the current ones open /add#send?….
+    # What older builds of the extension open; the current ones open /add#send?….
     page.goto(f"{url}/downloads#send?url={quote(link, safe='')}&title={quote('Erin - Sent', safe='')}")
     expect(page).to_have_url(f"{url}/add")
     expect(page.get_by_label("Link", exact=True)).to_have_value(link)

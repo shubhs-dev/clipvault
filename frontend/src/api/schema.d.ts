@@ -2343,7 +2343,7 @@ export interface components {
         };
         /**
          * Named
-         * @description Fields read off the page on their own (video-helper), to lay over the title's split.
+         * @description Fields read off the page on their own (Clipper), to lay over the title's split.
          */
         Named: {
             /**

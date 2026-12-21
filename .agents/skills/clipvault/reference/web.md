@@ -41,7 +41,7 @@ allowed. The middleware also adds `Cache-Control: no-store`, `nosniff` and
 
 ## The browser extension's check (`/api/check`)
 
-video-helper asks what clipvault knows about the page it's on: `GET /api/check?url=&title=&people=&video_title=&collection=`
+Clipper asks what clipvault knows about the page it's on: `GET /api/check?url=&title=&people=&video_title=&collection=`
 answers `name` (the page's title split, the fields laid over it as a send would be, blanks
 filled as a download's: `with_named`, `fill_download`), `same_as` for that name, `seen` (earlier
 downloads of the link) and `active` (downloads of it not in the library yet: see below). It runs on `app`, not
@@ -185,7 +185,7 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
 - ⚠️ Download rows update in place (each row reads its own Query cache entry; buttons keep their
   elements across updates), never rebuilt per event. State arrives every `EVENT_INTERVAL` while
   something downloads, and a button replaced between mousedown and mouseup gets no click.
-- ⚠️ `/add#send?url=…&title=…` is a contract with the `video-helper` Firefox extension
+- ⚠️ `/add#send?url=…&title=…` is a contract with the `clipper` Firefox extension
   (`browser-extensions` repo), which opens it or loads it into an open clipvault tab
   (`frontend/src/lib/sent.ts`); older builds send `/downloads#send?…`, and any page takes it.
   A fragment, so a reused tab only changes its hash (no reload) and the values never reach the

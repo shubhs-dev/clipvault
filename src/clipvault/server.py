@@ -210,7 +210,7 @@ class LoginIn(Body):
 
 
 class Named(Body):
-    """Fields read off the page on their own (video-helper), to lay over the title's split."""
+    """Fields read off the page on their own (Clipper), to lay over the title's split."""
     people: str = ""
     title: str = ""
     collection: str = ""

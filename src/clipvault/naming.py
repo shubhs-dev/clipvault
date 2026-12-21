@@ -211,7 +211,7 @@ def _all_known_people(text: str, vocab: Vocabulary) -> bool:
 
 @dataclass(frozen=True)
 class PageFields:
-    """People, title and collection read off the page on their own (video-helper's
+    """People, title and collection read off the page on their own (Clipper's
     selectors), as hints for the split: blank when the page had none."""
 
     people: str = ""
@@ -437,7 +437,7 @@ def fill_unknown(people: str, title: str, collection: str) -> tuple[str, str, st
 
 def with_named(people: str, title: str, collection: str, named_people: str, named_title: str,
                named_collection: str, vocab: Vocabulary) -> tuple[str, str, str]:
-    """Fields read off the page on their own (video-helper's selectors) laid over the ones
+    """Fields read off the page on their own (Clipper's selectors) laid over the ones
     the title's split gave: each non-empty one wins. Remembered skips apply to them as to the
     title's segments: a skipped name is left out of the people (`Vocabulary.ignored`), a
     skipped collection isn't taken, and what's left (if anything) still wins."""

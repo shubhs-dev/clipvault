@@ -291,7 +291,7 @@ def verify_password(password: str, stored: str) -> bool:
     return hmac.compare_digest(got, expected)
 
 
-# The browser extension's token (video-helper's checks, `/api/check`): random, so a plain
+# The browser extension's token (Clipper's checks, `/api/check`): random, so a plain
 # SHA-256 of it is enough to store (no guessing to slow down, unlike a password).
 EXTENSION_KEY = "extension_token"
 

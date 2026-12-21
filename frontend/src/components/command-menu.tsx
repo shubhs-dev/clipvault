@@ -108,7 +108,7 @@ const SETTINGS_WORDS: Record<SettingsTab, string[]> = {
   library: ['copies', 'prefer', 'quality', 'smaller files', 'disk', 'free space'],
   downloads: ['speed limit', 'auto retry', 'per site', 'at once'],
   naming: ['spellings', 'skipped'],
-  extension: ['token', 'video helper', 'browser'],
+  extension: ['token', 'clipper', 'video helper', 'browser'],
 }
 
 function CommandMenu({ close }: { close: () => void }) {

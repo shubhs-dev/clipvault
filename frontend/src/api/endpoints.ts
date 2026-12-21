@@ -13,7 +13,7 @@ export const endpoints = {
   /** The sidebar's Clear: finished downloads, non-failed results and merges; failures stay. */
   clearFinished: () => unwrap(client.POST('/api/clear', empty)),
 
-  /** `named`: fields read off the page on their own (video-helper), laid over the split's,
+  /** `named`: fields read off the page on their own (Clipper), laid over the split's,
    * less remembered skips. */
   /** `fill_download`: the name (not `fields`) has a blank People as "Unknown" and a blank
    * Collection as "Clips", as for a new download. */
