@@ -57,9 +57,19 @@ compact `state` per link, in order: `library` (`same_as` for the name the link's
 or an earlier download still in it, wherever clipvault moved it), a download's status (`naming` … `encoding`)
 when the link itself is on its way in, `on_the_way` (another video with the name's match key
 is), `gone` (downloaded before, no longer in the library) or `new`; the same precedence as the toolbar
-badge. It is a POST only because 200 links don't fit a URL. Links match by `url_key` first,
-then by name; `DownloadManager.known` does every link's `seen`/`active` in one pass over the
+badge. It is a POST only because 200 links don't fit a URL. Links match by `link_key` first
+(`url_key` without http/https, tracking parameters and parameter order; ⚠️ `url_key` itself marks
+partial downloads' folders, so loosening it would make those start over), then by name; `DownloadManager.known` does every link's `seen`/`active` in one pass over the
 downloads, and the root is listed once per batch, not per link.
+
+**Loose names.** Both checks and the Add form also compare names loosely (`naming.alike`, over
+`Library.loose_index`): `same` differs only in punctuation, accents and spaces, `near` has the
+same title with a person or the collection missing or different, or a bracketed note about the
+file. A title that only numbers a video ("Day 2") needs a person and the collection to agree, and
+nobody in common rules a match out. The checks put `same` in `same_as` (state `library`) and
+`near` in `similar`; the Add form puts both in `similar`, since its `same_as` promises that
+duplicate detection will pair the files. ⚠️ That still goes by the exact key
+(`VideoName.key`): a loose match only warns, it never replaces or parks a file.
 
 ## Videos on their way in
 

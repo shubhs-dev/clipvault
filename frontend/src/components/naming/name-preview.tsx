@@ -103,11 +103,12 @@ export function NamePreview({ draft, empty, ext = '', size = 'default', tidied, 
   )
 }
 
-/** The library videos a name would duplicate, and those on their way in under it. */
+/** The library videos a name would duplicate, those that could be the same video, and those on their way in under it. */
 export function NameWarnings({ draft, tidied, className }: Pick<NamePreviewProps, 'draft' | 'tidied' | 'className'>) {
   const sameAs = draft?.same_as ?? []
+  const similar = draft?.similar ?? []
   const onTheWay = draft?.on_the_way ?? []
-  if (!sameAs.length && !onTheWay.length) return null
+  if (!sameAs.length && !similar.length && !onTheWay.length) return null
   const how = tidied ? ' (names are compared as typed and tidied: no dates, skipped text or people in the title)' : ''
   return (
     <div className={cn('flex flex-col gap-2', className)}>
@@ -118,6 +119,16 @@ export function NameWarnings({ draft, tidied, className }: Pick<NamePreviewProps
             Already in the library as {sameAs.join(', ')}
             {how}. clipvault will treat them as the same video and keep only the better copy. If they're different
             videos, change the title.
+          </AlertDescription>
+        </Alert>
+      )}
+      {similar.length > 0 && (
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription>
+            Possibly in the library already, as {similar.slice(0, 3).join(', ')}
+            {similar.length > 3 && ` and ${similar.length - 3} more`}. The names aren't quite the same, so clipvault
+            won't compare the two by name: check before you download it again.
           </AlertDescription>
         </Alert>
       )}

@@ -776,6 +776,19 @@ def test_links_to_the_same_video_share_a_key(a, b):
     assert url_key(a) == url_key(b)
 
 
+@pytest.mark.parametrize("other", [
+    "http://devtube.example/watch/77", "https://www.devtube.example/watch/77/?utm_source=x&ref=home",
+    "https://devtube.example/watch/77?from=search#top",
+])
+def test_a_link_is_known_again_whatever_led_to_it(other):
+    from clipvault.downloads import link_key, url_key
+    assert link_key(other) == link_key("https://devtube.example/watch/77")
+    # What marks a partial download's folder isn't loosened: those would start over.
+    assert url_key("https://x.example/v?ref=a") == "https://x.example/v?ref=a"
+    assert link_key("https://x.example/v?b=2&id=1") == link_key("https://x.example/v?id=1&b=2")
+    assert link_key("https://x.example/v?id=1&ref=a") != link_key("https://x.example/v?id=2&ref=a")
+
+
 def test_different_videos_dont():
     from clipvault.downloads import url_key
     assert url_key("https://youtu.be/dQw4w9WgXcQ") != url_key("https://youtu.be/aaaaaaaaaaa")
@@ -1103,3 +1116,27 @@ def test_keeping_the_screen_on_is_kept_over_the_api(serve, private_config):
     assert client.state()["keep_screen_on"] is True
     _, again = serve()                                 # a restart reads it back
     assert again.keep_screen_on is True
+
+
+def test_a_video_is_found_when_its_name_is_not_quite_the_librarys(serve):
+    client, manager = serve()
+    path = "City Walks/Erin, Frank - Tokyo's Back Alleys - City Walks.mp4"
+    manager.db.upsert(Video(path=path))
+    _, made = client.post("/api/settings/extension/token")
+    ext = Client(client.server, logged_in=False)
+    bearer = {"Origin": "moz-extension://5d2c-uuid", "Authorization": f"Bearer {made['token']}"}
+    titles = {"Frank & Erin - Tokyo\u2019s Back Alleys! - City Walks": "library",
+              "Erin - Tokyos Back Alleys - City Walks": "similar",
+              "Tokyo's Back Alleys (Official 4K Video)": "similar",
+              "Dave - Tokyo's Back Alleys - City Walks": "new"}
+    items = [{"url": f"https://x/{n}", "title": t} for n, t in enumerate(titles)]
+    _, data = ext.post("/api/check/batch", {"items": items}, headers=bearer)
+    assert [i["state"] for i in data["items"]] == list(titles.values())
+    assert {i["detail"] for i in data["items"][:3]} == {path}
+    for title, state in titles.items():
+        _, one = ext.get(f"/api/check?url=https://x/z&title={quote(title)}", headers=bearer)
+        assert (one["same_as"], one["similar"]) == (
+            [path] if state == "library" else [], [path] if state == "similar" else [])
+        # On the Add form both are "similar": duplicate detection wouldn't pair them by name.
+        _, form = client.post("/api/name", {"title": title, "fill_download": True})
+        assert form["same_as"] == [] and form["similar"] == ([] if state == "new" else [path])

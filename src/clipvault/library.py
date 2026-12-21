@@ -119,6 +119,29 @@ def _pictures_differ(videos: list[Video]) -> bool:
                for n, a in enumerate(videos) for b in videos[n + 1:])
 
 
+class LooseIndex:
+    """The library's names by title, for finding ones like a new video's (`naming.alike`).
+    Made per request, once for a whole listing page; the names themselves are cached."""
+
+    def __init__(self, stems: list[tuple[str, str]]) -> None:
+        self._by_title: dict[str, list[tuple[str, naming.LooseName]]] = {}
+        for path, stem in stems:
+            name = naming.loose_name(stem)
+            self._by_title.setdefault(name.bare_title, []).append((path, name))
+
+    def find(self, names: list[str]) -> tuple[list[str], list[str]]:
+        """Paths of the videos with one of *names* but for punctuation and accents, and of
+        those that could be the same video."""
+        same: list[str] = []
+        near: list[str] = []
+        for name in map(naming.loose_name, names):
+            for path, other in self._by_title.get(name.bare_title, []):
+                how = naming.alike(name, other)
+                if how is not None and path not in (found := same if how == "same" else near):
+                    found.append(path)
+        return same, [p for p in near if p not in same]
+
+
 @dataclass
 class Library:
     root: Path
@@ -469,6 +492,10 @@ class Library:
             return []
         with self.lock:
             return [v.path for v in self.db.same_video(stem, exclude_path)]
+
+    def loose_index(self) -> LooseIndex:
+        with self.lock:
+            return LooseIndex(self.db.stems())
 
     # ── parts of one video ──
 

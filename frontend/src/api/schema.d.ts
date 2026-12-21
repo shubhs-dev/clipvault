@@ -1523,7 +1523,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "library" | "naming" | "queued" | "downloading" | "waiting" | "encoding" | "on_the_way" | "gone" | "new";
+            state: "library" | "naming" | "queued" | "downloading" | "waiting" | "encoding" | "on_the_way" | "gone" | "similar" | "new";
             /** Detail */
             detail: string;
             /** Name */
@@ -1553,6 +1553,11 @@ export interface components {
             name: string;
             /** Same As */
             same_as: string[];
+            /**
+             * Similar
+             * @default []
+             */
+            similar?: string[];
             /** Seen */
             seen: components["schemas"]["Seen"][];
             /** Active */
@@ -1892,6 +1897,11 @@ export interface components {
             complete: boolean;
             /** Same As */
             same_as: string[];
+            /**
+             * Similar
+             * @default []
+             */
+            similar?: string[];
             /**
              * On The Way
              * @default []
@@ -2369,6 +2379,11 @@ export interface components {
             complete: boolean;
             /** Same As */
             same_as: string[];
+            /**
+             * Similar
+             * @default []
+             */
+            similar?: string[];
             /**
              * On The Way
              * @default []

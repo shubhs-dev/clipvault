@@ -344,6 +344,7 @@ class Draft(Model):
     problems: list[str]
     complete: bool
     same_as: list[str]
+    similar: list[str] = []     # a download's: other library videos that could be the same one
     on_the_way: list[InProgress] = []    # videos on their way in with the same match key
     found: list[Found]
 
@@ -399,7 +400,8 @@ class Active(Model):
 class CheckOut(Model):
     """What clipvault knows about a page, for the browser extension (`/api/check`)."""
     name: str               # the name the page's title (and fields) would make; '' for none
-    same_as: list[str]      # library videos with that name's match key
+    same_as: list[str]      # library videos with that name, but for punctuation and accents
+    similar: list[str] = []     # others that could be the same video (naming.alike)
     seen: list[Seen]        # earlier downloads of the link, newest first
     active: list[Active]    # downloads of the link not in the library yet
     on_the_way: list[InProgress] = []   # any video on its way in under that name's match key
@@ -410,10 +412,11 @@ class CheckItem(Model):
     url: str
     # library: in it, or downloaded and still in it; naming…encoding: a download of the link
     # on its way in; on_the_way: another video with the name's match key is; gone: downloaded
-    # before, no longer in the library; new: nothing known.
+    # before, no longer in the library; similar: a library video could be the same one; new:
+    # nothing known.
     state: Literal["library", "naming", "queued", "downloading", "waiting", "encoding",
-                   "on_the_way", "gone", "new"]
-    detail: str     # library: a path; on its way: its name; gone: its name or where it went
+                   "on_the_way", "gone", "similar", "new"]
+    detail: str     # library, similar: a path; on its way: its name; gone: its name or where it went
     name: str       # the name the link's text would make; '' without one
 
 

@@ -694,6 +694,12 @@ class LibraryDB:
             (people_key, title_key, collection_key, exclude_path or ""),
         )
 
+    def stems(self) -> list[tuple[str, str]]:
+        """(path, filename stem) of every video there is, for comparing names loosely."""
+        rows = self.conn.execute("SELECT path FROM videos WHERE status NOT IN "
+                                 "('missing', 'failed') ORDER BY path COLLATE NOCASE").fetchall()
+        return [(row[0], PurePosixPath(row[0]).stem) for row in rows]
+
     def same_file(self, size: int, mtime: float) -> list[Video]:
         """Rows whose file had exactly this size and modification time: a rename or move
         keeps both, so this is how a file renamed by hand is recognised."""

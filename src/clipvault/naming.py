@@ -35,6 +35,7 @@ import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Literal
 
 from toolboxcli._common.pathsafe import sanitize_for_path
@@ -679,3 +680,58 @@ def remove_from_title(title: str, name: str) -> str:
         return title
     start, end, _ = min(spans)
     return clean_title(_without(title, start, end))
+
+
+# ── Names that are probably the same video ───────────────────────────
+
+# What sites add to a title about the file, not the video: "(Official Video)", "[4K HDR]".
+_NOISE = re.compile(r"(?:official|video|full|hd|uhd|fhd|hdr|hq|remastered|\d{3,4}p(?:\d{2})?|[248]k"
+                    r"|\d{2,3}\s?fps|[\s,/|+&-])+", re.IGNORECASE)
+_BRACKETS = re.compile(r"\(([^()]*)\)|\[([^\[\]]*)\]")
+# Words that number a video within a series rather than say what it is.
+_SERIAL = {"day", "part", "pt", "episode", "ep", "vol", "volume", "chapter", "week", "season",
+           "the", "and", "with", "clip", "video", "vlog", "live", "unknown", "untitled"}
+_DISTINCT_BYTES = 6
+
+
+@dataclass(frozen=True)
+class LooseName:
+    """A video's name for `alike`: loose keys, with a filled-in blank (Unknown, Clips) blank
+    again."""
+    people: frozenset[str]
+    title: str
+    bare_title: str     # without a bracketed note about the file
+    collection: str
+    distinct: bool      # the title says enough to go by on its own ("Day 2" doesn't)
+
+
+@lru_cache(maxsize=65536)
+def loose_name(stem: str) -> LooseName:
+    name = parse_name(stem)
+    blank = {loose_key(UNKNOWN), loose_key(CLIPS)}
+    bare = _BRACKETS.sub(lambda m: " " if _NOISE.fullmatch(m[1] or m[2] or " ") else m[0], name.title)
+    words = [w for w in re.findall(r"[^\W\d_]+", normalize(bare)) if w not in _SERIAL]
+    collection = loose_key(name.collection)
+    return LooseName(
+        frozenset(k for k in map(loose_key, name.people) if k and k != loose_key(UNKNOWN)),
+        loose_key(name.title), loose_key(bare), "" if collection in blank else collection,
+        # Bytes, so a short title in a script that packs a word into a character counts too.
+        len("".join(words).encode()) >= _DISTINCT_BYTES)
+
+
+def alike(a: LooseName, b: LooseName) -> Literal["same", "near"] | None:
+    """Whether two names are the same but for punctuation, accents and spaces (`same`), or
+    have the same title and could be one video (`near`): nobody in common rules it out, and a
+    title that only numbers a video needs the collection and a person to agree. For warning
+    about; what replaces a file goes by the exact key (`core.VideoName.key`)."""
+    if not a.bare_title or a.bare_title != b.bare_title:
+        return None
+    if (a.title == b.title and a.people and a.people == b.people
+            and a.collection and a.collection == b.collection):
+        return "same"
+    shared = a.people & b.people
+    if a.people and b.people and not shared:
+        return None
+    if shared and a.collection and a.collection == b.collection:
+        return "near"
+    return "near" if a.distinct else None

@@ -295,3 +295,19 @@ TIDY_VOCAB = Vocabulary.from_spellings(["Alice", "Bob"], ["Lakes", "Peaks"], ski
 ])
 def test_tidied_takes_every_suggestion(fields, expected):
     assert naming.tidied(*fields, TIDY_VOCAB) == expected
+
+
+@pytest.mark.parametrize("a, b, how", [
+    ("Alice, Bob - Café Hopping! - Lakes", "bob & Alice - Cafe hopping - Lakes [1080p]", "same"),
+    ("Alice - Day 2 - Lakes", "Alice, Bob - Day 2 - Lakes", "near"),       # a person missing
+    ("Alice - Day 2 - Lakes", "Alice - Day 2 - Peaks", None),              # a number says too little
+    ("Unknown - Day 2 - Clips", "Alice - Day 2 - Lakes", None),
+    ("Unknown - Sunset Paddle - Clips", "Alice - Sunset Paddle - Lakes", "near"),
+    ("Alice - Sunset Paddle [4K HDR] - Lakes", "Alice - Sunset Paddle - Lakes", "near"),
+    ("Alice - Sunset Paddle (Part 2) - Lakes", "Alice - Sunset Paddle - Lakes", None),
+    ("Alice - Sunset Paddle - Lakes", "Carol - Sunset Paddle - Lakes", None),   # nobody in common
+    ("Alice - !!! - Lakes", "Alice - ??? - Lakes", None),
+])
+def test_names_that_are_probably_one_video(a, b, how):
+    x, y = naming.loose_name(a), naming.loose_name(b)
+    assert naming.alike(x, y) == naming.alike(y, x) == how

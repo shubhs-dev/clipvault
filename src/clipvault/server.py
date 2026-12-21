@@ -60,7 +60,7 @@ from clipvault import config, core, lanes, naming, schemas
 from clipvault.auth import COOKIE, SESSION_TTL, Auth, LoginRefused
 from clipvault.backup import Keeper, storage_state
 from clipvault.config import LOCAL_HOSTS
-from clipvault.downloads import DownloadManager, check_limit, url_key
+from clipvault.downloads import DownloadManager, check_limit, link_key
 from clipvault.index import Indexer
 from clipvault.library import DiskAway, Library, LibraryError
 from clipvault.status import DiskMeter, PipelineStatus
@@ -587,6 +587,12 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
             found += [p for p in lib.same_as(n, exclude) if p not in found]
         return found
 
+    def similar_to(names: list[str], same_as: list[str]) -> list[str]:
+        """Library videos that could be the one *names* are for, beyond the ones duplicate
+        detection takes for the same (*same_as*): only ever warned about."""
+        same, near = lib.loose_index().find(names)
+        return [p for p in (*same, *near) if p not in same_as]
+
     @app.get(CHECK_PATH, response_model=schemas.CheckOut, dependencies=[Depends(extension)],
              responses=_errors(401))
     def check(url: str = "", title: str = "", people: str = "", video_title: str = "",
@@ -603,8 +609,9 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
             name = names[0] if names else ""
         else:
             names = []
-        return {"name": name, "same_as": same_as_any(names),
-                "on_the_way": on_the_way_as(*names), "seen": mgr.seen(url),
+        same, near = lib.loose_index().find(names)
+        return {"name": name, "same_as": list(dict.fromkeys([*same_as_any(names), *same])),
+                "similar": near, "on_the_way": on_the_way_as(*names), "seen": mgr.seen(url),
                 "active": mgr.active(url)}
 
     @app.post(CHECK_BATCH_PATH, response_model=schemas.CheckBatchOut,
@@ -615,15 +622,17 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         vocab = mgr.vocabulary()
         known = mgr.known([i.url for i in body.items])
         coming = [(core.parse_name(i["name"]).key, i) for i in in_progress()]
+        index = lib.loose_index()
         answers: list[dict[str, Any]] = []
         for item in body.items:
-            seen, active = known.get(url_key(item.url), ([], [])) if item.url.strip() else ([], [])
+            seen, active = known.get(link_key(item.url), ([], [])) if item.url.strip() else ([], [])
             names: list[str] = []
             if item.title.strip():
                 _, fields = page_fields(item.title, None, naming.PageFields("", "", ""), vocab)
                 names = stems(fields, vocab, naming.fill_download)
             name = names[0] if names else ""
-            same_as = same_as_any(names)
+            same, near = index.find(names)
+            same_as = same_as_any(names) or same
             keys = {k for k in (core.parse_name(n).key for n in names) if k is not None}
             on_the_way = [i for k, i in coming if k in keys]
             present = next((s for s in seen if s["present"]), None)
@@ -637,6 +646,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                 state, detail = "on_the_way", on_the_way[0]["name"]
             elif seen:
                 state, detail = "gone", seen[0]["name"] or seen[0]["where"]
+            elif near:
+                state, detail = "similar", near[0]
             else:
                 state, detail = "new", ""
             answers.append({"url": item.url, "state": state, "detail": detail, "name": name})
@@ -708,6 +719,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         names = (stems(fields, vocab, naming.fill_download) if body.fill_download
                  else [data["stem"]])
         data["same_as"] = same_as_any(names)
+        if body.fill_download:
+            data["similar"] = similar_to(names, data["same_as"])
         data["on_the_way"] = on_the_way_as(*names)
         # The pills are for the Title field, as it shows.
         data["found"] = _found(fields[1], vocab, naming.split_names(fields[0]), fields[2])
@@ -730,6 +743,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         # library video by just a date, and there a match refuses.
         names = stems(typed, vocab, fill) if body.fill_download else [draft.stem]
         data["same_as"] = same_as_any(names, body.path)
+        if body.fill_download:
+            data["similar"] = similar_to(names, data["same_as"])
         data["on_the_way"] = on_the_way_as(*names)
         return data
 
