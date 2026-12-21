@@ -54,9 +54,9 @@ so from the extension's origin they're refused like any other route).
 `POST /api/check/batch` takes a listing page's links at once (`{"items": [{url, title}]}`, at
 most `CHECK_BATCH_LIMIT` = 200; the extension sends bigger pages in pieces) and answers one
 compact `state` per link, in order: `library` (`same_as` for the name the link's text makes,
-or an earlier download still where it was put), a download's status (`naming` … `encoding`)
+or an earlier download still in it, wherever clipvault moved it), a download's status (`naming` … `encoding`)
 when the link itself is on its way in, `on_the_way` (another video with the name's match key
-is), `gone` (downloaded before, no longer there) or `new`; the same precedence as the toolbar
+is), `gone` (downloaded before, no longer in the library) or `new`; the same precedence as the toolbar
 badge. It is a POST only because 200 links don't fit a URL. Links match by `url_key` first,
 then by name; `DownloadManager.known` does every link's `seen`/`active` in one pass over the
 downloads, and the root is listed once per batch, not per link.

@@ -419,8 +419,14 @@ function SeenNote({ seen }: { seen: Seen[] }) {
               {' '}
               — now at <code>{last.where}</code>.
             </>
+          ) : last.stage ? (
+            last.stage === 'encoding' ? (
+              ' — being encoded now.'
+            ) : (
+              ' — waiting to be encoded.'
+            )
           ) : (
-            " — it's no longer where it was put, so it may have been removed."
+            " — it's no longer in the library."
           )}
           {seen.length > 1 && ` (${seen.length} times in all.)`}
         </span>
