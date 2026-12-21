@@ -10,7 +10,7 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { shortDate } from '@/lib/format'
 
-/** The token video-helper checks pages with (`/api/check`): made here, shown once, pasted into
+/** The token Clipper checks pages with (`/api/check`): made here, shown once, pasted into
  * the extension's options; a new one or Revoke ends the old one. */
 export function ExtensionCard() {
   const queryClient = useQueryClient()
@@ -48,8 +48,8 @@ export function ExtensionCard() {
       <CardHeader>
         <CardTitle>Browser extension</CardTitle>
         <CardDescription>
-          Video Helper checks the video you're looking at against clipvault (in the library, downloaded before, in the
-          queue) with a token of its own. It can only ask; it can't add, rename or delete anything.
+          Clipper checks the video you're looking at against clipvault (in the library, downloaded before, in the queue)
+          with a token of its own. It can only ask; it can't add, rename or delete anything.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -82,7 +82,7 @@ export function ExtensionCard() {
               </Button>
             </div>
             <FieldDescription>
-              Paste it into Video Helper's settings. It isn't shown again: if it's lost, make a new one.
+              Paste it into Clipper's settings. It isn't shown again: if it's lost, make a new one.
             </FieldDescription>
           </Field>
         )}

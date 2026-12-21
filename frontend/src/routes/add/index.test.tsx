@@ -59,7 +59,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/')
 })
 
-/** What video-helper does: load `#send?…` into the tab. */
+/** What Clipper does: load `#send?…` into the tab. */
 function send(url: string, title: string) {
   act(() => {
     window.history.replaceState(null, '', `/add#send?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title)}`)

@@ -1,5 +1,5 @@
 /**
- * A link sent from the browser extension (video-helper): it opens clipvault, or loads into an
+ * A link sent from the browser extension (Clipper): it opens clipvault, or loads into an
  * open clipvault tab, at `/add#send?url=…&title=…` (older builds send `/downloads#send?…`; any
  * path is accepted). `title` is the page's title, for the form to split; the extension may also
  * send `people`, `video_title` and `collection`, read off the page on their own, which win over

@@ -13,7 +13,7 @@ changing the code *and* the affected rows.
   `, & and x + ×`) or title (joined with `" - "` in their original order; `parse_name` reads
   every middle field back as one title, so a multi-segment title round-trips). There is one
   collection: `set_role` demotes the previous one to title.
-- **Guessing** (`guess_roles`): the fields video-helper read off the page (`PageFields`)
+- **Guessing** (`guess_roles`): the fields Clipper read off the page (`PageFields`)
   first (a segment that is its title, whose names are all its people, the last one holding its
   collection as whole words; never a segment skipped before, nor a page field the
   skips would drop), then the library (a segment whose names are *all* known people; the last
@@ -45,7 +45,7 @@ compares them with a fresh guess: a segment skipped by hand is remembered, a rem
 given a role is forgotten. `site` segments are never remembered: they're skipped by position,
 not by choice. A skipped name is also left out of people (`Vocabulary.ignored`): among other
 names in a people segment (`compose`; a segment that is the name alone, given people by hand,
-keeps it) and in the people video-helper reads off the page on their own (`with_named`, which
+keeps it) and in the people Clipper reads off the page on their own (`with_named`, which
 also won't take a skipped collection), but never a person the library knows (a creator's name
 once skipped as a channel name is still their name). Inside a title segment a remembered skip
 comes out too, with the gap tidied as a pill's (`without_skips`, in `compose`; a segment that
