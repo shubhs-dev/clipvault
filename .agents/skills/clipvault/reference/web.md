@@ -225,6 +225,10 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
   meter and its warning limits), Downloads (speed cap and auto retry, also on Downloads; how many
   at once per site), Naming (accepted spellings, skipped segments; each forgettable:
   `/api/settings/naming*`) and Extension (its token, and the remembered Replace/Keep answer).
+- The logo is the first letter (or digit) of the library's name as a folded film strip, drawn from
+  the strokes in `lib/film-letter.ts` (V, clipvault's own mark, by hand; it also stands in for a
+  name with nothing to draw). `lib/favicon.ts` puts the same on the browser tab in the accent
+  colour. The `clipper` extension's icon is the C, made with `logoSvg`.
 - The page runs only in watch mode (`wants_web`): not with `-W`, `-n`, `-O`, `-s`, `-I`, reports
   or queries.
 
