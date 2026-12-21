@@ -299,6 +299,11 @@ when devices share a Wi-Fi, Tailscale connects them directly. A Mac that idle-sl
 page with it: clipvault holds it awake only while something downloads or encodes, so check the
 Mac's sleep settings if the page goes away while clipvault is idle.
 
+**When the queue finishes** — **Settings → Downloads → Notify me** has this browser say so once
+nothing is left downloading or queued: a system notification while you're elsewhere, a message
+on the page while you're looking at it, and a sound (its own switch). clipvault has to be open
+in a tab.
+
 **The library on the page** — the **Library** tab is a browsable view of the database: search
 by name, filter by person, collection and resolution, or switch to **Duplicates** (below), the
 badly named files (`-U`), or **Parts**: sets of videos that look like

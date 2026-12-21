@@ -12,6 +12,7 @@ import { DiskCard } from './disk-card'
 import { DownloadsCard } from './downloads-card'
 import { ExtensionCard } from './extension-card'
 import { NamingCard } from './naming-card'
+import { NotifyCard } from './notify-card'
 import { SiteMaxCard } from './site-max-card'
 import { StorageCard } from './storage-card'
 
@@ -43,6 +44,7 @@ export function SettingsPage() {
       <>
         <DownloadsCard />
         <SiteMaxCard />
+        <NotifyCard />
       </>
     ),
     naming: <NamingCard />,

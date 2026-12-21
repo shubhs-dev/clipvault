@@ -185,6 +185,14 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
 - ⚠️ Download rows update in place (each row reads its own Query cache entry; buttons keep their
   elements across updates), never rebuilt per event. State arrives every `EVENT_INTERVAL` while
   something downloads, and a button replaced between mousedown and mouseup gets no click.
+- **The queue finishing** is told by the page, not the server: `DownloadNotifier` (in the shell)
+  feeds each state's rows to `watchQueue` (`lib/queue-watch.ts`), which answers when a download
+  ends and leaves none `queued` or `downloading`; a retry still waiting is `queued`, and a pause
+  or cancel isn't an end. `lib/notify.ts` holds the rest: both switches in localStorage (each
+  browser decides), on by default where the browser already allows notifications, so cleared
+  site data doesn't turn them off; the chime from Web Audio, readied at the first click since a
+  page can't play before one; one tab of several speaks (`navigator.locks`). Android's Chrome
+  and an iPhone's tab can't show a page's notification: a toast stands in.
 - ⚠️ `/add#send?url=…&title=…` is a contract with the `video-helper` Firefox extension
   (`browser-extensions` repo), which opens it or loads it into an open clipvault tab
   (`frontend/src/lib/sent.ts`); older builds send `/downloads#send?…`, and any page takes it.
