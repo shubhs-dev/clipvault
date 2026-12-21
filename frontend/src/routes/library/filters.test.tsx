@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createQueryClient } from '@/lib/query-client'
+import type { Facet } from './facets'
 import { FilterBar } from './filters'
 import { parseSearch } from './search'
 
@@ -12,7 +13,7 @@ const people = [
   { name: 'Bob', count: 2 },
 ]
 
-function setup(search: Record<string, unknown> = {}) {
+function setup(search: Record<string, unknown> = {}, collections: Facet[] = [{ name: 'Lakes', count: 4 }]) {
   const onChange = vi.fn()
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -20,7 +21,7 @@ function setup(search: Record<string, unknown> = {}) {
         search={parseSearch(search)}
         onChange={onChange}
         people={people}
-        collections={[{ name: 'Lakes', count: 4 }]}
+        collections={collections}
         desc={false}
       />
     </QueryClientProvider>,
@@ -65,7 +66,7 @@ describe('the Library filters and the URL', () => {
 
   it('picks a person from the list by exactly that name', async () => {
     const onChange = setup({})
-    await userEvent.click(screen.getByRole('combobox', { name: 'Person' }))
+    await userEvent.click(screen.getByRole('combobox', { name: 'People' }))
     // "Alice" and "Alicia" both match what a user might type; the pick is one of them exactly.
     await userEvent.click(await screen.findByRole('option', { name: /^Alicia/ }))
     expect(onChange).toHaveBeenCalledWith({ person: 'Alicia', person_has: undefined })
@@ -82,14 +83,38 @@ describe('the Library filters and the URL', () => {
     expect(onChange).toHaveBeenCalledWith({ collection: undefined, collection_has: 'ake' })
   })
 
-  it('shows a partial search from the URL, and picking a name replaces it', async () => {
-    const onChange = setup({ person_has: 'ali' })
-    expect(screen.getByRole('combobox', { name: 'Person' })).toHaveValue('ali')
-    expect(screen.getByText('Any person containing this')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Filters \(1\)/ })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('combobox', { name: 'Person' }))
+  it('adds a second person to the first, and takes either out again', async () => {
+    const onChange = setup({ person: 'Alice' })
+    await userEvent.click(screen.getByRole('combobox', { name: 'People' }))
     await userEvent.click(await screen.findByRole('option', { name: /^Bob/ }))
-    expect(onChange).toHaveBeenCalledWith({ person: 'Bob', person_has: undefined })
+    expect(onChange).toHaveBeenLastCalledWith({ person: 'Alice,Bob', person_has: undefined })
+  })
+
+  it('shows everyone picked in the URL, and drops one with its x', async () => {
+    const onChange = setup({ person: 'Alice,Bob' })
+    const alice = screen.getByLabelText('Alice')
+    expect(screen.getByLabelText('Bob')).toBeInTheDocument()
+    await userEvent.click(within(alice).getByRole('button', { hidden: true }))
+    expect(onChange).toHaveBeenLastCalledWith({ person: 'Bob', person_has: undefined })
+  })
+
+  it('counts what the filters leave, with the total in brackets, matches first', async () => {
+    setup({ person: 'Alice' }, [
+      { name: 'Canals', count: 5, matching: 0 },
+      { name: 'Lakes', count: 12, matching: 3 },
+    ])
+    await userEvent.click(screen.getByRole('combobox', { name: 'Collection' }))
+    const options = await screen.findAllByRole('option')
+    expect(options.map((o) => o.textContent)).toEqual(['Lakes3 (12)', 'Canals0 (5)'])
+  })
+
+  it('shows a partial search from the URL, and picking a name narrows it further', async () => {
+    const onChange = setup({ person_has: 'ali' })
+    expect(screen.getByText('Any person containing “ali”')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Filters \(1\)/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('combobox', { name: 'People' }))
+    await userEvent.click(await screen.findByRole('option', { name: /^Bob/ }))
+    expect(onChange).toHaveBeenCalledWith({ person: 'Bob', person_has: 'ali' })
   })
 
   it('counts the filters set, and a new sort order starts in its own direction', async () => {
@@ -102,6 +127,6 @@ describe('the Library filters and the URL', () => {
   it('hides the filters that do not apply to Parts', () => {
     setup({ view: 'parts' })
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
-    expect(screen.queryByRole('combobox', { name: 'Person' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'People' })).not.toBeInTheDocument()
   })
 })

@@ -28,11 +28,15 @@
   HEVC in MKV mostly won't play, and is saved instead. The page learns which from `/api/me`'s
   `local` and hides Show in Finder off the Mac. This only *chooses*; it's behind the login.
 - **Filters:** a person or collection picked from the page's lists matches *exactly*
-  (`person`, `collection`; `db.search` with `exact_person`/`exact_collection`): picking "Ali"
+  (`person`, `collection`; `db.search` with `people`/`exact_collection`): picking "Ali"
   mustn't show Alice. Typed and searched for as it stands (the combobox's first item, "Any
   containing …"), it's `person_has`/`collection_has`: every name containing it, for a partial
-  name shared by several collections or one the list doesn't have. A picked one wins when both
-  are sent. The search box (`q`) and the CLI's `-a`/`-c` are partial.
+  name shared by several collections or one the list doesn't have. `person` may be
+  several names separated by commas (a name can't hold one: `core.split_people`), and lists the
+  videos with all of them, narrowed by `person_has` too; a picked collection wins over a typed
+  one. While filters are set each `Facet` also has `matching`, shown as "3 (12)": for a
+  collection, the videos every filter but the collection's leaves; for a person, those of the
+  current list. Files in Review aren't counted, as the list doesn't show them. The search box (`q`) and the CLI's `-a`/`-c` are partial.
 - **Sorting** (`SORTS`, `sort_videos`) is server-side, after filtering, before paging. Each order
   has its own starting direction (size, length, resolution, date added: largest/newest first;
   name, people, collection: A–Z), reported back so the page's direction button shows the truth.

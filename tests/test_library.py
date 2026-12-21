@@ -89,7 +89,8 @@ def test_browsing_and_filtering(client):
         "Carol - Summit - Peaks [720p Restored].mp4", "Odd name.mp4"]   # no review, no missing
     assert data["library"] == {"videos": 4, "size": 1800}
     assert all(isinstance(v["added"], float) for v in data["videos"])
-    assert {p["name"]: p["count"] for p in data["people"]} == {"Alice": 3, "Bob": 2, "Carol": 1}
+    assert {p["name"]: p["count"] for p in data["people"]} == {"Alice": 2, "Bob": 2, "Carol": 1}
+    assert all("matching" not in f for f in data["people"] + data["collections"])
     assert [c["name"] for c in data["collections"]] == ["Lakes", "Peaks"]
 
     assert _names(client("GET", "/api/library?person=carol")[1]) == [
@@ -816,3 +817,25 @@ def test_a_review_item_carries_the_judgement_against_its_copy(client, library):
     _set(library, DAY_1, status="missing")
     item = client("GET", "/api/library/review")[1]["items"][0]
     assert item["library_copy"] is None and item["judgement"] is None
+
+
+def test_several_people_narrow_the_library_to_the_videos_with_all_of_them(client, library):
+    with LibraryDB.open(library, shared=True) as db:
+        db.upsert(Video(path="Peaks/Alice - Ridge - Peaks [1080p].mp4", height=1080))
+    counts = lambda data, kind: {  # noqa: E731
+        f["name"]: (f["matching"], f["count"]) for f in data[kind]}
+    both = client("GET", "/api/library?person=alice,Bob")[1]
+    assert _names(both) == ["Alice, Bob - Day 1 - Lakes [1080p].mp4",
+                            "Bob and Alice - Day 1 - Lakes [720p].mp4"]
+    assert client("GET", "/api/library?person=Alice,Carol")[1]["videos"] == []
+    # A typed one narrows the picked ones too.
+    assert len(_names(client("GET", "/api/library?person=Alice&person_has=bo")[1])) == 2
+
+    # Each collection says how many of theirs it has, of how many in all…
+    alice = client("GET", "/api/library?person=Alice")[1]
+    assert counts(alice, "collections") == {"Lakes": (2, 2), "Peaks": (1, 2)}
+    assert counts(both, "collections") == {"Lakes": (2, 2), "Peaks": (0, 2)}
+    # …whichever collection is picked, while a person's count is within it.
+    peaks = client("GET", "/api/library?person=Alice&collection=Peaks")[1]
+    assert counts(peaks, "collections") == {"Lakes": (2, 2), "Peaks": (1, 2)}
+    assert counts(peaks, "people") == {"Alice": (1, 3), "Bob": (0, 2), "Carol": (0, 1)}

@@ -525,8 +525,12 @@ class Video(Model):
 
 
 class Facet(Model):
+    """A person or collection, for the Library's filters."""
     name: str
-    count: int
+    count: int                      # its videos in the whole library
+    # While filters are set: how many of the videos they leave have it (for a collection, all
+    # the filters but the collection's own, so each says what picking it would list).
+    matching: int | None = None
 
 
 class LibrarySize(Model):

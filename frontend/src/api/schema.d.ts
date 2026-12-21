@@ -953,6 +953,7 @@ export interface paths {
          * Library
          * @description A page of videos. `person` and `collection` match a whole name (picked from the
          *     lists); `person_has` and `collection_has` any name containing what was typed.
+         *     `person` may be several names, separated by commas: videos with all of them.
          */
         get: operations["library_api_library_get"];
         put?: never;
@@ -1938,12 +1939,17 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** Facet */
+        /**
+         * Facet
+         * @description A person or collection, for the Library's filters.
+         */
         Facet: {
             /** Name */
             name: string;
             /** Count */
             count: number;
+            /** Matching */
+            matching?: number | null;
         } & {
             [key: string]: unknown;
         };
