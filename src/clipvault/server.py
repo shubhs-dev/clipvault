@@ -300,6 +300,10 @@ class CopyPreferenceIn(Body):
     prefer: Literal["quality", "size"]
 
 
+class SentLinkIn(Body):
+    choice: Literal["ask", "replace", "keep"]
+
+
 class AutoRetryIn(Body):
     on: bool
 
@@ -874,6 +878,14 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         mgr.notify()
         return {"prefer": body.prefer}
 
+    @api.post("/api/settings/sent-link", response_model=schemas.SentLink)
+    def set_sent_link(body: SentLinkIn) -> dict[str, Any]:
+        """What the Add form does with a link the extension sends while it holds another."""
+        config.set_sent_link(body.choice, srv.auth.folder)
+        srv.sent_link = body.choice
+        mgr.notify()
+        return {"choice": body.choice}
+
     @api.post("/api/downloads/auto-retry", response_model=schemas.AutoRetryOut)
     def set_auto_retry(body: AutoRetryIn) -> dict[str, Any]:
         """Turn automatic retries of failed downloads on or off. It's kept in config.json;
@@ -1279,8 +1291,10 @@ class ClipvaultServer:
         manager.folder_changed = self.disk.refresh
         self.library = Library(manager.library, manager.db, manager.lock, pipeline,
                                store=manager.store)
+        self.sent_link = "ask"   # what the Add form does with a link sent while it's busy
         try:
             self.library.prefer = config.copy_preference(self.auth.folder)
+            self.sent_link = config.sent_link(self.auth.folder)
         except config.ConfigError:
             pass   # reported above
         self.stopping = threading.Event()
@@ -1358,6 +1372,7 @@ class ClipvaultServer:
         state["index"] = self.indexer.snapshot() if self.indexer is not None else None
         state["disk"] = {"disks": self.disk.snapshot(), "warn": asdict(self.disk.warn)}
         state["copy_preference"] = self.library.prefer
+        state["sent_link"] = self.sent_link
         state["storage"] = (self.keeper.snapshot() if self.keeper is not None
                             else storage_state(self.manager.store))
         return state

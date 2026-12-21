@@ -17,7 +17,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { TabsContent } from '@/components/ui/tabs'
 import { toast } from 'sonner'
-import { setReplaceChoice, useReplaceChoice } from '@/lib/replace-choice'
+import { useReplaceChoice, useSetReplaceChoice } from '@/lib/replace-choice'
 import { clearSent, getSent, subscribeSent, type Sent } from '@/lib/sent'
 import { ADD_TAB_LABEL, ADD_TABS } from '@/lib/tabs'
 import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
@@ -70,7 +70,7 @@ export function AddPage() {
     if (next.handoff || next.sent) setArrived((n) => n + 1)
   }
   // An empty form takes a sent link straight away; a busy one asks first (the dialog below),
-  // unless this browser remembered an answer.
+  // unless an answer is remembered.
   const choice = useReplaceChoice()
   if (incomingHandoff) startForm({ handoff: incomingHandoff })
   else if (incoming && (!busy || choice === 'replace')) {
@@ -131,10 +131,11 @@ export function AddPage() {
 }
 
 /** A link came from the browser while the form holds one not yet added: replace it, or keep
- * the form and drop the sent link. "Remember my choice" makes either button this browser's
+ * the form and drop the sent link. "Remember my choice" makes either button the
  * answer from then on (Settings changes it back). */
 function ReplaceDialog({ sent, onReplace, onKeep }: { sent: Sent; onReplace: () => void; onKeep: () => void }) {
   const [remember, setRemember] = useState(false)
+  const setReplaceChoice = useSetReplaceChoice()
   return (
     <AlertDialog
       open

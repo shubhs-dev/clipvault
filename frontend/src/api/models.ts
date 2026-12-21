@@ -41,6 +41,7 @@ export type Fact = Judgement['best'][number][number]
 export type DuplicateSet = Schemas['DuplicateSet']
 export type DuplicatesOut = Schemas['DuplicatesOut']
 export type DuplicatesQuery = NonNullable<operations['duplicates_api_library_duplicates_get']['parameters']['query']>
+export type SentLinkChoice = Schemas['SentLink']['choice']
 export type CopyPreference = Schemas['CopyPreference']['prefer']
 export type Storage = Schemas['Storage']
 export type StorageMode = Storage['mode']

@@ -1,7 +1,7 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { setReplaceChoice, useReplaceChoice, type ReplaceChoice } from '@/lib/replace-choice'
+import { useReplaceChoice, useSetReplaceChoice, type ReplaceChoice } from '@/lib/replace-choice'
 
 const CHOICE_ITEMS: { value: ReplaceChoice; label: string }[] = [
   { value: 'ask', label: 'Ask each time' },
@@ -12,11 +12,12 @@ const CHOICE_ITEMS: { value: ReplaceChoice; label: string }[] = [
 /** What the Add form does with a link the extension sends while it holds another. */
 export function ArrivingLinkCard() {
   const choice = useReplaceChoice()
+  const setReplaceChoice = useSetReplaceChoice()
+  if (!choice) return null
   return (
     <Card>
       <CardHeader>
         <CardTitle>Links it sends</CardTitle>
-        <CardDescription>Kept in this browser only.</CardDescription>
       </CardHeader>
       <CardContent>
         <Field>

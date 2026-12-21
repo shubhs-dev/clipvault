@@ -243,6 +243,26 @@ def set_copy_preference(prefer: str, folder: Path | None = None) -> Path:
     return save(data, folder)
 
 
+# ── a link sent while the Add form is busy ───────────────────────────
+
+SENT_LINK_KEY = "sent_link"
+SENT_LINK_CHOICES = ("ask", "replace", "keep")
+
+
+def sent_link(folder: Path | None = None) -> str:
+    """What the Add form does with a link the browser extension sends while it holds another
+    (`SENT_LINK_CHOICES`). A convenience, so a stray value falls back to asking."""
+    value: Any = load(folder).get(SENT_LINK_KEY)
+    return value if value in SENT_LINK_CHOICES else "ask"
+
+
+def set_sent_link(choice: str, folder: Path | None = None) -> Path:
+    """Store the choice, keeping the other settings."""
+    data = load(folder)
+    data[SENT_LINK_KEY] = choice
+    return save(data, folder)
+
+
 # ── the web page's password ──────────────────────────────────────────
 
 
