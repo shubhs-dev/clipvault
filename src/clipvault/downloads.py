@@ -102,7 +102,7 @@ def link_key(url: str) -> str:
 
 def url_key(url: str) -> str:
     """A link in one spelling. ⚠️ A partial download's folder is marked with it
-    (job_marker), so changing what it gives makes those start over; `link_key` is the looser
+    (job_owner), so changing what it gives makes those start over; `link_key` is the looser
     one for finding a video again. YouTube by video id, whatever the host or
     the extra parameters (youtu.be/x, m.youtube.com/watch?v=x&t=42); anything else without
     its #fragment and trailing slash, host in lower case."""
