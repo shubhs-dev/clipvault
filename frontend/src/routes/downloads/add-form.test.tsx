@@ -388,6 +388,19 @@ describe('AddForm', () => {
       expect(asked.added).toHaveLength(1)
     })
 
+    it('says where a past download is: waiting for its encode, or no longer in the library', async () => {
+      serve({ seen: [{ ...SEEN, present: false, stage: 'waiting' }] })
+      const waiting = renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+      await typeTitle()
+      expect(await screen.findByText(/waiting to be encoded/)).toBeInTheDocument()
+      waiting.unmount()
+
+      serve({ seen: [{ ...SEEN, present: false }] })
+      renderWithClient(<AddForm naming={null} onDone={() => {}} />)
+      await typeTitle()
+      expect(await screen.findByText(/no longer in the library/)).toBeInTheDocument()
+    })
+
     it('asks when the server says the name is already in the library', async () => {
       const asked = serve()
       renderWithClient(<AddForm naming={null} onDone={() => {}} />)

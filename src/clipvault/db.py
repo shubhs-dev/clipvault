@@ -787,6 +787,21 @@ class LibraryDB:
         with self.conn:
             self.conn.execute("UPDATE downloads SET cleared = 1 WHERE id = ?", (download_id,))
 
+    def follow_downloads(self, old_path: str, new_path: str) -> None:
+        """Downloads imported at *old_path* follow their video to *new_path*, the ones taken
+        off the list (cleared) included: their links still say where the video is."""
+        with self.conn:
+            self.conn.execute(
+                "UPDATE downloads SET library_path = ? "
+                "WHERE library_path = ? AND status = 'imported'", (new_path, old_path))
+
+    def merged_into(self, path: str) -> str:
+        """The name of the file *path* was merged into, as a part; '' if it wasn't."""
+        row = self.conn.execute(
+            "SELECT detail FROM events WHERE path = ? AND action = 'merged' "
+            "AND detail LIKE 'into %' ORDER BY id DESC LIMIT 1", (path,)).fetchone()
+        return row[0].removeprefix("into ") if row else ""
+
     def delete_download(self, download_id: int) -> None:
         with self.conn:
             self.conn.execute("DELETE FROM downloads WHERE id = ?", (download_id,))

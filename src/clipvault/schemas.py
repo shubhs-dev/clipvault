@@ -371,8 +371,10 @@ class Seen(Model):
     added_at: str
     name: str
     status: str
-    where: str
+    where: str          # where it is now, or was last
     present: bool
+    # imported, but still in the library's root: waiting for its encode, or being encoded
+    stage: Literal["waiting", "encoding"] | None = None
 
 
 class Active(Model):
@@ -394,9 +396,9 @@ class CheckOut(Model):
 class CheckItem(Model):
     """One link of a listing page, for the extension's badge next to it."""
     url: str
-    # library: in it, or downloaded and still there; naming…encoding: a download of the link
+    # library: in it, or downloaded and still in it; naming…encoding: a download of the link
     # on its way in; on_the_way: another video with the name's match key is; gone: downloaded
-    # before, no longer where it was put; new: nothing known.
+    # before, no longer in the library; new: nothing known.
     state: Literal["library", "naming", "queued", "downloading", "waiting", "encoding",
                    "on_the_way", "gone", "new"]
     detail: str     # library: a path; on its way: its name; gone: its name or where it went

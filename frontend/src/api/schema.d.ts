@@ -2713,6 +2713,8 @@ export interface components {
             where: string;
             /** Present */
             present: boolean;
+            /** Stage */
+            stage?: ("waiting" | "encoding") | null;
         } & {
             [key: string]: unknown;
         };

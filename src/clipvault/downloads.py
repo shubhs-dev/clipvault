@@ -509,12 +509,13 @@ class DownloadManager:
 
     def video_settled(self, name: str, path: str) -> None:
         """The pipeline is done with root file *name*, now at *path* (root-relative): an
-        imported download that was dropped in as *name* follows it there."""
+        imported download that was dropped in as *name* follows it there, on the list or
+        cleared off it since."""
         with self.lock:
+            self.db.follow_downloads(name, path)
             for dl in self.items.values():
                 if dl.status == "imported" and dl.library_path == name:
                     dl.library_path = path
-                    self.db.save_download(dl)
                     self._bump()
 
     def wait_for_change(self, seen: int, timeout: float) -> int:
@@ -976,21 +977,25 @@ class DownloadManager:
         pass over the downloads, for the extension's check of a whole listing page."""
         found: dict[str, tuple[list[dict[str, Any]], list[dict[str, Any]]]] = {
             url_key(u): ([], []) for u in urls if u.strip()}
+        assert self.store is not None   # set by __post_init__
+        disk_ready = self.store.disk_ready()
         with self.lock:
             for dl in reversed(self.db.downloads(include_cleared=True)):
                 hit = found.get(url_key(dl.url)) if dl.status in ("downloaded", "imported") else None
                 if hit is None:
                     continue
-                if dl.status == "imported":
-                    row = self.db.get(dl.library_path) if dl.library_path else None
-                    where = dl.library_path
-                    present = (row is not None and row.status != "missing"
-                               and (self.library / dl.library_path).is_file())
-                else:
-                    where = dl.file
-                    present = bool(dl.file) and Path(dl.file).is_file()
+                stage = self._unsorted(dl) if dl.status == "imported" else None
+                where = dl.library_path if dl.status == "imported" else dl.file
+                present = False
+                if stage is None:
+                    if dl.status == "downloaded" and dl.file and Path(dl.file).is_file():
+                        present = True
+                    elif now := self._video_now(dl, disk_ready):
+                        where, present = now, True
+                elif dl.id not in self.items:   # cleared off the list before it was filed
+                    hit[1].append({"status": stage, "name": dl.name})
                 hit[0].append({"added_at": dl.added_at, "name": dl.name, "status": dl.status,
-                               "where": where, "present": present})
+                               "where": where, "present": present, "stage": stage})
             for d in self.items.values():
                 hit = found.get(url_key(d.url))
                 if hit is None:
@@ -1000,6 +1005,25 @@ class DownloadManager:
                 elif d.status == "imported" and (stage := self._unsorted(d)):
                     hit[1].append({"status": stage, "name": d.name})
         return found
+
+    def _video_now(self, dl: Download, disk_ready: bool) -> str:
+        """Where a past download's video is in the library ('' = it isn't): where the download
+        was filed, else the video it was merged into, else a copy with its name (one that
+        replaced it, or the one kept). While the disk is away the database's word is taken:
+        an unplugged disk doesn't mean the video is gone."""
+        def there(video: Video | None) -> bool:
+            return (video is not None and video.status != "missing"
+                    and (not disk_ready or (self.library / video.path).is_file()))
+
+        path = dl.library_path
+        if path and there(self.db.get(path)):
+            return path
+        merged = self.db.merged_into(path) if path else ""
+        for name in (merged, Path(path).name):
+            for copy in self.db.same_video(Path(name).stem) if name else []:
+                if there(copy):
+                    return copy.path
+        return next((c.path for c in self.db.same_video(dl.name) if there(c)), "")
 
     def _unsorted(self, dl: Download) -> str | None:
         """For an imported download: `waiting` while its file sits in the root for the

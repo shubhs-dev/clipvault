@@ -13,7 +13,7 @@ from conftest import fake_starts, session_cookie
 from fastapi.testclient import TestClient
 
 from clipvault import backup, cli as clipvault, index, store
-from clipvault.db import LibraryDB, Video
+from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import HOLD_DISK_AWAY, DownloadManager
 from clipvault.library import DiskAway, Library, LibraryError
 from clipvault.server import ClipvaultServer
@@ -616,3 +616,13 @@ def test_a_disk_mode_library_has_no_download_folder(home, manager):
         assert answer.status_code == 400 and "on this Mac" in answer.json()["error"]
     finally:
         server.socket.close()
+
+
+def test_a_past_download_isnt_gone_while_the_disk_is_away(home, manager):
+    found = mac_library(home / "disk" / "lib")
+    with LibraryDB(found.db_path) as db:
+        db.save_download(Download(URL, "Alice - Day 1 - Lakes", status="imported",
+                                  library_path=VIDEO))
+    unplug(found.root)
+    [seen] = manager(found).seen(URL)
+    assert seen["present"] and seen["where"] == VIDEO

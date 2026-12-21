@@ -118,7 +118,13 @@ naming ──► queued ──► downloading ──► downloaded ──► imp
   too. `seen()` and `active()` are one link's slice of `known(urls)`, which answers many links
   in one pass over the downloads (the extension's listing-page check, `web.md`).
 - An imported download follows its video: `video_settled` gets the final path from the
-  pipeline (`pipeline.md`, `PipelineStatus`).
+  pipeline (`pipeline.md`, `PipelineStatus`) and moves every row that pointed at the old one
+  (`LibraryDB.follow_downloads`). ⚠️ That includes cleared rows: a download is often cleared
+  before its encode is filed.
+- `seen()` says where the video is by `_video_now`: the recorded path, else the video it was
+  merged into (the `merged` event), else a copy with its match key (one that replaced it). With
+  the disk away it takes the database's word. A file still in the root has a `stage` (`waiting`,
+  `encoding`) and isn't `present`; only a video found nowhere reads as gone.
 - **Retrying.** `retry` (one row, failed or cancelled) and `retry_failed` (every failed row,
   `POST /api/downloads/retry-failed`, the Failed tab's Retry all) put rows back at the end of the
   queue with `retries` reset to 0.

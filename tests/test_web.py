@@ -1018,3 +1018,63 @@ def test_a_download_is_checked_for_duplicates_tidied_too(serve, fake_ytdlp):
     headers = {"Origin": "moz-extension://5d2c-uuid", "Authorization": f"Bearer {made['token']}"}
     _, data = ext.get("/api/check?url=https://x/new&title=" + quote(title), headers=headers)
     assert data["same_as"] == library_copy
+
+
+SEEN = "/api/downloads/seen?url=" + quote("https://x/e")
+
+
+def _past_download(library, path: str, name: str = "Erin - Day 9 - Peaks") -> None:
+    with LibraryDB.open(library) as db:
+        db.save_download(Download("https://x/e", name, status="imported", library_path=path,
+                                  added_at="2026-11-14T10:00:00"))
+
+
+def _library_video(library, path: str) -> None:
+    (library / path).parent.mkdir(exist_ok=True)
+    (library / path).write_bytes(b"v")
+    with LibraryDB.open(library) as db:
+        db.upsert(Video(path=path))
+
+
+def test_a_download_cleared_before_its_encode_still_follows_its_video(serve, library, fake_ytdlp):
+    client, manager = serve()
+    name = "Erin - Day 9 - Peaks"
+    client.post("/api/downloads", {"url": "https://x/e", "name": name, "page_title": ""})
+    until(lambda: client.downloads()[0]["status"] == "imported")
+    assert client.post("/api/downloads/clear")[1] == {"removed": 1}
+    [seen] = client.get(SEEN)[1]["seen"]
+    assert seen["stage"] == "waiting" and not seen["present"]
+    assert manager.active("https://x/e") == [{"status": "waiting", "name": name}]
+    # Filed by the pipeline after the row left the list.
+    filed = f"Peaks/{name} [1080p].mp4"
+    (library / f"{name}.mp4").unlink()
+    _library_video(library, filed)
+    manager.video_settled(f"{name}.mp4", filed)
+    [seen] = client.get(SEEN)[1]["seen"]
+    assert (seen["where"], seen["present"], seen["stage"]) == (filed, True, None)
+
+
+def test_a_past_download_is_found_as_the_copy_that_replaced_it(serve, library):
+    _past_download(library, "Erin - Day 9 - Peaks.mp4")      # where it was dropped in
+    _library_video(library, "Peaks/Erin - Day 9 - Peaks [1080p].mkv")
+    client, _ = serve()
+    [seen] = client.get(SEEN)[1]["seen"]
+    assert seen["present"] and seen["where"] == "Peaks/Erin - Day 9 - Peaks [1080p].mkv"
+
+
+def test_a_past_download_merged_as_a_part_is_found_as_the_whole(serve, library):
+    part = "Peaks/Erin - Day 9 Part 1 - Peaks.mp4"
+    _past_download(library, part, "Erin - Day 9 Part 1 - Peaks")
+    _library_video(library, "Peaks/Erin - Day 9 - Peaks [1080p].mp4")
+    with LibraryDB.open(library) as db:
+        db.log_event(part, "merged", "into Erin - Day 9 - Peaks.mp4")
+    client, _ = serve()
+    [seen] = client.get(SEEN)[1]["seen"]
+    assert seen["present"] and seen["where"] == "Peaks/Erin - Day 9 - Peaks [1080p].mp4"
+
+
+def test_a_past_download_that_was_trashed_is_gone(serve, library):
+    _past_download(library, "Peaks/Erin - Day 9 - Peaks.mp4")
+    client, _ = serve()
+    [seen] = client.get(SEEN)[1]["seen"]
+    assert not seen["present"] and seen["stage"] is None
