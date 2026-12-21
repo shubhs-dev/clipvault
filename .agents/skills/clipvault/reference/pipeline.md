@@ -158,4 +158,6 @@ and clears the recent results (`recent`, the last `RECENT` = 30, in memory only)
   root stops every run.
 - `_finish` results carry the file's final root-relative `path`; `on_settled` hands it to
   `DownloadManager.video_settled` so an imported download follows its video.
-- KeepAwake runs `caffeinate -i -w <pid>` while there's work, on macOS only.
+- KeepAwake runs `caffeinate -i -w <pid>` while there's work, on macOS only; `-di` while
+  something downloads with `keep_screen_on` set (Settings → Downloads, config.json), which keeps
+  the display on too. It's the Mac's own screen, whichever device shows the page.

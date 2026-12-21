@@ -569,6 +569,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/settings/keep-screen-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Keep Screen On
+         * @description Keep the Mac's screen on while something downloads. Applies at once.
+         */
+        post: operations["set_keep_screen_on_api_settings_keep_screen_on_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads/auto-retry": {
         parameters: {
             query?: never;
@@ -2102,6 +2122,21 @@ export interface components {
              */
             keep: "mac" | "disk";
         };
+        /**
+         * KeepScreenOn
+         * @description Whether the Mac's screen stays on while something downloads.
+         */
+        KeepScreenOn: {
+            /** On */
+            on: boolean;
+        } & {
+            [key: string]: unknown;
+        };
+        /** KeepScreenOnIn */
+        KeepScreenOnIn: {
+            /** On */
+            on: boolean;
+        };
         /** LibraryPage */
         LibraryPage: {
             /** Total */
@@ -2890,6 +2925,11 @@ export interface components {
              * @enum {string}
              */
             sent_link?: "ask" | "replace" | "keep";
+            /**
+             * Keep Screen On
+             * @default false
+             */
+            keep_screen_on?: boolean;
             storage?: components["schemas"]["Storage"] | null;
             /**
              * Hold
@@ -5549,6 +5589,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SentLink"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    set_keep_screen_on_api_settings_keep_screen_on_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepScreenOnIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeepScreenOn"];
                 };
             };
             /** @description Bad Request */

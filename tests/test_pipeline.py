@@ -67,6 +67,36 @@ def test_keep_awake_is_a_no_op_off_macos():
     assert keep._proc is None
 
 
+def test_keep_awake_holds_the_screen_only_while_asked_to(monkeypatch):
+    started: list[list[str]] = []
+    alive: set[int] = set()
+
+    class Caffeinate:
+        def __init__(self, cmd, **_kwargs):
+            started.append(cmd[:2])
+            alive.add(id(self))
+
+        def poll(self):
+            return None if id(self) in alive else 0
+
+        def terminate(self):
+            alive.discard(id(self))
+
+        def wait(self):
+            return 0
+
+    monkeypatch.setattr("clipvault.status.subprocess.Popen", Caffeinate)
+    keep = KeepAwake()
+    keep.available = True
+    keep.set(True, screen=True)
+    keep.set(True, screen=True)                 # nothing changed: the same one runs on
+    assert started == [["caffeinate", "-di"]] and len(alive) == 1
+    keep.set(True)                              # downloads done, still encoding
+    assert started[1:] == [["caffeinate", "-i"]] and len(alive) == 1
+    keep.close()
+    assert not alive and len(started) == 2
+
+
 # ── the server's pipeline endpoints ────────────────────────────────────
 
 

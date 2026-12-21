@@ -172,7 +172,8 @@ shouldn't hold credentials. `config.json` holds `"password"`, `"hosts"` and
 retry switch; anything but `true` is off), both in `downloads.md`, `"disk_warn"` (when free
 space warns, above), `"copy_preference"` (which of several copies to suggest,
 `library-review.md`), `"sent_link"` (what the Add form does with a link sent while it holds
-another: `ask`, `replace` or `keep`) and `"libraries"` (where each library's database lives, `db.md`). `config.json` is written
+another: `ask`, `replace` or `keep`), `"keep_screen_on"` (`pipeline.md`, KeepAwake) and
+`"libraries"` (where each library's database lives, `db.md`). `config.json` is written
 atomically and `0600`, the folder `0700`. ⚠️ Tests never touch the real folder: an autouse
 fixture in `conftest.py` points `CLIPVAULT_CONFIG_DIR` into the test's tmp dir. Tests that
 start the page through `clipvault` take the `web_password` fixture; tests driving a
