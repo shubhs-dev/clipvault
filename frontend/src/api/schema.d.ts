@@ -2331,6 +2331,11 @@ export interface components {
         };
         /** MergeIn */
         MergeIn: {
+            /**
+             * Drop
+             * @default []
+             */
+            drop?: number[];
             /** Ids */
             ids: number[];
             /**
@@ -2392,6 +2397,17 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * MergeOut
+         * @description The merge queued on the pipeline, or (`queued`, no `job`) put on the pending list.
+         */
+        MergeOut: {
+            /** Queued */
+            queued: boolean;
+            job: components["schemas"]["MergeJob"] | null;
+        } & {
+            [key: string]: unknown;
+        };
         /** MergePlan */
         MergePlan: {
             /** Ids */
@@ -2405,6 +2421,8 @@ export interface components {
             notes: components["schemas"]["MergeNote"][];
             /** Blocking */
             blocking: boolean;
+            /** Waits */
+            waits: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -2710,7 +2728,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "rename" | "trash" | "decide";
+            kind: "rename" | "trash" | "decide" | "merge";
             /** At */
             at: string;
             /** Error */
@@ -9092,7 +9110,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MergeJob"];
+                    "application/json": components["schemas"]["MergeOut"];
                 };
             };
             /** @description Bad Request */

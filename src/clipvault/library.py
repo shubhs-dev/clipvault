@@ -703,6 +703,8 @@ class Library:
         if missing:
             raise LibraryError("one of those videos isn't in the library any more")
         rows = [(i, by_id[i]) for i in ids]
+        if self._waits():
+            return rows
         self._disk()
         for _, row in rows:
             if not (self.root / row.path).is_file():
@@ -712,7 +714,8 @@ class Library:
 
     def merge_plan(self, ids: list[int]) -> dict[str, Any]:
         """What merging these videos, in this order, would do: the proposed name, and what
-        concatvid would have to re-encode (from the same checks it makes itself)."""
+        concatvid would have to re-encode (from the same checks it makes itself). With the
+        disk away the files can't be read, so that waits until the merge is applied."""
         from toolboxcli.concatvid import cli as concat_cli, core as concat_core
 
         rows = self._merge_rows(ids)
@@ -722,8 +725,13 @@ class Library:
         notes: list[dict[str, str]] = []
         blocking = False
         files = [self.root / v.path for _, v in rows]
-        infos = concat_cli.probe_group(files)
-        if infos is None:
+        waits = self._waits()
+        infos = None if waits else concat_cli.probe_group(files)
+        if waits:
+            notes.append({"level": "info", "text": "The library's disk is away, so whether the "
+                          "parts can be joined, and what needs re-encoding, is checked when you "
+                          "apply this."})
+        elif infos is None:
             notes.append({"level": "warn", "text": "Couldn't read every part with ffprobe, so "
                           "what needs re-encoding isn't known until the merge runs."})
         else:
@@ -759,21 +767,42 @@ class Library:
             "members": [_video_json(v, i) for i, v in rows],
             "name": {"people": ", ".join(people), "title": title, "collection": collection},
             "ext": suffixes.pop() if len(suffixes) == 1 else ".mkv",
-            "notes": notes, "blocking": blocking,
+            "notes": notes, "blocking": blocking, "waits": waits,
         }
 
     def queue_merge(self, ids: list[int], people: str, title: str,
-                    collection: str) -> dict[str, Any]:
-        """Queue the merge on the pipeline, which runs it between encodes."""
+                    collection: str, drop: Collection[int] = ()) -> dict[str, Any] | None:
+        """Queue the merge on the pipeline, which runs it between encodes; with the disk away,
+        put it on the pending list and return None. *drop*: as for `rename`."""
+        plan = self._joinable(ids)
+        people, title, collection = naming.fill_unknown(people, title, collection)
+        draft = self._draft(people, title, collection)
+        with self.lock:
+            dropped = self.pending.claim(ids, drop)
+            if plan["waits"]:
+                self.pending.add([PendingEdit("merge", [
+                    self._target(self._row(m["path"])) for m in plan["members"]], {
+                    "people": people, "title": title, "collection": collection,
+                    "name": draft.stem + plan["ext"]})], dropped)
+                return None
+            job = self._start_merge(plan, draft)
+            self.pending.remove(dropped)
+        return job
+
+    def _joinable(self, ids: list[int]) -> dict[str, Any]:
+        """The merge plan, or LibraryError when the parts can't be joined."""
         if self.pipeline is None:
             raise LibraryError("there is no pipeline to merge with")
         plan = self.merge_plan(ids)
         if plan["blocking"]:
             raise LibraryError(next(n["text"] for n in plan["notes"] if n["level"] == "block"))
-        draft = self._draft(*naming.fill_unknown(people, title, collection))
-        paths = [m["path"] for m in plan["members"]]
+        return plan
+
+    def _start_merge(self, plan: dict[str, Any], draft: naming.Draft) -> dict[str, Any]:
+        assert self.pipeline is not None   # _joinable
         try:
-            job = self.pipeline.queue_merge(paths, draft.stem, plan["ext"])
+            job = self.pipeline.queue_merge([m["path"] for m in plan["members"]], draft.stem,
+                                            plan["ext"])
         except ValueError as exc:
             raise LibraryError(str(exc)) from exc
         return job.to_json()
@@ -964,22 +993,47 @@ class Library:
                 waiting = [e.id for e in self.db.pending_edits()]
             for edit_id in waiting:
                 with self.lock:     # per edit, so the page's other requests get in between
-                    edit = next((e for e in self.db.pending_edits() if e.id == edit_id), None)
+                    edit = self._still_pending(edit_id)
                     if edit is None:
                         continue    # removed meanwhile
                     self._disk()
-                    try:
-                        self._apply(edit)
-                    except Exception as exc:  # noqa: BLE001 — it stays, the rest go on
-                        self._disk()          # not its fault when the disk has just gone
-                        self.pending.failed(edit, str(exc) or type(exc).__name__)
-                        failed += 1
-                    else:
-                        self.pending.remove([edit])
-                        applied += 1
+                    if edit.kind != "merge":
+                        done = self._try(edit, lambda edit=edit: self._apply(edit))
+                if edit.kind == "merge":     # reads every part: not under the lock
+                    done = self._try(edit, lambda edit=edit: self._apply_merge(edit))
+                applied += done
+                failed += not done
         finally:
             self._applying.release()
         return {"applied": applied, "failed": failed}
+
+    def _still_pending(self, edit_id: int | None) -> PendingEdit | None:
+        return next((e for e in self.db.pending_edits() if e.id == edit_id), None)
+
+    def _try(self, edit: PendingEdit, run: Callable[[], None]) -> bool:
+        """Run one pending edit and take it off the list, or note there why it failed."""
+        try:
+            run()
+        except Exception as exc:  # noqa: BLE001 — it stays, the rest go on
+            self._disk()          # not its fault when the disk has just gone
+            with self.lock:
+                self.pending.failed(edit, str(exc) or type(exc).__name__)
+            return False
+        with self.lock:
+            self.pending.remove([edit])
+        return True
+
+    def _apply_merge(self, edit: PendingEdit) -> None:
+        """Hand a pending merge to the pipeline's queue, once its parts are read and fit."""
+        for target in edit.videos:
+            self._unchanged(target)
+        plan = self._joinable([t.id for t in edit.videos])
+        self._disk()      # a plan made just as it went has read nothing
+        args = edit.args
+        draft = self._draft(args["people"], args["title"], args["collection"])
+        with self.lock:
+            if self._still_pending(edit.id) is not None:    # else removed while it was read
+                self._start_merge(plan, draft)
 
     def _unchanged(self, target: Target) -> str:
         """Where a pending edit's video is today (it may have been moved by hand), once sure

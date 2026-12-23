@@ -136,8 +136,8 @@ export const endpoints = {
   restoreDuplicates: (ids: number[]) => unwrap(client.POST('/api/library/duplicates/restore', { body: { ids } })),
   dismissParts: (ids: number[]) => unwrap(client.POST('/api/library/parts/dismiss', { body: { ids } })),
   mergePlan: (ids: number[]) => unwrap(client.POST('/api/library/merge/plan', { body: { ids } })),
-  queueMerge: (body: { ids: number[]; people: string; title: string; collection: string }) =>
-    unwrap(client.POST('/api/library/merge', { body })),
+  queueMerge: (body: { ids: number[]; people: string; title: string; collection: string }, drop: number[] = []) =>
+    unwrap(client.POST('/api/library/merge', { body: { ...body, ...dropping(drop) } })),
   /** With the library's disk away these edits are `queued`: on the pending list, not done. One
    * that would drop pending edits fails with them in the ApiError's `pending`. */
   rename: (id: number, fields: { people: string; title: string; collection: string }, drop: number[] = []) =>

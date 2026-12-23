@@ -221,7 +221,7 @@ CREATE TABLE IF NOT EXISTS pending_edits (
     at     TEXT NOT NULL
 );
 """
-PENDING_KINDS = ("rename", "trash", "decide")
+PENDING_KINDS = ("rename", "trash", "decide", "merge")
 
 # naming: waiting for a name (bulk paste); queued → downloading → downloaded, which in
 # the Mac download folder (while the library's disk is away) waits there until it's moved into
@@ -289,7 +289,7 @@ class PendingEdit:
     @property
     def goes(self) -> set[int]:
         """The videos it sends to the Trash."""
-        if self.kind == "trash":
+        if self.kind in ("trash", "merge"):     # a merge's parts, once they're joined
             return {t.id for t in self.videos}
         if self.kind == "decide":
             # videos: the parked file, then (deciding "new") the library copy it replaces

@@ -1,6 +1,6 @@
 """Library edits waiting for the library's disk: the rules for the pending list.
 
-With the database on the Mac and the disk away, a rename, a trash or a Review decision is
+With the database on the Mac and the disk away, a rename, a trash, a Review decision or a merge is
 saved (db.PendingEdit, the `pending_edits` table) instead of done, and carried out by
 Library.apply_pending once the owner asks for it with the disk back.
 
@@ -63,8 +63,8 @@ class PendingEdits:
         """The pending edits an edit of these videos drops, every one *confirmed* by the
         request; WouldDrop when one isn't. *keep* is a copy the edit relies on staying.
 
-        Refused outright: touching the copy another pending edit relies on, and relying on a
-        copy that is itself to go. Together those could trash every copy of a video."""
+        Refused outright: touching a part of a pending merge, touching the copy another pending edit relies on, and relying on a
+        copy that is itself to go. The last two together could trash every copy of a video."""
         touched = set(video_ids)
         dropped: list[PendingEdit] = []
         for edit in self.db.pending_edits():
@@ -74,7 +74,12 @@ class PendingEdits:
             if keep is not None and keep in edit.goes:
                 raise LibraryError("the copy to keep is itself waiting to go to the Trash: "
                                    "remove that from the pending list first")
-            if touched.intersection(t.id for t in edit.videos):
+            both = [t for t in edit.videos if t.id in touched]
+            if both and edit.kind == "merge":
+                # A whole merge set up by hand isn't the price of one part's rename.
+                raise LibraryError(f"{self._name(both[0])} is part of a pending merge: remove "
+                                   "that from the pending list first")
+            if both:
                 dropped.append(edit)
         self.confirm(dropped, confirmed)
         return dropped

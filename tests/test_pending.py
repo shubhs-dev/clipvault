@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from conftest import session_cookie
+from conftest import needs, session_cookie
 from fastapi.testclient import TestClient
 
 from clipvault import store
@@ -16,6 +16,7 @@ from clipvault.downloads import DownloadManager
 from clipvault.library import DiskAway, Library, LibraryError
 from clipvault.pending import WouldDrop
 from clipvault.server import ClipvaultServer
+from clipvault.status import PipelineStatus
 from clipvault.store import LibraryStore
 
 ONE = "Lakes/Alice - Day 1 - Lakes [1080p].mp4"
@@ -276,6 +277,84 @@ def test_a_library_with_its_database_on_the_disk_queues_nothing(tmp_path):
             with pytest.raises(DiskAway):
                 call()
         assert lib.pending_edits() == []
+
+
+@pytest.fixture
+def parts(disk, lib, make_video):
+    """Two real parts, and the pipeline's status to queue their merge on."""
+    lib.pipeline = PipelineStatus()
+    paths = [f"Lakes/Alice - Row P{n} - Lakes.mp4" for n in (1, 2)]
+    for path in paths:
+        file = make_video(disk.root / path, "320x180", seconds=1)
+        lib.db.upsert(Video(path=path, status="sorted", size=file.stat().st_size))
+    return paths
+
+
+@needs("ffmpeg", "ffprobe")
+def test_a_merge_waits_then_joins_the_pipelines_queue(disk, lib, parts):
+    disk.unplug()
+    both = [vid(lib, p) for p in reversed(parts)]
+    plan = lib.merge_plan(both)
+    assert plan["waits"] and not plan["blocking"] and "disk is away" in plan["notes"][0]["text"]
+    assert lib.queue_merge(both, "Alice", "Row", "Lakes") is None
+    [edit] = lib.pending_edits()
+    assert edit["name"] == "Alice - Row - Lakes.mp4"
+    assert [v["path"] for v in edit["videos"]] == parts[::-1]      # in the order to join them
+    assert lib.pipeline.next_merge() is None
+    disk.plug()
+    assert lib.apply_pending() == {"applied": 1, "failed": 0}
+    job = lib.pipeline.next_merge()
+    assert job.paths == parts[::-1] and job.stem == "Alice - Row - Lakes"
+    assert lib.pending_edits() == [] and all(disk.has(p) for p in parts)
+
+
+@needs("ffmpeg", "ffprobe")
+def test_a_merge_that_cant_be_joined_stays_with_the_reason(disk, lib, parts):
+    import subprocess
+    silent = disk.root / "Lakes" / "Alice - Row P3 - Lakes.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-i", str(disk.root / parts[0]), "-an", "-c", "copy",
+                    str(silent)], check=True)
+    path = silent.relative_to(disk.root).as_posix()
+    lib.db.upsert(Video(path=path, status="sorted", size=silent.stat().st_size))
+    disk.unplug()
+    lib.queue_merge([vid(lib, parts[0]), vid(lib, path)], "Alice", "Row", "Lakes")
+    disk.plug()
+    assert lib.apply_pending() == {"applied": 0, "failed": 1}
+    assert "sound" in lib.pending_edits()[0]["error"] and lib.pipeline.next_merge() is None
+
+
+@needs("ffmpeg", "ffprobe")
+def test_a_merge_and_other_edits_of_its_parts(disk, lib, parts):
+    both = [vid(lib, p) for p in parts]
+    disk.unplug()
+    lib.rename(parts[0], "Dave", "Row P1", "Lakes")
+    with pytest.raises(WouldDrop):
+        lib.queue_merge(both, "Alice", "Row", "Lakes")
+    lib.queue_merge(both, "Alice", "Row", "Lakes", drop=ids(lib))
+    assert [e["kind"] for e in lib.pending_edits()] == ["merge"]
+    for plugged in (False, True):
+        if plugged:
+            disk.plug()
+        for edit in (lambda: lib.trash(parts[0], drop=ids(lib)),
+                     lambda: lib.rename(parts[1], "Eve", "Row", "Lakes", drop=ids(lib)),
+                     lambda: lib.trash_many([vid(lib, TWO)], keep=both[0]),
+                     lambda: lib.queue_merge(both, "Alice", "Row", "Lakes", drop=ids(lib))):
+            with pytest.raises(LibraryError, match="pending merge|itself waiting"):
+                edit()
+    assert len(ids(lib)) == 1 and disk.has(TWO)
+
+
+@needs("ffmpeg", "ffprobe")
+def test_a_direct_merge_drops_a_parts_pending_edit_only_when_confirmed(disk, lib, parts):
+    disk.unplug()
+    lib.trash(parts[0])
+    disk.plug()
+    both = [vid(lib, p) for p in parts]
+    with pytest.raises(WouldDrop):
+        lib.queue_merge(both, "Alice", "Row", "Lakes")
+    assert lib.pipeline.next_merge() is None
+    assert lib.queue_merge(both, "Alice", "Row", "Lakes", drop=ids(lib))["state"] == "queued"
+    assert ids(lib) == []
 
 
 def test_an_older_database_gets_the_list(tmp_path):

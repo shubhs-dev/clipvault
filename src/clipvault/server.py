@@ -345,7 +345,7 @@ class TrashManyIn(Dropping):
     keep: int | None = None      # the copy these lose to: nothing goes unless it's there
 
 
-class MergeIn(IdsIn):
+class MergeIn(IdsIn, Dropping):
     people: str = ""
     title: str = ""
     collection: str = ""
@@ -1175,10 +1175,11 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         return lib.merge_plan(body.ids)
 
     @api.post("/api/library/merge", status_code=HTTPStatus.CREATED,
-              response_model=schemas.MergeJob)
+              response_model=schemas.MergeOut)
     def merge(body: MergeIn) -> dict[str, Any]:
         in_range(*body.ids)
-        return lib.queue_merge(body.ids, body.people, body.title, body.collection)
+        job = lib.queue_merge(body.ids, body.people, body.title, body.collection, body.drop)
+        return changed({"queued": job is None, "job": job})
 
     @api.post("/api/library/merge/{job_id}/discard", response_model=schemas.OkOut)
     def discard_merge(job_id: int, _: Empty) -> dict[str, Any]:

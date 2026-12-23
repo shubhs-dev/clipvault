@@ -370,7 +370,7 @@ def test_download_while_the_disk_is_away(browser, tmp_path_factory):
 
 
 def test_edits_made_while_the_disk_is_away(browser, tmp_path_factory):
-    """Unplug the disk, rename, trash and decide; be warned before a pending edit is dropped;
+    """Unplug the disk, rename, trash, decide and merge; be warned before a pending edit is dropped;
     plug it back in, see that nothing has run, and apply."""
     with running_clipvault(tmp_path_factory.mktemp("e2e-pending"), "-t", "2", mac=True) as running:
         url, root, trash = running
@@ -428,9 +428,16 @@ def test_edits_made_while_the_disk_is_away(browser, tmp_path_factory):
             page.get_by_role("alertdialog").get_by_role("button", name="Move 1 to Trash").click()
             expect(page.get_by_text("Decision pending")).to_be_visible()
 
+            page.goto(f"{url}/library?view=parts")
+            page.get_by_role("button", name="Merge…").first.click()
+            merge = page.get_by_role("button", name="Merge 2 videos…")
+            expect(merge).to_be_enabled()
+            merge.click()
+            page.get_by_role("alertdialog").get_by_role("button", name="Add to pending edits").click()
+
             page.goto(f"{url}/library")
             panel = page.get_by_role("region", name="Pending edits")
-            expect(panel.get_by_role("listitem")).to_have_count(3)
+            expect(panel.get_by_role("listitem")).to_have_count(4)
             expect(panel.get_by_role("button", name="Apply")).to_be_disabled()
             shot("away")
             page.set_viewport_size({"width": 375, "height": 800})
@@ -443,9 +450,15 @@ def test_edits_made_while_the_disk_is_away(browser, tmp_path_factory):
             time.sleep(5)                           # two polls: nothing runs by itself
             assert (root / "Lakes" / boat).exists() and (root / "Clips" / musician).exists()
             panel.get_by_role("button", name="Apply").click()
-            expect(page.get_by_text("Applied 3 pending edits")).to_be_visible()
+            expect(page.get_by_text("Applied 4 pending edits")).to_be_visible()
             expect(panel).to_have_count(0)
             assert (root / "Lakes" / "Bob - Second Name - Lakes [720p 10bit].mp4").exists()
             assert (trash / musician).is_file() and (trash / parked).is_file()
+            ridge = "Carol - Ridge Walk Part {} - Peaks [720p].mp4"
+            end = time.monotonic() + 60             # the join runs on the pipeline
+            while not list(root.rglob("Carol - Ridge Walk - Peaks*.mp4")):
+                assert time.monotonic() < end, "the merge never ran"
+                time.sleep(0.5)
+            assert all((trash / ridge.format(n)).is_file() for n in (1, 2))
         finally:
             context.close()
