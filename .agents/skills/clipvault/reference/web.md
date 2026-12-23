@@ -233,7 +233,7 @@ start the page through `clipvault` take the `web_password` fixture; tests drivin
 - `/settings`, in tabs: General (theme and accent colour, and `/api/about`: version, library, config folder),
   Library (the copy preference, `/api/settings/copies`, also on Review and Duplicates; the disk
   meter and its warning limits), Downloads (speed cap and auto retry, also on Downloads; how many
-  at once per site), Naming (accepted spellings, skipped segments; each forgettable:
+  at once per site; yt-dlp options per site, `/api/settings/ytdlp`, `downloads.md`), Naming (accepted spellings, skipped segments; each forgettable:
   `/api/settings/naming*`) and Extension (its token, and the remembered Replace/Keep answer).
 - The logo is the first letter (or digit) of the library's name as a folded film strip, drawn from
   the strokes in `lib/film-letter.ts` (V, clipvault's own mark, by hand; it also stands in for a

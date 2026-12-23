@@ -35,6 +35,7 @@ function serve(start: Remembered) {
       token.created = null
       return json(200, { ok: true })
     },
+    'GET /api/settings/ytdlp': () => json(200, { sites: {}, command: 'yt-dlp' }),
     'GET /api/about': () => json(200, { version: '0.5.5', library: '/Volumes/Videos', config_dir: '/Users/me/cfg' }),
   })
 }

@@ -17,7 +17,7 @@ import subprocess
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import Future
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -116,10 +116,11 @@ def output_template(folder: Path, name: str | None) -> str:
 
 
 def build_command(url: str, folder: Path, name: str | None,
-                  limit: int | None = None) -> list[str]:
+                  limit: int | None = None, options: Sequence[str] = ()) -> list[str]:
     """yt-dlp's command; --newline makes it print one progress line per update. *limit*
     caps this download at that many bytes per second: aria2c's --max-download-limit, and
-    yt-dlp's --limit-rate for what yt-dlp fetches itself (HLS, DASH fragments)."""
+    yt-dlp's --limit-rate for what yt-dlp fetches itself (HLS, DASH fragments).
+    *options* are the owner's for the site (ytdlp_options): first, so clipvault's own win."""
     aria2c_args = ARIA2C_ARGS
     capped: list[str] = []
     if limit is not None:
@@ -127,6 +128,7 @@ def build_command(url: str, folder: Path, name: str | None,
         capped = ["--limit-rate", str(limit)]
     return [
         "yt-dlp",
+        *options,
         "--newline",
         *capped,
         "--external-downloader", "aria2c",
@@ -136,12 +138,12 @@ def build_command(url: str, folder: Path, name: str | None,
     ]
 
 
-def fetch_title(url: str, timeout: float = 120) -> str:
-    """The page's title, as yt-dlp reads it, without downloading anything. Raises
-    RuntimeError with yt-dlp's last line of output when it can't."""
+def fetch_title(url: str, timeout: float = 120, options: Sequence[str] = ()) -> str:
+    """The page's title, as yt-dlp reads it, without downloading anything, with the
+    owner's *options* for the site. Raises RuntimeError with yt-dlp's last line of output when it can't."""
     try:
         result = subprocess.run(
-            ["yt-dlp", "--skip-download", "--no-warnings", "--no-playlist",
+            ["yt-dlp", *options, "--skip-download", "--no-warnings", "--no-playlist",
              "--print", "title", url],
             stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
             errors="replace", timeout=timeout, check=False,
@@ -153,6 +155,29 @@ def fetch_title(url: str, timeout: float = 120) -> str:
         errors = [ln.strip() for ln in result.stderr.splitlines() if ln.strip()]
         raise RuntimeError(errors[-1] if errors else f"yt-dlp exited {result.returncode}")
     return lines[0]
+
+
+def check_options(options: Sequence[str], timeout: float = 20) -> str:
+    """What yt-dlp itself has against *options* (ytdlp_options.parse), '' for nothing. Run without a
+    link it reads its options, then stops for want of one. An option without a value is tried
+    alone: before another, one that needs a value would take that for it. A yt-dlp that can't be
+    asked says nothing."""
+    flags = [o for o in options if "=" not in o]
+    for tried in ([o for o in options if "=" in o], *([f] for f in flags)):
+        if not tried:
+            continue
+        try:
+            result = subprocess.run(
+                ["yt-dlp", "--ignore-config", *tried], stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=timeout, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return ""
+        errors = [ln.partition("error:")[2].strip() for ln in result.stderr.splitlines()
+                  if "error:" in ln]
+        if result.returncode != 0 and errors and "at least one URL" not in errors[-1]:
+            return errors[-1]
+    return ""
 
 
 # A job folder's marker: which download the folder belongs to (downloads.claim_folder).
@@ -186,6 +211,8 @@ class Job:
     # Asked after its folder is made, before each start (and restart): make sure the folder
     # holds nothing of another job's ('' = fine; a reason fails the job unstarted).
     claim: Callable[[], str] | None = None
+    # Asked before each start: the owner's yt-dlp options for the link's site.
+    options: Callable[[], Sequence[str]] | None = None
     returncode: int | None = None
     cancelled: bool = False
     # Asked to stop and start again (Engine.restart_running), resuming its partial files:
@@ -509,7 +536,8 @@ class Engine:
             # Detached (its own session on POSIX) so a cancel can stop aria2c too: yt-dlp
             # runs it as a child writing into this same pipe, and outlives a kill of yt-dlp.
             proc = subprocess.Popen(
-                build_command(job.url, job.folder, job.name, limit),
+                build_command(job.url, job.folder, job.name, limit,
+                              job.options() if job.options is not None else ()),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace",  # also splits aria2c's \r
                 **detached_kwargs(),

@@ -54,7 +54,7 @@ typeCheckingMode = "basic"
 # logic lives, and they take plain values, so full types cost little there.
 strict = ["src/clipvault/core.py", "src/clipvault/naming.py", "src/clipvault/parts.py",
           "src/clipvault/pacing.py", "src/clipvault/lanes.py", "src/clipvault/store.py",
-          "src/clipvault/reconcile.py"]
+          "src/clipvault/reconcile.py", "src/clipvault/ytdlp_options.py"]
 venvPath = "."
 venv = ".venv"
 

@@ -30,4 +30,5 @@ export const keys = {
   remembered: ['name', 'remembered'] as const,
   about: ['about'] as const,
   extensionToken: ['settings', 'extension'] as const,
+  ytdlpOptions: ['settings', 'ytdlp'] as const,
 }

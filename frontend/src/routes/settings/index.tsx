@@ -14,6 +14,7 @@ import { ExtensionCard } from './extension-card'
 import { NamingCard } from './naming-card'
 import { NotifyCard } from './notify-card'
 import { SiteMaxCard } from './site-max-card'
+import { YtdlpCard } from './ytdlp-card'
 import { StorageCard } from './storage-card'
 
 /**
@@ -44,6 +45,7 @@ export function SettingsPage() {
       <>
         <DownloadsCard />
         <SiteMaxCard />
+        <YtdlpCard />
         <NotifyCard />
       </>
     ),
