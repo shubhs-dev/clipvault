@@ -60,6 +60,13 @@ describe('the Library URL', () => {
     })
   })
 
+  it('filters by subtitles, with or without, and drops anything else', () => {
+    expect(toQuery(parseSearch({ subtitles: 'yes' })).subtitles).toBe('yes')
+    expect(toQuery(parseSearch({ subtitles: 'no' })).subtitles).toBe('no')
+    expect(parseSearch({ subtitles: 'maybe' }).subtitles).toBeUndefined()
+    expect(activeFilters(parseSearch({ subtitles: 'no' }))).toBe(1)
+  })
+
   it("keeps the Duplicates view's own order, by space unless it's by name", () => {
     expect(parseSearch({ view: 'duplicates', sets: 'name' }).sets).toBe('name')
     expect(parseSearch({ view: 'duplicates', sets: 'space' }).sets).toBeUndefined()

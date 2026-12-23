@@ -1146,10 +1146,11 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def library(view: str = "all", q: str = "", person: str = "", collection: str = "",
                 resolution: str = "", tag: str = "", offset: str = "", sort: str = "",
                 order: str = "", person_has: str = "",
-                collection_has: str = "") -> dict[str, Any]:
+                collection_has: str = "", subtitles: str = "") -> dict[str, Any]:
         """A page of videos. `person` and `collection` match a whole name (picked from the
         lists); `person_has` and `collection_has` any name containing what was typed.
-        `person` may be several names, separated by commas: videos with all of them."""
+        `person` may be several names, separated by commas: videos with all of them.
+        `subtitles` is `yes` (a subtitle track in the file) or `no`."""
         try:
             start = max(0, int(offset or 0))
         except ValueError as exc:
@@ -1158,7 +1159,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
             raise ApiError(HTTPStatus.BAD_REQUEST, "order is asc or desc")
         return lib.query(view or "all", q, person, collection, resolution, tag, start,
                          sort=sort or "name", desc=None if not order else order == "desc",
-                         person_has=person_has, collection_has=collection_has)
+                         person_has=person_has, collection_has=collection_has,
+                         subtitles=subtitles)
 
     @api.get("/api/library/video", response_model=schemas.VideoDetail,
              response_model_exclude_unset=True)

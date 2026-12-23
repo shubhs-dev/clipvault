@@ -19,6 +19,11 @@ export const SORT_LABEL: Record<Sort, string> = {
 }
 export const RESOLUTIONS = ['2160p', '1440p', '1080p', '720p', '480p', '360p'] as const
 
+/** Whether the file has a subtitle track. */
+export const SUBTITLES = ['yes', 'no'] as const
+export type Subtitles = (typeof SUBTITLES)[number]
+export const SUBTITLES_LABEL: Record<Subtitles, string> = { yes: 'With subtitles', no: 'Without subtitles' }
+
 /** How the Duplicates view orders its sets. */
 export const SET_SORTS = ['space', 'name'] as const
 export type SetSort = (typeof SET_SORTS)[number]
@@ -37,6 +42,7 @@ export interface LibrarySearch {
   collection_has?: string
   tag?: string
   resolution?: string
+  subtitles?: Subtitles
   sort?: Sort
   /** Absent: the sort's own starting direction, which the server decides and reports. */
   order?: 'asc' | 'desc'
@@ -62,6 +68,7 @@ export function parseSearch(search: Record<string, unknown>): LibrarySearch {
     collection_has: text(search.collection_has),
     tag: text(search.tag),
     resolution: text(search.resolution),
+    subtitles: SUBTITLES.find((s) => s === search.subtitles),
     sort: SORTS.find((s) => s === search.sort),
     order: search.order === 'asc' || search.order === 'desc' ? search.order : undefined,
     sets: search.sets === 'name' ? 'name' : undefined,
@@ -86,12 +93,13 @@ export function toQuery(search: LibrarySearch): LibraryQuery {
     collection_has: search.collection_has,
     tag: search.tag,
     resolution: search.resolution,
+    subtitles: search.subtitles,
     sort: search.sort,
     order: search.order,
   }
 }
 
-/** Sorting and the person/collection/resolution filters are for the lists. */
+/** Sorting and the person/collection/resolution/subtitles filters are for the lists. */
 export const takesFilters = isList
 export const takesSearch = (view: LibraryScreen | undefined) => view !== 'parts'
 
@@ -106,6 +114,7 @@ export function activeFilters(search: LibrarySearch): number {
     search.person || search.person_has,
     search.collection || search.collection_has,
     search.resolution,
+    search.subtitles,
     search.tag,
     search.sort,
   ].filter(Boolean).length

@@ -64,6 +64,15 @@ describe('the Library filters and the URL', () => {
     expect(screen.queryByRole('button', { name: 'Clear resolution' })).not.toBeInTheDocument()
   })
 
+  it('lists the videos with subtitles or those without, and clears it with its x', async () => {
+    const onChange = setup({ subtitles: 'yes' })
+    await userEvent.click(screen.getByRole('combobox', { name: 'Subtitles' }))
+    await userEvent.click(await screen.findByRole('option', { name: 'Without subtitles' }))
+    expect(onChange).toHaveBeenLastCalledWith({ subtitles: 'no' })
+    await userEvent.click(screen.getByRole('button', { name: 'Clear subtitles' }))
+    expect(onChange).toHaveBeenLastCalledWith({ subtitles: undefined })
+  })
+
   it('picks a person from the list by exactly that name', async () => {
     const onChange = setup({})
     await userEvent.click(screen.getByRole('combobox', { name: 'People' }))

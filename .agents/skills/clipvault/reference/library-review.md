@@ -37,6 +37,8 @@
   one. While filters are set each `Facet` also has `matching`, shown as "3 (12)": for a
   collection, the videos every filter but the collection's leaves; for a person, those of the
   current list. Files in Review aren't counted, as the list doesn't show them. The search box (`q`) and the CLI's `-a`/`-c` are partial.
+  `subtitles` (`yes`/`no`) reads `has_sub`: a subtitle track in the file as ffprobe saw it, so
+  subtitles burned into the picture, and a file ffprobe couldn't read, count as `no`.
 - **Sorting** (`SORTS`, `sort_videos`) is server-side, after filtering, before paging. Each order
   has its own starting direction (size, length, resolution, date added: largest/newest first;
   name, people, collection: A–Z), reported back so the page's direction button shows the truth.

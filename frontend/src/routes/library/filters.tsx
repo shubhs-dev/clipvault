@@ -34,6 +34,8 @@ import {
   RESOLUTIONS,
   SORTS,
   SORT_LABEL,
+  SUBTITLES,
+  SUBTITLES_LABEL,
   activeFilters,
   peopleOf,
   takesFilters,
@@ -43,9 +45,16 @@ import {
   type Sort,
 } from './search'
 
-const ANY = 'any'
+const ANY = 'any' as const
 const SORT_ITEMS = SORTS.map((value) => ({ value, label: SORT_LABEL[value] }))
-const RESOLUTION_ITEMS = [{ value: ANY, label: 'Any resolution' }, ...RESOLUTIONS.map((r) => ({ value: r, label: r }))]
+const RESOLUTION_ITEMS: { value: string; label: string }[] = [
+  { value: ANY, label: 'Any resolution' },
+  ...RESOLUTIONS.map((r) => ({ value: r, label: r })),
+]
+const SUBTITLES_ITEMS = [
+  { value: ANY, label: 'With or without' },
+  ...SUBTITLES.map((value) => ({ value, label: SUBTITLES_LABEL[value] })),
+]
 
 interface FilterBarProps {
   search: LibrarySearch
@@ -59,7 +68,7 @@ interface FilterBarProps {
 /**
  * The Library's filters, all reading and writing the URL's search params (the views are the
  * page's tabs): a search box, and (in a bottom drawer behind a "Filters" button on a phone,
- * always shown from `md`) people, collection, resolution and sort. People and collection are
+ * always shown from `md`) people, collection, resolution, subtitles and sort. People and collection are
  * picked from the library's own lists, so the server matches exactly what was picked; or
  * searched for as typed ("Any containing …"), matching every name that contains it. Several
  * people list the videos with all of them.
@@ -113,6 +122,7 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
                     collection: undefined,
                     collection_has: undefined,
                     resolution: undefined,
+                    subtitles: undefined,
                     tag: undefined,
                     sort: undefined,
                     order: undefined,
@@ -120,7 +130,7 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
               : undefined
           }
         >
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             <PeopleFilter
               facets={people}
               picked={peopleOf(search)}
@@ -135,44 +145,20 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
               has={search.collection_has}
               onPick={(collection, has) => onChange({ collection, collection_has: has })}
             />
-            <Field>
-              <FieldLabel htmlFor="library-resolution">Resolution</FieldLabel>
-              {/* Like the person and collection boxes: an x takes the chevron's place once one is picked. */}
-              <div className="relative">
-                <Select
-                  items={RESOLUTION_ITEMS}
-                  value={search.resolution ?? ANY}
-                  onValueChange={(v) => onChange({ resolution: v === ANY ? undefined : (v ?? undefined) })}
-                >
-                  <SelectTrigger
-                    id="library-resolution"
-                    className={cn('w-full', search.resolution && '[&>svg:last-child]:invisible')}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {RESOLUTION_ITEMS.map((r) => (
-                      <SelectItem key={r.value} value={r.value}>
-                        {r.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {search.resolution && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label="Clear resolution"
-                    className="absolute top-1/2 right-2 -translate-y-1/2"
-                    onClick={() => onChange({ resolution: undefined })}
-                  >
-                    {/* The size of the person and collection boxes' x. */}
-                    <X className="size-4" />
-                  </Button>
-                )}
-              </div>
-            </Field>
+            <ChoiceFilter
+              id="library-resolution"
+              label="Resolution"
+              items={RESOLUTION_ITEMS}
+              value={search.resolution}
+              onPick={(resolution) => onChange({ resolution })}
+            />
+            <ChoiceFilter
+              id="library-subtitles"
+              label="Subtitles"
+              items={SUBTITLES_ITEMS}
+              value={search.subtitles}
+              onPick={(subtitles) => onChange({ subtitles })}
+            />
             <Field>
               <FieldLabel htmlFor="library-sort">Sort</FieldLabel>
               <div className="flex gap-2">
@@ -211,6 +197,60 @@ export function FilterBar({ search, onChange, people, collections, desc }: Filte
         </PhoneDrawer>
       )}
     </div>
+  )
+}
+
+/** One of a few fixed values, or any. Like the person and collection boxes: an x takes the
+ * chevron's place once one is picked. */
+function ChoiceFilter<T extends string>({
+  id,
+  label,
+  items,
+  value,
+  onPick,
+}: {
+  id: string
+  label: string
+  /** The choices, "any" (`ANY`) first. */
+  items: { value: T | typeof ANY; label: string }[]
+  value: T | undefined
+  onPick: (value: T | undefined) => void
+}) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="relative">
+        <Select
+          items={items}
+          value={(value ?? ANY) as string}
+          onValueChange={(v) => onPick(v === ANY || v === null ? undefined : (v as T))}
+        >
+          <SelectTrigger id={id} className={cn('w-full', value && '[&>svg:last-child]:invisible')}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {value && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Clear ${label.toLowerCase()}`}
+            className="absolute top-1/2 right-2 -translate-y-1/2"
+            onClick={() => onPick(undefined)}
+          >
+            {/* The size of the person and collection boxes' x. */}
+            <X className="size-4" />
+          </Button>
+        )}
+      </div>
+    </Field>
   )
 }
 

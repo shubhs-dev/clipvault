@@ -81,6 +81,21 @@ def _names(data):
     return [v["filename"] for v in data["videos"]]
 
 
+def test_filtering_by_subtitles(client, library):
+    summit = "Peaks/Carol - Summit - Peaks [720p Restored].mp4"
+    with LibraryDB.open(library) as db:
+        video = db.get(summit)
+        assert video is not None
+        video.has_sub = True
+        db.upsert(video)
+    data = client("GET", "/api/library?subtitles=yes")[1]
+    assert _names(data) == ["Carol - Summit - Peaks [720p Restored].mp4"]
+    assert {c["name"]: c["matching"] for c in data["collections"]} == {"Lakes": 0, "Peaks": 1}
+    assert len(client("GET", "/api/library?subtitles=no")[1]["videos"]) == 3
+    assert client("GET", "/api/library?subtitles=no&collection=Peaks")[1]["videos"] == []
+    assert client("GET", "/api/library?subtitles=maybe")[0] == 409
+
+
 def test_browsing_and_filtering(client):
     status, data = client("GET", "/api/library")
     assert status == 200

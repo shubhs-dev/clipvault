@@ -84,6 +84,7 @@ export function LibraryPage() {
     search.collection ||
     search.collection_has ||
     search.resolution ||
+    search.subtitles ||
     search.tag,
   )
   const clearFilters = () =>
@@ -94,6 +95,7 @@ export function LibraryPage() {
       collection: undefined,
       collection_has: undefined,
       resolution: undefined,
+      subtitles: undefined,
       tag: undefined,
     })
 
