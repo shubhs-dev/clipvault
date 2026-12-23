@@ -314,6 +314,16 @@ def test_tidied_takes_every_suggestion(fields, expected):
     ("Alice - Ridge Walk Ep03 - Lakes", "Alice - Ridge Walk Episode 3 - Lakes", "same"),
     ("Alice - Sunset Paddle Official Video - Lakes", "Alice - Sunset Paddle - Lakes", "near"),
     ("Alice - Sunset Paddle (Official Music Video) - Lakes", "Alice - Sunset Paddle - Lakes", "near"),
+    # No collection on one side ("Clips" fills the blank): the person and the title are enough.
+    ("Alice - Day 2 - Clips", "Alice - Day 2 - Lakes", "near"),
+    ("Alice - Dusk - Clips", "Alice - Dusk - Lakes", "near"),
+    ("Bob - Day 2 - Clips", "Alice - Day 2 - Lakes", None),
+    # One person's name written shorter, or the other way round.
+    ("Alice Smith - Sunset Paddle - Lakes", "Alice - Sunset Paddle - Lakes", "near"),
+    ("Smith Alice - Day 2 - Lakes", "Alice Smith - Day 2 - Lakes", "near"),
+    ("Alice M. Smith, Bob - Day 2 - Clips", "Alice Smith - Day 2 - Lakes", "near"),
+    ("Alice Smith - Sunset Paddle - Lakes", "Alice Jones - Sunset Paddle - Lakes", None),
+    ("Al - Sunset Paddle - Lakes", "Alice - Sunset Paddle - Lakes", None),
     # Still different videos.
     ("Alice - Ridge Walk Pt 1 - Lakes", "Alice - Ridge Walk Part 2 - Lakes", None),
     ("Alice - Day 1 - Lakes", "Alice - Day 10 - Lakes", None),

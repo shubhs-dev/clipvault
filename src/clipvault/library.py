@@ -137,8 +137,8 @@ class LooseIndex:
     def __init__(self, stems: list[tuple[str, str]]) -> None:
         self._by_title: dict[str, list[tuple[str, naming.LooseName]]] = {}
         for path, stem in stems:
-            name = naming.loose_name(stem)
-            self._by_title.setdefault(name.bare_title, []).append((path, name))
+            for name in (naming.loose_name(stem), *naming.two_part_names(stem)):
+                self._by_title.setdefault(name.bare_title, []).append((path, name))
 
     def find(self, names: list[str]) -> tuple[list[str], list[str]]:
         """Paths of the videos with one of *names* but for punctuation and accents, and of

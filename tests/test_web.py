@@ -1145,6 +1145,29 @@ def test_a_name_with_nobody_in_it_is_only_possibly_the_same_video(serve, library
     assert same_link["seen"][0]["present"]
 
 
+@pytest.mark.parametrize("path, people, video_title, page_title, found", [
+    ("Lakes/Alice - Day 2 - Lakes.mp4", "Alice", "Day 2", "Day 2 | SiteName", True),
+    ("Lakes/Alice - Dusk - Lakes.mp4", "Alice", "Dusk", "Dusk | SiteName", True),
+    # The tab's title splits into a collection that is only the site's name.
+    ("Lakes/Alice - Day 2 - Lakes.mp4", "Alice", "Day 2", "Alice - Day 2 - SiteName", True),
+    # Library names with two parts.
+    ("Lakes/Alice - Sunset Paddle.mp4", "Alice", "Sunset Paddle", "", True),
+    ("Lakes/Sunset Paddle - Lakes.mp4", "Alice", "Sunset Paddle", "", True),
+    ("Lakes/Bob - Sunset Paddle.mp4", "Alice", "Sunset Paddle", "", False),
+    ("Lakes/Bob - Sunset Paddle.mp4", "", "Sunset Paddle", "", False),
+    ("Lakes/Bob - Day 2 - Lakes.mp4", "Alice", "Day 2", "", False),
+])
+def test_a_page_that_names_no_collection_still_finds_its_video(
+        serve, library, path, people, video_title, page_title, found):
+    _library_video(library, path)
+    client, _ = serve()
+    _, made = client.post("/api/settings/extension/token")
+    _, one = Client(client.server, logged_in=False).get(
+        f"/api/check?url=https://x/1&title={quote(page_title)}&people={quote(people)}"
+        f"&video_title={quote(video_title)}", headers={"Authorization": f"Bearer {made['token']}"})
+    assert (one["same_as"], one["similar"]) == ([], [path] if found else [])
+
+
 def test_a_queued_video_is_found_as_loosely_as_a_library_one(serve, library):
     with LibraryDB.open(library) as db:
         db.save_download(Download("https://x/q", "Bob - Tokyo's Alleys - City", status="paused"))

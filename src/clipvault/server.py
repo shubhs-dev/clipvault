@@ -650,6 +650,12 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                                     vocab)
             names = stems(fields, vocab, naming.fill_download)
             name = names[0] if names else ""
+            # The site gave the title but no collection, and the split's is new to the library:
+            # likelier the site's own name than a collection, so it mustn't rule a match out.
+            if (video_title.strip() and not collection.strip()
+                    and vocab.collection(fields[2]).kind == "new"):
+                names += [n for n in stems((*fields[:2], ""), vocab, naming.fill_download)
+                          if n not in names]
         else:
             names = []
         same_as, similar, on_the_way = matcher()(names)
