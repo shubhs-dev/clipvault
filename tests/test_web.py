@@ -256,6 +256,7 @@ def test_the_extension_checks_a_page_with_its_token_only(serve, fake_ytdlp):
     assert client.get("/api/settings/extension")[1]["created"]
     status, data = ext.get(path, headers=bearer)
     assert status == 200
+    assert data["library_name"] == manager.library.name
     assert data["name"] == "DougDoug, Atrioc - Old - Lemonade Stand"
     assert data["same_as"] == ["Lemonade Stand/DougDoug, Atrioc - Old - Lemonade Stand.mp4"]
     assert data["seen"] == [] and data["active"] == []
@@ -285,7 +286,7 @@ def test_the_extension_checks_a_page_with_its_token_only(serve, fake_ytdlp):
 
 
 def test_the_extension_checks_a_listing_pages_links_in_one_batch(serve, fake_ytdlp):
-    client, _ = serve()
+    client, manager = serve()
     ext = Client(client.server, logged_in=False)
     origin = {"Origin": "moz-extension://5d2c-uuid"}
     batch = {"items": [
@@ -305,6 +306,7 @@ def test_the_extension_checks_a_listing_pages_links_in_one_batch(serve, fake_ytd
 
     status, data = ext.post("/api/check/batch", batch, headers=bearer)
     assert status == 200
+    assert data["library_name"] == manager.library.name
     assert [(i["url"], i["state"]) for i in data["items"]] == [
         ("https://devtube.example/watch/a", "library"),
         ("https://youtu.be/abcdefghijk", "naming"),

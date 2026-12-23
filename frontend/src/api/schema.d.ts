@@ -1574,6 +1574,8 @@ export interface components {
         };
         /** CheckBatchOut */
         CheckBatchOut: {
+            /** Library Name */
+            library_name: string;
             /** Items */
             items: components["schemas"]["CheckItem"][];
         } & {
@@ -1616,6 +1618,8 @@ export interface components {
          * @description What clipvault knows about a page, for the browser extension (`/api/check`).
          */
         CheckOut: {
+            /** Library Name */
+            library_name: string;
             /** Name */
             name: string;
             /** Same As */

@@ -42,17 +42,20 @@ allowed. The middleware also adds `Cache-Control: no-store`, `nosniff` and
 ## The browser extension's check (`/api/check`)
 
 Clipper asks what clipvault knows about the page it's on: `GET /api/check?url=&title=&people=&video_title=&collection=`
-answers `name` (the page's title split, the fields laid over it as a send would be, blanks
+answers `library_name` (which library this is: Clipper names it in its tooltips, and its settings
+page asks with no parameters to show what it's connected to), `name` (the page's title split, the fields laid over it as a send would be, blanks
 filled as a download's: `with_named`, `fill_download`), `same_as` for that name, `seen` (earlier
 downloads of the link) and `active` (downloads of it not in the library yet: see below). It runs on `app`, not
 the session-guarded `api` router, behind the `extension` dependency: a random token
 (`config.new_extension_token`, `secrets.token_urlsafe(32)`) whose SHA-256 is all `config.json`
 keeps (`extension_token`; random, so no slow hash), compared with `hmac.compare_digest`. Settings
 makes one (shown once), replaces it or revokes it (`/api/settings/extension*`, session-guarded,
-so from the extension's origin they're refused like any other route).
+so from the extension's origin they're refused like any other route). The token belongs to the
+config folder, not the library: every library run with that folder takes the same one, and a new
+one replaces it for them all.
 
 `POST /api/check/batch` takes a listing page's links at once (`{"items": [{url, title}]}`, at
-most `CHECK_BATCH_LIMIT` = 200; the extension sends bigger pages in pieces) and answers one
+most `CHECK_BATCH_LIMIT` = 200; the extension sends bigger pages in pieces) and answers `library_name` and one
 compact `state` per link, in order: `library` (`same_as` for the name the link's text makes,
 or an earlier download still in it, wherever clipvault moved it), a download's status (`naming` … `encoding`)
 when the link itself is on its way in, `on_the_way` (another video with the name's match key

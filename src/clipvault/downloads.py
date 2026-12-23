@@ -286,6 +286,11 @@ class DownloadManager:
         self._closing = False
 
     @property
+    def library_name(self) -> str:
+        """The library as the page and the extension name it: its folder."""
+        return self.library.name or str(self.library)
+
+    @property
     def staging(self) -> Path:
         """The library root's `_incoming/`, where downloads run while the disk is there."""
         return self.library / INCOMING_DIR
@@ -1440,7 +1445,7 @@ class DownloadManager:
             return {
                 "version": self.version,
                 "library": str(self.library),
-                "library_name": self.library.name or str(self.library),
+                "library_name": self.library_name,
                 "target": str(self.target),
                 "library_disk": self.disk,
                 "download_folder": str(self.folder) if self.folder is not None else None,
