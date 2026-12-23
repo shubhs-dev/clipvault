@@ -1,6 +1,7 @@
 import { Check, Images } from 'lucide-react'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import type { Judgement, Video } from '@/api/models'
+import { PendingBadge } from '@/components/pending/pending-badge'
 import { Thumbnail } from '@/components/thumbnail'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -56,6 +57,7 @@ export function CopyCompare({ copies, judgement }: CopyCompareProps) {
                   <span className="text-muted-foreground text-xs font-medium uppercase">{label}</span>
                   <Thumbnail video={video} className="w-full" />
                   <span className="text-sm font-medium wrap-anywhere">{video.filename}</span>
+                  <PendingBadge video={video} />
                   {/* Under the name, so the thumbnails stay level. */}
                   {suggested && (
                     <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">

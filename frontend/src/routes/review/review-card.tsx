@@ -11,6 +11,7 @@ import { KeepOnly, KeepPreview } from '@/components/copies/keep-only'
 import { NamingSection } from '@/components/naming/naming-section'
 import { rememberNames } from '@/components/naming/recent'
 import { useNaming } from '@/components/naming/use-naming'
+import { toastQueued } from '@/components/pending/describe'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { verdictText } from './verdict'
@@ -21,16 +22,18 @@ type Keep = 'new' | 'old' | 'both'
  * live state) the Review badge. */
 function useDecide(item: ReviewItem) {
   const queryClient = useQueryClient()
-  return async (keep: Keep, fields?: { people: string; title: string; collection: string }) => {
+  return async (keep: Keep, drop: number[], fields?: { people: string; title: string; collection: string }) => {
     if (item.id == null) throw new Error('This file has no id yet')
-    await endpoints.decide(item.id, keep, fields)
-    toast.success(
-      keep === 'new'
-        ? 'Kept this one'
-        : keep === 'old'
-          ? "Kept the library's copy"
-          : 'Kept both: the pipeline will file it',
-    )
+    const { queued } = await endpoints.decide(item.id, keep, fields, drop)
+    if (queued) toastQueued(keep === 'new' ? 'Keep this one' : keep === 'old' ? "Keep the library's copy" : 'Keep both')
+    else
+      toast.success(
+        keep === 'new'
+          ? 'Kept this one'
+          : keep === 'old'
+            ? "Kept the library's copy"
+            : 'Kept both: the pipeline will file it',
+      )
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: keys.review }),
       queryClient.invalidateQueries({ queryKey: keys.libraryAll }),
@@ -72,7 +75,7 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
                     keep={item}
                     trash={[copy]}
                     kept="This file goes back to the library root, where the pipeline files it."
-                    onConfirm={() => decide('new')}
+                    onConfirm={(drop) => decide('new', drop)}
                   />
                 ),
               },
@@ -90,7 +93,7 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
                     Open in the library
                   </Button>
                 ),
-                action: <KeepOnly keep={copy} trash={[item]} onConfirm={() => decide('old')} />,
+                action: <KeepOnly keep={copy} trash={[item]} onConfirm={(drop) => decide('old', drop)} />,
               },
             ]}
             judgement={item.judgement}
@@ -115,7 +118,7 @@ export function ReviewCard({ item }: { item: ReviewItem }) {
             title="Put this file in the library?"
             description="It goes back to the library root, where the pipeline files it."
             confirmLabel="Put it in the library"
-            onConfirm={() => decide('new')}
+            onConfirm={(drop) => decide('new', drop)}
           >
             <KeepPreview keep={item} trash={[]} />
           </ConfirmDialog>
@@ -135,7 +138,7 @@ function KeepBoth({ item, copy, decide }: { item: ReviewItem; copy: Video; decid
   })
   const { values, draft, settled } = naming
   const submit = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (drop: number[]) => {
       if (!settled || !draft?.complete) throw new Error('Fill in the name first')
       // Naming the same people and title again is the same video to duplicate detection.
       if (draft.same_as.length > 0) {
@@ -143,9 +146,10 @@ function KeepBoth({ item, copy, decide }: { item: ReviewItem; copy: Video; decid
           "That name is the same video as one already in the library. Change the title or the people so it's a video of its own.",
         )
       }
-      await decide('both', values)
+      await decide('both', drop, values)
       rememberNames(draft)
     },
+    meta: { quiet: true }, // the dialog shows it
   })
 
   return (
@@ -158,7 +162,7 @@ function KeepBoth({ item, copy, decide }: { item: ReviewItem; copy: Video; decid
       title="Keep both videos?"
       description={`Give this copy a different title (or people) so it's a video of its own. The library's copy, ${copy.filename}, stays as it is.`}
       confirmLabel="Keep both"
-      onConfirm={() => submit.mutateAsync()}
+      onConfirm={(drop) => submit.mutateAsync(drop)}
     >
       <form
         className="-mx-1 flex max-h-[45dvh] flex-col gap-4 overflow-y-auto px-1 py-1"

@@ -9,17 +9,22 @@
 //    login. Except from /api/login itself, where a 401 is the answer "wrong password".
 
 import createClient, { type Middleware } from 'openapi-fetch'
-import type { paths } from './schema'
+import type { components, paths } from './schema'
+
+type PendingEdit = components['schemas']['PendingEdit']
 
 export class ApiError extends Error {
   readonly status: number
   /** Seconds, from a 429's `Retry-After`. */
   readonly retryAfter: number | undefined
-  constructor(status: number, message: string, retryAfter?: number) {
+  /** The pending edits the request would drop: send it again with their ids in `drop`. */
+  readonly pending: PendingEdit[] | undefined
+  constructor(status: number, message: string, retryAfter?: number, pending?: PendingEdit[]) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.retryAfter = retryAfter
+    this.pending = pending
   }
 }
 
@@ -66,12 +71,17 @@ function errorMessage(error: unknown, response: Response): string {
   return `${response.status} ${response.statusText}`.trim()
 }
 
+function pendingOf(error: unknown): PendingEdit[] | undefined {
+  const pending = (error as components['schemas']['ErrorOut'] | undefined)?.pending
+  return pending?.length ? pending : undefined
+}
+
 /** The answer's data, or an ApiError carrying the server's `error` message. */
 export async function unwrap<T>(call: Promise<Answer<T>>): Promise<T> {
   const { data, error, response } = await call
   if (!response.ok) {
     const retry = Number(response.headers.get('Retry-After'))
-    throw new ApiError(response.status, errorMessage(error, response), retry > 0 ? retry : undefined)
+    throw new ApiError(response.status, errorMessage(error, response), retry > 0 ? retry : undefined, pendingOf(error))
   }
   return data as T
 }

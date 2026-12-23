@@ -95,6 +95,10 @@ use the project's TypeScript 6.
   `Drawer` on phones (`hooks/use-phone.ts` reads the breakpoint on the first render, so a
   dialog never opens and then turns into a drawer); the Library's phone filters are a drawer too. Tests render
   pages inside `test/shell.tsx`, the sidebar and tooltip context the shell gives them.
+- **Pending edits.** An edit made with the library's disk away answers `queued`: say so with
+  `toastQueued`, not as done. One that would drop a pending edit fails with an `ApiError` whose
+  `pending` lists them: inside a `ConfirmDialog` that shows them and calls `onConfirm(drop)` again
+  with their ids, so pass `drop` on to the endpoint; a form of its own shows `DropWarning`.
 - `src/routes/add/`: the Add screen, in tabs (`?tab=`): One link (the add form) and Many links
   (`bulk-paste.tsx`), both in `routes/downloads/`; a link or row that arrives while Many links is
   open switches to One link. The form is remounted by key to start empty, with a sent link, or with

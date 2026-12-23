@@ -383,9 +383,17 @@ until you press **Move into library** once the disk is back (copying across disk
 checking the size before removing the original); the pipeline takes it from there, sorting
 an encoded one without encoding it again and judging duplicates against the real files.
 While the disk is connected, downloads go straight into the library root as always. A library
-with no such folder holds its downloads until the disk is back. The Library tab is read-only
-while the disk is away (lists, search, filters and previews work; Play, rename, trash, merge and
-Review decisions wait).
+with no such folder holds its downloads until the disk is back.
+
+**Editing with the disk away** — a library whose database is kept on the Mac can be browsed,
+searched and edited while its disk is unplugged. A rename, a move to the Trash or a Review
+decision is saved as a pending edit: the video keeps its name, with a badge, and the Library lists
+every pending edit. Nothing runs by itself: once the disk is back, press **Apply** and they're
+carried out in the order you made them. One that can't be (its file changed or is gone, the new
+name is taken) stays in the list with the reason. A video has one pending edit at a time;
+clipvault shows you any that another edit would drop, and drops it only if you agree. "Keep all" on
+copies and "not parts" work at once, since they touch no file. Play, compare and merge need the
+disk, as does every edit when the database is on the disk itself.
 
 **Adopting** (`-A FILE...`) — for a video that's already in good shape: it joins the library
 without being encoded. Each file is moved into the root (from anywhere — another disk, one of

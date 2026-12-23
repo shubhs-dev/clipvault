@@ -21,6 +21,9 @@ export const keys = {
   inProgress: (change: string) => ['library', 'in-progress', change] as const,
   mergePlan: (ids: number[]) => ['library', 'merge-plan', ids] as const,
   review: ['review', 'items'] as const,
+  pendingAll: ['pending'] as const,
+  /** Keyed by the live state's word on the list, so it refetches when that changes. */
+  pending: (revision: number | undefined) => ['pending', revision] as const,
   seen: (url: string) => ['downloads', 'seen', url] as const,
   suggest: (kind: string, q: string) => ['suggest', kind, q] as const,
   // Under `name`: accepting a suggestion invalidates every naming answer, and this list.

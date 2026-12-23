@@ -1,4 +1,14 @@
-import type { CopyFacts, Draft, LibraryPage, MediaInfo, State, Storage, Video, VideoDetail } from '@/api/models'
+import type {
+  CopyFacts,
+  Draft,
+  LibraryPage,
+  MediaInfo,
+  PendingEdit,
+  State,
+  Storage,
+  Video,
+  VideoDetail,
+} from '@/api/models'
 
 /** A library video with sensible defaults; override what the test cares about. */
 export function video(id: number, over: Partial<Video> = {}): Video {
@@ -44,6 +54,22 @@ export function page(videos: Video[], over: Partial<LibraryPage> = {}): LibraryP
     ],
     collections: [{ name: 'Lakes', count: 4 }],
     library: { videos: videos.length, size: 1_000_000 },
+    ...over,
+  }
+}
+
+/** An edit of `video(videoId)` waiting for the library's disk. */
+export function pendingEdit(id: number, videoId: number, over: Partial<PendingEdit> = {}): PendingEdit {
+  const { path, filename } = video(videoId)
+  return {
+    id,
+    kind: 'rename',
+    at: '2026-12-20T10:00:00',
+    error: '',
+    videos: [{ id: videoId, path, filename }],
+    name: 'Bob - New Name - Lakes.mp4',
+    decision: null,
+    keep: null,
     ...over,
   }
 }

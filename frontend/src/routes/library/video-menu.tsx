@@ -8,6 +8,7 @@ import { keys } from '@/api/keys'
 import type { Video } from '@/api/models'
 import { meQuery } from '@/api/queries'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { toastQueued } from '@/components/pending/describe'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -60,9 +61,10 @@ export function VideoMenu({ video: v, onOpen, selected, onSelect, onFacet, child
           description="It leaves the library; you can put it back from the Trash."
           confirmLabel="Move to Trash"
           destructive
-          onConfirm={async () => {
-            await endpoints.trash(id)
-            toast.success('Moved to the Trash')
+          onConfirm={async (drop) => {
+            const { queued } = await endpoints.trash(id, drop)
+            if (queued) toastQueued('Move to the Trash')
+            else toast.success('Moved to the Trash')
             await queryClient.invalidateQueries({ queryKey: keys.libraryAll })
           }}
         >

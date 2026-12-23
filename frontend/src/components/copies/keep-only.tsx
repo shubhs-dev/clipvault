@@ -14,7 +14,7 @@ interface KeepOnlyProps {
   kept?: string
   /** Shown in the confirm: why this may be the wrong thing to do. */
   warning?: string
-  onConfirm: () => Promise<unknown>
+  onConfirm: (drop: number[]) => Promise<unknown>
 }
 
 /** Under a compared copy: keep it and move every other one to the Trash, after a confirm that

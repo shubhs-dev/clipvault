@@ -4,8 +4,9 @@ import { DatabaseZap, HardDrive } from 'lucide-react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
 import type { CopyFacts, State, StorageMode } from '@/api/models'
-import { useLiveSelect } from '@/api/queries'
+import { useLiveSelect, usePending } from '@/api/queries'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { DropWarning } from '@/components/pending/drop-warning'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -43,7 +44,13 @@ function Facts({ label, facts }: { label: string; facts: CopyFacts }) {
  * each holds, and a button to keep each (the other goes to the Trash). Nothing runs until then. */
 export function StorageBanner() {
   const live = useLiveSelect(conflictOf)
-  const keep = useMutation({ mutationFn: endpoints.keepCopy, meta: { quiet: true } })
+  const keep = useMutation({
+    mutationFn: ({ which, drop }: { which: StorageMode; drop: number[] }) => endpoints.keepCopy(which, drop),
+    meta: { quiet: true },
+  })
+  // Only this Mac's copy has them. Shown before the disk's is kept, and confirmed by it; the
+  // server asks again (through ConfirmDialog) when the list has changed since.
+  const pending = usePending().data ?? []
   if (!live) return null
   const { conflict, resolving, disk } = live
   const away = diskProblem(disk)
@@ -62,8 +69,14 @@ export function StorageBanner() {
       }
       confirmLabel={which === 'mac' ? "Keep this Mac's" : "Keep the disk's"}
       destructive
-      onConfirm={() => keep.mutateAsync(which).then(() => toast.success('Kept; everything carries on'))}
-    />
+      onConfirm={(drop) =>
+        keep
+          .mutateAsync({ which, drop: drop.length || which === 'mac' ? drop : pending.map((e) => e.id) })
+          .then(() => toast.success('Kept; everything carries on'))
+      }
+    >
+      {which === 'disk' && pending.length > 0 && <DropWarning edits={pending} />}
+    </ConfirmDialog>
   )
   return (
     <div className="px-4 pt-4 md:px-6">
@@ -114,7 +127,7 @@ export function DiskAwayNotice({ page }: { page: 'library' | 'downloads' }) {
   let text: string
   if (page === 'library') {
     text = away.onMac
-      ? 'You can browse it from this Mac; playing, renaming, moving and the Trash wait for the disk.'
+      ? 'You can browse it from this Mac. Renames, the Trash and Review decisions are kept as pending edits, for you to apply once the disk is back; playing and merging need the disk.'
       : 'It reappears when the disk is connected again.'
   } else if (!away.onMac) {
     text = "Downloads wait for it. To keep downloading while it's away, keep the library on this Mac (Settings)."

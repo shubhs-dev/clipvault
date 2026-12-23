@@ -43,9 +43,9 @@ export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialog
   const pair = useQuery({ queryKey: keys.compare([a, b]), queryFn: () => endpoints.compare([a, b]) })
   const [first, second] = pair.data?.videos ?? []
 
-  const trash = async (video: Video, keep: Video) => {
+  const trash = async (video: Video, keep: Video, drop: number[]) => {
     if (video.id == null) throw new Error('This video has no id yet')
-    await trashMany([video], keep)
+    await trashMany([video], drop, keep)
     onTrashed(video.id)
     onClose()
   }
@@ -68,12 +68,12 @@ export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialog
                 {
                   label: 'First',
                   video: first,
-                  action: <KeepOnly keep={first} trash={[second]} onConfirm={() => trash(second, first)} />,
+                  action: <KeepOnly keep={first} trash={[second]} onConfirm={(drop) => trash(second, first, drop)} />,
                 },
                 {
                   label: 'Second',
                   video: second,
-                  action: <KeepOnly keep={second} trash={[first]} onConfirm={() => trash(first, second)} />,
+                  action: <KeepOnly keep={second} trash={[first]} onConfirm={(drop) => trash(first, second, drop)} />,
                 },
               ]}
               judgement={pair.data?.judgement ?? null}
