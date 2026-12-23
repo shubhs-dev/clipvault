@@ -16,6 +16,7 @@ const plan = (over: Partial<MergePlan> = {}): MergePlan => ({
   ext: '.mp4',
   notes: [{ level: 'ok', text: "The parts match, so they're joined as they are." }],
   blocking: false,
+  waits: false,
   ...over,
 })
 
@@ -31,7 +32,10 @@ function api(over: Partial<MergePlan> = {}) {
     'GET /api/suggest': () => json(200, { suggestions: [] }),
     'GET /api/library': () => json(200, page(parts)),
     'POST /api/library/merge': record('merge', () =>
-      json(201, { id: 1, paths: [], name: 'x', state: 'queued', detail: '', output: '' }),
+      json(201, {
+        queued: over.waits ?? false,
+        job: over.waits ? null : { id: 1, paths: [], name: 'x', state: 'queued', detail: '', output: '' },
+      }),
     ),
   })
 }
@@ -51,6 +55,18 @@ describe('the merge dialog', () => {
     await userEvent.click(within(sure).getByRole('button', { name: 'Queue merge' }))
     await vi.waitFor(() => expect(onQueued).toHaveBeenCalled())
     expect(posted.merge).toEqual([{ ids: [1, 2], people: 'Carol', title: 'Ridge', collection: 'Peaks' }])
+  })
+
+  it('says it only goes on the pending list with the disk away', async () => {
+    api({ waits: true, notes: [{ level: 'info', text: "The library's disk is away" }] })
+    const onQueued = vi.fn()
+    renderWithClient(<MergeDialog request={{ members: parts, gaps: [] }} onClose={vi.fn()} onQueued={onQueued} />)
+    const merge = await screen.findByRole('button', { name: 'Merge 2 videos…' })
+    await vi.waitFor(() => expect(merge).toBeEnabled())
+    await userEvent.click(merge)
+    const sure = await screen.findByRole('alertdialog', { name: 'Add this merge to the pending edits?' })
+    await userEvent.click(within(sure).getByRole('button', { name: 'Add to pending edits' }))
+    await vi.waitFor(() => expect(onQueued).toHaveBeenCalled())
   })
 
   it('joins in the order set here, and drops an unticked part', async () => {

@@ -127,7 +127,7 @@ export function DiskAwayNotice({ page }: { page: 'library' | 'downloads' }) {
   let text: string
   if (page === 'library') {
     text = away.onMac
-      ? 'You can browse it from this Mac. Renames, the Trash and Review decisions are kept as pending edits, for you to apply once the disk is back; playing and merging need the disk.'
+      ? 'You can browse it from this Mac. Renames, the Trash, merges and Review decisions are kept as pending edits, for you to apply once the disk is back; playing needs the disk.'
       : 'It reappears when the disk is connected again.'
   } else if (!away.onMac) {
     text = "Downloads wait for it. To keep downloading while it's away, keep the library on this Mac (Settings)."

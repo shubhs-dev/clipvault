@@ -11,9 +11,9 @@
   file at the same path). Thumbnails and filmstrips (`_cached_image`) are looked up in the cache
   by the row's recorded `size` + `mtime`, since the file can't be stat'ed; a preview never made
   answers 404 (nothing is generated away). What needs a file (Play/Download, Show in Finder,
-  frames, compare, merge) raises `DiskAway` (a `LibraryError`, so 409; `/api/library/download`
+  frames, compare) raises `DiskAway` (a `LibraryError`, so 409; `/api/library/download`
   and `/api/frame` map it to 409 too, their other `LibraryError`s are 404). In Mac mode rename,
-  trash and Review decisions go on the pending list (below), and "Keep all"/dismiss/restore,
+  trash, merges and Review decisions go on the pending list (below), and "Keep all"/dismiss/restore,
   which only write the database, work. In disk mode the database is on the missing disk, so all
   of them raise `DiskAway`.
 - **Identity:** a video's `id` (the `videos` row id) is its identity across the API. Every video
@@ -59,7 +59,7 @@
 
 ## Pending edits (`pending.py`, `Library.apply_pending`)
 
-A Mac-mode library's rename, trash (one or many) or Review decision made with the disk away is a
+A Mac-mode library's rename, trash (one or many), merge or Review decision made with the disk away is a
 `pending_edits` row (`db.PendingEdit`); its route answers `queued: true` and the video keeps its
 name. Nothing runs by itself: `POST /api/library/pending/apply`, with the disk present, carries
 them out in the order made, through the code a direct edit uses. Each is its own try: one that
@@ -78,6 +78,10 @@ blames none).
 - **The same file.** `_unchanged` finds the video by id, so an edit follows a file moved by hand,
   and compares the file's size with the one recorded: another file under the name (or a reused
   row id) is never touched. A decision also needs the same library copy as when it was made.
+- **Merges.** `merge_plan` answers `waits: true` with the disk away, having read no file. Applying one
+  reads the parts (`_joinable`, outside the library's lock), then hands it to the pipeline's queue,
+  where it counts as applied: from there it's an ordinary merge, in memory until it runs. Editing a
+  part of a pending merge is refused rather than offered as a drop.
 - `state.pending` is `{count, revision}`; the page reads `GET /api/library/pending` again when
   either changes, so the list isn't in every event.
 - During a database conflict nothing is applied. Keeping the disk's copy loses the Mac's list, so

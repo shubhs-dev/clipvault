@@ -10,6 +10,7 @@ import { NamingSection } from '@/components/naming/naming-section'
 import { NamePreview } from '@/components/naming/name-preview'
 import { rememberNames } from '@/components/naming/recent'
 import { useNaming } from '@/components/naming/use-naming'
+import { toastQueued } from '@/components/pending/describe'
 import {
   ResponsiveDialog,
   ResponsiveDialogBody,
@@ -131,10 +132,13 @@ function MergeForm({
   const blocking = ids.length < 2 || plan.data?.blocking !== false || plan.isPlaceholderData
   const ready = !blocking && Boolean(draft?.complete) && settled && (gaps.length === 0 || gapOk)
 
-  const queue = () =>
-    endpoints.queueMerge({ ids, ...values }).then(() => {
+  const waits = plan.data?.waits ?? false
+
+  const queue = (drop: number[]) =>
+    endpoints.queueMerge({ ids, ...values }, drop).then(({ queued }) => {
       rememberNames(draft)
-      toast.success('Merge queued: it runs between encodes')
+      if (queued) toastQueued('Merge')
+      else toast.success('Merge queued: it runs between encodes')
       void queryClient.invalidateQueries({ queryKey: keys.libraryAll })
       onQueued?.()
       onClose()
@@ -239,9 +243,9 @@ function MergeForm({
               {`Merge ${ids.length} videos…`}
             </Button>
           }
-          title="Queue this merge?"
-          description="The join runs between encodes. Once its length checks out the parts move to the Trash; if it doesn't, the join waits on the Downloads page for you to discard."
-          confirmLabel="Queue merge"
+          title={waits ? 'Add this merge to the pending edits?' : 'Queue this merge?'}
+          description={`${waits ? 'Once you apply it, with the disk back, the' : 'The'} join runs between encodes. Once its length checks out the parts move to the Trash; if it doesn't, the join waits on the Downloads page for you to discard.`}
+          confirmLabel={waits ? 'Add to pending edits' : 'Queue merge'}
           onConfirm={queue}
         >
           <p className="text-sm break-words">

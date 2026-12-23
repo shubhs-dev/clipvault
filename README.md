@@ -386,14 +386,16 @@ While the disk is connected, downloads go straight into the library root as alwa
 with no such folder holds its downloads until the disk is back.
 
 **Editing with the disk away** — a library whose database is kept on the Mac can be browsed,
-searched and edited while its disk is unplugged. A rename, a move to the Trash or a Review
+searched and edited while its disk is unplugged. A rename, a move to the Trash, a merge or a Review
 decision is saved as a pending edit: the video keeps its name, with a badge, and the Library lists
 every pending edit. Nothing runs by itself: once the disk is back, press **Apply** and they're
 carried out in the order you made them. One that can't be (its file changed or is gone, the new
 name is taken) stays in the list with the reason. A video has one pending edit at a time;
-clipvault shows you any that another edit would drop, and drops it only if you agree. "Keep all" on
-copies and "not parts" work at once, since they touch no file. Play, compare and merge need the
-disk, as does every edit when the database is on the disk itself.
+clipvault shows you any that another edit would drop, and drops it only if you agree. A merge is
+checked when it's applied, then runs between encodes like any other; to change one of its parts,
+remove the merge from the list first. "Keep all" on copies and "not parts" work at once, since
+they touch no file. Play and compare need the disk, as does every edit when the database is on
+the disk itself.
 
 **Adopting** (`-A FILE...`) — for a video that's already in good shape: it joins the library
 without being encoded. Each file is moved into the root (from anywhere — another disk, one of

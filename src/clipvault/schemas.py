@@ -27,10 +27,10 @@ class PendingEdit(BaseModel):
     """A library edit made while the library's disk was away, waiting to be applied."""
 
     id: int
-    kind: Literal["rename", "trash", "decide"]
+    kind: Literal["rename", "trash", "decide", "merge"]
     at: str
     error: str                 # why the last try to apply it failed; '' = not tried, or fine
-    videos: list[PendingVideo]    # a decision's: the parked file, then the copy it replaces
+    videos: list[PendingVideo]    # a decision's: the parked file, then the copy it replaces; a merge's: the parts, in order
     name: str                  # the file name it would get ('' for a trash)
     decision: Literal["new", "old", "both"] | None
     keep: str | None           # the copy that stays, when it's in favour of one
@@ -697,3 +697,11 @@ class MergePlan(Model):
     ext: str
     notes: list[MergeNote]
     blocking: bool
+    waits: bool         # the disk is away: merging now puts it on the pending list
+
+
+class MergeOut(Model):
+    """The merge queued on the pipeline, or (`queued`, no `job`) put on the pending list."""
+
+    queued: bool
+    job: MergeJob | None
