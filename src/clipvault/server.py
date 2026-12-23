@@ -31,6 +31,7 @@ import email.message
 import errno
 import json
 import logging
+import shlex
 import socket
 import threading
 import time
@@ -56,7 +57,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from toolboxcli._common.console import warn
 
-from clipvault import config, core, lanes, naming, schemas
+from clipvault import config, core, fetcher, lanes, naming, schemas, ytdlp_options
 from clipvault.auth import COOKIE, SESSION_TTL, Auth, LoginRefused
 from clipvault.backup import Keeper, storage_state
 from clipvault.config import LOCAL_HOSTS
@@ -288,6 +289,11 @@ class LimitIn(Body):
 class SiteMaxIn(Body):
     site: str = ""              # '' sets the default for every site
     max: int | None = Field(default=None, ge=1, le=lanes.SITE_MAX_CEILING)   # None: the default
+
+
+class YtdlpOptionsIn(Body):
+    site: str = Field(max_length=300)
+    options: str = Field(default="", max_length=2000)   # '' drops the site's
 
 
 class DiskWarnIn(Body):
@@ -902,13 +908,45 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         """Put every failed download back in the queue, their retry counts reset."""
         return {"retried": mgr.retry_failed()}
 
+    def site_named(text: str) -> str:
+        """The site a name typed in Settings, or a pasted link, stands for ('' for neither)."""
+        text = text.strip()
+        return lanes.site_key(text if "://" in text else f"https://{text}")
+
+    def ytdlp_answer() -> dict[str, Any]:
+        command = fetcher.build_command("<link>", Path("<folder>"), "<name>")
+        return {"sites": mgr.ytdlp_options, "command": shlex.join(command)}
+
+    @api.get("/api/settings/ytdlp", response_model=schemas.YtdlpOptions)
+    def get_ytdlp_options() -> dict[str, Any]:
+        return ytdlp_answer()
+
+    @api.post("/api/settings/ytdlp", response_model=schemas.YtdlpOptions)
+    def set_ytdlp_options(body: YtdlpOptionsIn) -> dict[str, Any]:
+        """One site's extra yt-dlp options, replacing its last ones; none drops the site."""
+        site = site_named(body.site)
+        if not site:
+            raise ApiError(HTTPStatus.BAD_REQUEST, "give a site, like youtube.com")
+        text = body.options.strip()
+        try:
+            options = ytdlp_options.parse(text)
+        except ytdlp_options.OptionError as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from exc
+        if problem := fetcher.check_options(options):
+            raise ApiError(HTTPStatus.BAD_REQUEST, f"yt-dlp says: {problem}")
+        sites = {s: t for s, t in mgr.ytdlp_options.items() if s != site}
+        if options:
+            sites[site] = text
+        config.set_ytdlp_options(sites, srv.auth.folder)
+        mgr.set_ytdlp_options(sites)
+        return ytdlp_answer()
+
     @api.post("/api/downloads/site-max", response_model=schemas.SiteMax)
     def set_site_max(body: SiteMaxIn) -> dict[str, Any]:
         """The most downloads at once from one site: the default (no `site`), or one site's
         own (`max` null drops it back to the default)."""
         default, sites = mgr.site_max, dict(mgr.site_maxes)
-        site = lanes.site_key(body.site) if "/" in body.site else body.site.strip().lower()
-        site = site.removeprefix("www.")
+        site = site_named(body.site)
         if not site:
             if body.max is None:
                 raise ApiError(HTTPStatus.BAD_REQUEST, "give the most at once")
@@ -1383,6 +1421,7 @@ class ClipvaultServer:
             warn(f"{exc} — failed downloads won't be retried automatically")
         try:
             manager.set_site_max(*config.site_max(self.auth.folder))
+            manager.set_ytdlp_options(config.ytdlp_options(self.auth.folder))
         except config.ConfigError:
             pass   # reported above
         self.pipeline = pipeline   # None only in tests

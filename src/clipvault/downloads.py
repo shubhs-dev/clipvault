@@ -62,6 +62,7 @@ from toolboxcli._common.trash import move_to_trash
 from clipvault import config, core, fetcher, lanes, naming, pacing, store as store_mod
 from clipvault.db import INCOMING_DIR, Download, LibraryDB, Video
 from clipvault.store import DiskState, LibraryStore, StoreError
+from clipvault.ytdlp_options import for_site, parse as parse_options
 
 # The statuses where a download is waiting on, or running in, the engine.
 ACTIVE = ("queued", "downloading")
@@ -215,7 +216,7 @@ class DownloadManager:
     db: LibraryDB                       # opened with shared=True; used under self.lock only
     workers: int = 2                    # the most downloads at once (-j); the Pacer picks how many
     limit_mbps: float | None = None     # cap on the total download speed, MB/s; None = none
-    title_fetcher: Callable[[str], str] = fetcher.fetch_title
+    title_fetcher: Callable[..., str] = fetcher.fetch_title
     lock: threading.RLock = field(default_factory=threading.RLock)
     version: int = 0
     # Called (under the lock) after every change, e.g. to re-check KeepAwake.
@@ -227,6 +228,8 @@ class DownloadManager:
     retry_delay: float = RETRY_DELAY    # seconds it waits first
     site_max: int = lanes.SITE_MAX      # the most at once from one site…
     site_maxes: dict[str, int] = field(default_factory=lambda: dict[str, int]())  # … per site
+    # The owner's yt-dlp options per site, as typed (set_ytdlp_options).
+    ytdlp_options: dict[str, str] = field(default_factory=lambda: dict[str, str](), init=False)
     store: LibraryStore | None = None   # where the library's database is; None: looked up
     # The Mac folder downloads go to while the library's disk is away (store.py); None: none.
     # Read from config.json when not given; set_download_folder() changes it.
@@ -284,6 +287,7 @@ class DownloadManager:
         # waiting for on the way out, and Python waits for every non-daemon thread.
         self._titles = threading.Semaphore(2)
         self._closing = False
+        self._ytdlp_options: dict[str, list[str]] = {}
 
     @property
     def library_name(self) -> str:
@@ -471,6 +475,16 @@ class DownloadManager:
             self.site_max, self.site_maxes = default, dict(sites)
             self._replan()
             self._bump()
+
+    def set_ytdlp_options(self, sites: dict[str, str]) -> None:
+        """The owner's yt-dlp options per site: for each download or title fetch that starts
+        from now on, a retry's too. A running download keeps those it started with."""
+        self._ytdlp_options = {site: parse_options(text) for site, text in sites.items()}
+        self.ytdlp_options = dict(sites)
+
+    def _options_for(self, url: str) -> list[str]:
+        # Asked on a job's own thread: takes no lock, and the dict is swapped whole.
+        return for_site(lanes.site_key(url), self._ytdlp_options)
 
     def _sites(self) -> list[dict[str, Any]]:
         """Each site with downloads running or waiting: counts, speed, class and its max."""
@@ -1247,6 +1261,7 @@ class DownloadManager:
                           name=dl.name or None)
         job.blocked = lambda: self._place(job)
         job.claim = lambda: self._claim(job.folder, owner)
+        job.options = lambda: self._options_for(job.url)
         self.jobs[dl.id] = job
         self.engine.submit(job)
 
@@ -1314,7 +1329,10 @@ class DownloadManager:
                 if self._closing:
                     return
                 try:
-                    title, error = self.title_fetcher(url), ""
+                    options = self._options_for(url)
+                    title = (self.title_fetcher(url, options=options) if options
+                             else self.title_fetcher(url))
+                    error = ""
                 except RuntimeError as exc:
                     title, error = "", str(exc)
             with self.lock:

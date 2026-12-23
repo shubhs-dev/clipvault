@@ -259,7 +259,9 @@ left, and Retry / Cancel / Remove on the **Downloads** page; **Edit and re-add**
 cancelled or failed one in the Add form to change it and add it again. **Retry all** in the
 Failed tab retries every failed download; with **Auto retry** on (In progress tab, kept across
 restarts and devices) a failed download waits 30 seconds and goes back to the end of the queue,
-up to 5 times before it stays failed. **Paste many links**
+up to 5 times before it stays failed. **Settings → Downloads → yt-dlp options per site** adds your
+own yt-dlp options (a format, cookies, a proxy…) for one site's downloads, after which a **Retry**
+uses them; ones that run other programs, or that clipvault depends on, are refused. **Paste many links**
 fetches each one's title and lists them under *Needs a name*; **Name** opens each in the Add
 form. The queue is kept in the library
 database, so quitting mid-download resumes next time. Paste a link you've downloaded before

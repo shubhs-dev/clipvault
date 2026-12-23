@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from clipvault import core, lanes
+from clipvault.ytdlp_options import OptionError, parse as parse_options
 
 CONFIG_DIR_ENV = "CLIPVAULT_CONFIG_DIR"
 HOSTS_ENV = "CLIPVAULT_HOSTS"
@@ -189,6 +190,33 @@ def set_site_max(default: int, sites: dict[str, int], folder: Path | None = None
     data = load(folder)
     data[SITE_MAX_KEY] = default
     data[SITE_MAXES_KEY] = dict(sorted(sites.items()))
+    return save(data, folder)
+
+
+# ── the owner's yt-dlp options per site ──────────────────────────────
+
+YTDLP_OPTIONS_KEY = "ytdlp_options"
+
+
+def ytdlp_options(folder: Path | None = None) -> dict[str, str]:
+    """Site → the options as typed (ytdlp_options.py). A stray value, or one that can't be used,
+    is left out: it shouldn't stop clipvault starting."""
+    given: Any = load(folder).get(YTDLP_OPTIONS_KEY)
+    sites: dict[str, str] = {}
+    if isinstance(given, dict):
+        for site, text in given.items():  # pyright: ignore[reportUnknownVariableType]
+            if isinstance(site, str) and site and isinstance(text, str) and text.strip():
+                try:
+                    parse_options(text)
+                except OptionError:
+                    continue
+                sites[site] = text
+    return sites
+
+
+def set_ytdlp_options(sites: dict[str, str], folder: Path | None = None) -> Path:
+    data = load(folder)
+    data[YTDLP_OPTIONS_KEY] = dict(sorted(sites.items()))
     return save(data, folder)
 
 

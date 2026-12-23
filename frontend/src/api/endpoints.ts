@@ -53,6 +53,9 @@ export const endpoints = {
   /** The browser extension's token: when it was made (null: none), a new one (shown once), revoke. */
   extensionToken: () => unwrap(client.GET('/api/settings/extension')),
   setSiteMax: (body: { site?: string; max: number | null }) => unwrap(client.POST('/api/downloads/site-max', { body })),
+  /** The owner's yt-dlp options per site, and the command they're added to; empty options drop a site's. */
+  ytdlpOptions: () => unwrap(client.GET('/api/settings/ytdlp')),
+  setYtdlpOptions: (body: { site: string; options: string }) => unwrap(client.POST('/api/settings/ytdlp', { body })),
   setDiskWarn: (body: { low_percent: number; low_gb: number; critical_percent: number; critical_gb: number }) =>
     unwrap(client.POST('/api/settings/disk', { body })),
   /** Which of several copies to tick and suggest. */

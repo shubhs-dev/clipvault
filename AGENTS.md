@@ -100,7 +100,7 @@ version tags. No Windows or Linux runners. Never skip or disable a test to get g
 
 ## Types
 
-pyright is **basic** over `src/` and **strict** for `core.py`, `naming.py`, `parts.py`, `pacing.py` and `lanes.py` (the
+pyright is **basic** over `src/` and **strict** for `core.py`, `naming.py`, `parts.py`, `pacing.py`, `lanes.py` and `ytdlp_options.py` (the
 I/O-free parsing and decision logic), `store.py` (where a library's data lives: small, and a
 wrong answer there splits a library's history) and `reconcile.py` (which copy of the database to
 trust: a wrong answer overwrites work). `pythonVersion = "3.11"`, so a stdlib call newer than 3.11
@@ -141,6 +141,7 @@ src/clipvault/
 ├── naming.py      # page title → People - Title - Collection (strict)
 ├── parts.py       # finding videos that are parts of one (strict)
 ├── fetcher.py     # yt-dlp + aria2c jobs
+├── ytdlp_options.py  # the owner's own yt-dlp options per site: reading them, and what is refused (strict)
 ├── downloads.py   # the download queue, move_file, where a download goes while the disk is away
 ├── pacing.py      # how many downloads at once: adapts to their total speed, or a speed cap fixes it
 ├── lanes.py       # one download lane per site: per-site speed and class, which download starts next (strict)

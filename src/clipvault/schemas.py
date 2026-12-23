@@ -148,6 +148,11 @@ class SiteMax(Model):
     site_maxes: dict[str, int]
 
 
+class YtdlpOptions(Model):
+    sites: dict[str, str]       # site → its extra yt-dlp options, as typed
+    command: str                # what clipvault runs without any
+
+
 class Pace(Model):
     """How many downloads run at once, and why: adapting to their total speed (`auto`), or
     fixed by a cap on it (`limited`)."""

@@ -15,7 +15,7 @@ import pytest
 from conftest import fake_starts, session_cookie
 from fastapi.testclient import TestClient
 
-from clipvault import config
+from clipvault import config, fetcher
 from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager, move_file
 from clipvault.server import ClipvaultServer
@@ -1007,6 +1007,51 @@ def test_the_most_at_once_per_site_is_a_setting_kept_across_restarts(serve):
     assert (pace["site_max"], pace["site_maxes"]) == (2, {"youtube.com": 1})
     _, again = serve()
     assert (again.site_max, again.site_maxes) == (2, {"youtube.com": 1})
+
+
+def test_a_sites_yt_dlp_options_are_kept_and_used(serve, fake_ytdlp, private_config, monkeypatch):
+    client, manager = serve()
+    started: list[list[str]] = []
+    build = fetcher.build_command
+    monkeypatch.setattr(fetcher, "build_command",
+                        lambda *a, **kw: started.append(build(*a, **kw)) or build(*a[:4]))
+    url = "/api/settings/ytdlp"
+    _, before = client.get(url)
+    assert before["sites"] == {} and before["command"].startswith("yt-dlp --newline ")
+    assert client.post(url, {"site": "https://www.devtube.example/watch/a", "options": "--retries 20"})[1][
+        "sites"] == {"devtube.example": "--retries 20"}
+    # Refused, by clipvault and by yt-dlp; what was there stays.
+    monkeypatch.setattr(fetcher, "check_options", lambda o: "no such option: --formt")
+    status, answer = client.post(url, {"site": "devtube.example", "options": "--formt x"})
+    assert (status, answer["error"]) == (400, "yt-dlp says: no such option: --formt")
+    assert client.post(url, {"site": "devtube.example", "options": "--exec ls"})[0] == 400
+    assert client.post(url, {"site": "", "options": "--retries 2"})[0] == 400
+    assert client.get(url)[1]["sites"] == {"devtube.example": "--retries 20"}
+    assert Client(client.server, logged_in=False).get(url)[0] == 401
+    monkeypatch.setattr(fetcher, "check_options", lambda o: "")
+    # The site's downloads get them; another's don't.
+    started.clear()
+    client.post("/api/downloads", {"url": "https://devtube.example/a", "name": "A - B - C"})
+    client.post("/api/downloads", {"url": "https://other.example/a", "name": "D - E - F"})
+    until(lambda: all(d["status"] == "imported" for d in client.downloads()))
+    assert {c[-1]: "--retries=20" in c for c in started} == {
+        "https://devtube.example/a": True, "https://other.example/a": False}
+    # Kept across restarts; an entry that can't be used is left out; none drops the site.
+    config.save({**config.load(private_config), "ytdlp_options": {
+        "devtube.example": "--retries 20", "bad.example": "--exec ls"}}, private_config)
+    _, again = serve()
+    assert again.ytdlp_options == {"devtube.example": "--retries 20"}
+    assert client.post(url, {"site": "devtube.example", "options": ""})[1]["sites"] == {}
+
+
+def test_a_title_is_fetched_with_its_sites_options(serve):
+    asked: list[tuple[str, dict]] = []
+    client, manager = serve(title_fetcher=lambda url, **kw: asked.append((url, kw)) or "A title")
+    manager.set_ytdlp_options({"devtube.example": "--force-ipv4"})
+    client.post("/api/downloads/bulk", {"urls": ["https://devtube.example/a", "https://x.example/a"]})
+    until(lambda: len(asked) == 2)
+    assert sorted(asked) == [("https://devtube.example/a", {"options": ["--force-ipv4"]}),
+                             ("https://x.example/a", {})]
 
 
 def test_a_download_is_checked_for_duplicates_tidied_too(serve, fake_ytdlp):

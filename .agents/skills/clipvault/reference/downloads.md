@@ -20,6 +20,16 @@ parsed `Progress`, `on_done`), never printing.
 - yt-dlp starts with `detached_kwargs()` and is cancelled with `tooling.terminate_tree()`.
   ⚠️ aria2c is yt-dlp's child and inherits the pipe: terminating yt-dlp alone leaves aria2c
   downloading and the job "running" until it finishes.
+- **The owner's options per site** (`ytdlp_options.py`, `"ytdlp_options"` in `config.json`: site →
+  the text as typed). They go first on the command line, so where yt-dlp takes the last of two,
+  clipvault's own win. They also apply to title fetches, cover a site's subdomains (`for_site`), and
+  are asked for at each start (`Job.options`), so a retry uses new ones and a running download
+  isn't touched. ⚠️ `parse` turns each into `--name[=value]`, so nothing typed can become a link, and
+  refuses options that run programs or load code (`--exec`, `--downloader-args`,
+  `--config-locations`…), by any beginning of their names too, since yt-dlp takes those: the page is
+  open to other devices, and a login mustn't be worth a shell. A new yt-dlp option that does
+  either belongs in its lists. `fetcher.check_options` lets yt-dlp itself refuse unknown ones on
+  saving, by running it without a link.
 - **Slots, not a pool.** `Engine.slots` can change while it runs (a `ThreadPoolExecutor`'s size
   can't): waiting jobs sit in the engine's FIFO, and each gets a non-daemon thread when a slot is
   free. Raising `slots` starts waiting jobs at once; lowering it never stops a running one.
