@@ -17,14 +17,59 @@ class Model(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
+class PendingVideo(BaseModel):
+    id: int
+    path: str
+    filename: str
+
+
+class PendingEdit(BaseModel):
+    """A library edit made while the library's disk was away, waiting to be applied."""
+
+    id: int
+    kind: Literal["rename", "trash", "decide"]
+    at: str
+    error: str                 # why the last try to apply it failed; '' = not tried, or fine
+    videos: list[PendingVideo]    # a decision's: the parked file, then the copy it replaces
+    name: str                  # the file name it would get ('' for a trash)
+    decision: Literal["new", "old", "both"] | None
+    keep: str | None           # the copy that stays, when it's in favour of one
+
+
 class ErrorOut(BaseModel):
-    """Every refusal: the status code says what kind, `error` says why, for the page."""
+    """Every refusal: the status code says what kind, `error` says why, for the page. With
+    `pending`, the request would drop these pending edits: send it again with their ids in
+    `drop` to go ahead."""
 
     error: str
+    pending: list[PendingEdit] | None = None
 
 
 class OkOut(Model):
     ok: bool
+
+
+class EditOut(Model):
+    """An edit that was made, or (`queued`) put on the pending list: the disk is away."""
+
+    ok: bool
+    queued: bool
+
+
+class PendingOut(Model):
+    edits: list[PendingEdit]
+
+
+class AppliedOut(Model):
+    applied: int
+    failed: int
+
+
+class PendingState(Model):
+    """`revision` changes whenever the list does: read it again then."""
+
+    count: int
+    revision: int
 
 
 class TrashResult(Model):
@@ -34,6 +79,7 @@ class TrashResult(Model):
     path: str
     ok: bool
     error: str
+    queued: bool        # on the pending list: the disk is away
 
 
 class TrashManyOut(Model):
@@ -278,6 +324,7 @@ class State(Model):
     sent_link: Literal["ask", "replace", "keep"] = "ask"       # always sent
     keep_screen_on: bool = False     # the Mac's, while downloading; always sent
     storage: Storage | None = None   # always sent
+    pending: PendingState | None = None   # always sent
     hold: list[str] = []             # why the download queue is held ("db_conflict", "reopening", "disk_away"); always sent
 
 
@@ -531,6 +578,10 @@ class Video(Model):
     added: float
     # Review items, their library copies and a parked video's detail only (ffprobe).
     media: MediaInfo | None = None
+
+
+class RenamedVideo(Video):
+    queued: bool        # the rename is on the pending list (the disk is away): still the old name
 
 
 class Facet(Model):

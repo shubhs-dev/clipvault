@@ -121,7 +121,7 @@ video look new.
 
 ## Schema and migrations
 
-`PRAGMA user_version`, `SCHEMA_VERSION = 13`. ⚠️ A schema change is a new step in
+`PRAGMA user_version`, `SCHEMA_VERSION = 14`. ⚠️ A schema change is a new step in
 `_migrate_schema`, never an edit to `_SCHEMA` (existing libraries only run the steps).
 
 |Version|Adds|
@@ -138,6 +138,7 @@ video look new.
 |11|`site_speeds`: each site's learnt per-download speed and class, `*` the line's best total (`downloads.md`, lanes)|
 |12|`downloads.token` (random per row; rows from before get one derived from id, url and added_at, so two copies upgraded apart agree), naming a job folder's owner (`downloads.md`); `meta` (key → value): which copy this is (`copy_token`, `writer`, `writer_host`, `written_at`) and, on the Mac, the backup it last wrote (`backup_token`, `backup_size`, `backup_mtime_ns`, `backup_pending`): above|
 |13|`downloads.encode`, `encode_note` and what the encode measured (`source_height`, `original_size`, `backend`, `fingerprint`): a download's encode in the Mac download folder while the disk is away (`downloads.md`)|
+|14|`pending_edits`: library edits made while the disk was away (`library-review.md`)|
 
 The v2 step rewrites rows through today's columns, so it adds the fingerprint column first
 (`_add_fingerprint_column`, idempotent).

@@ -221,9 +221,9 @@ def test_trash_many_moves_each_to_the_trash_and_forgets_its_row(client, library,
     status, data = client("POST", "/api/library/trash-many", {"ids": [odd, summit, odd]})
     assert status == 200
     assert data["results"] == [   # each id once, in the order asked
-        {"id": odd, "path": "Odd name.mp4", "ok": True, "error": ""},
+        {"id": odd, "path": "Odd name.mp4", "ok": True, "error": "", "queued": False},
         {"id": summit, "path": "Peaks/Carol - Summit - Peaks [720p Restored].mp4", "ok": True,
-         "error": ""}]
+         "error": "", "queued": False}]
     # Through the Trash, never deleted outright.
     assert trashed == [str(library / "Odd name.mp4"),
                        str(library / "Peaks/Carol - Summit - Peaks [720p Restored].mp4")]

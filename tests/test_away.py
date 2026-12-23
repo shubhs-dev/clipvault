@@ -483,14 +483,10 @@ def test_the_library_refuses_what_needs_its_files_while_away(home):
     with db:
         calls = [
             lambda: lib.file(VIDEO), lambda: lib.open(VIDEO), lambda: lib.open(VIDEO, reveal=True),
-            lambda: lib.frame(VIDEO, 1.0), lambda: lib.trash(VIDEO),
-            lambda: lib.rename(VIDEO, "Bob", "Day 1", "Hills"),
-            lambda: lib.decide(VIDEO, "old"), lambda: lib.trash_many([1]),
-            lambda: lib.dismiss_duplicates([1, 2]), lambda: lib.restore_duplicates([1]),
-            lambda: lib.dismiss_parts([1, 2]),
+            lambda: lib.frame(VIDEO, 1.0), lambda: lib.compare([VIDEO, "other.mp4"]),
         ]
         for call in calls:
-            with pytest.raises(DiskAway, match="read-only while its disk is away"):
+            with pytest.raises(DiskAway, match="needs the library's disk"):
                 call()
         assert db.get(VIDEO) is not None
     assert not found.root.exists()
@@ -527,12 +523,8 @@ def test_the_routes_answer_409_while_the_disk_is_away(home, manager):
         assert http.get("/api/library/video", params=path).status_code == 200
         for method, url in (("get", "/api/library/download"), ("get", "/api/frame")):
             res = getattr(http, method)(url, params=path)
-            assert res.status_code == 409 and "read-only" in res.json()["error"], url
+            assert res.status_code == 409 and "needs the library's disk" in res.json()["error"], url
         for url, body in (("/api/library/open", path), ("/api/library/reveal", path),
-                          ("/api/library/trash", path),
-                          ("/api/library/rename", {**path, "people": "B", "title": "T",
-                                                   "collection": "C"}),
-                          ("/api/library/decide", {**path, "keep": "old"}),
                           ("/api/downloads/import", {})):
             res = http.post(url, json=body)
             assert res.status_code == 409, (url, res.status_code, res.text)

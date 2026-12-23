@@ -16,7 +16,7 @@ import subprocess
 import sys
 import threading
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -25,8 +25,17 @@ from toolboxcli._common.tooling import detached_kwargs
 from toolboxcli._common.trash import move_to_trash
 
 from clipvault import core, index, naming, parts
-from clipvault.db import DUPLICATE_WHY, IGNORE_FILE, LibraryDB, Video, is_ignored
+from clipvault.db import (
+    DUPLICATE_WHY,
+    IGNORE_FILE,
+    LibraryDB,
+    PendingEdit,
+    Target,
+    Video,
+    is_ignored,
+)
 from clipvault.media import MediaCache
+from clipvault.pending import LibraryError, PendingEdits
 from clipvault.status import PipelineStatus
 from clipvault.store import LibraryStore
 
@@ -78,13 +87,10 @@ def sort_videos(videos: list[Video], sort: str = "name", desc: bool | None = Non
     return sorted(known, key=key, reverse=desc) + unknown
 
 
-class LibraryError(Exception):
-    """A request the library can't carry out; the message says why, for the page."""
-
-
 class DiskAway(LibraryError):
     """The library's disk isn't there (or isn't this library's), so what needs its files is
-    refused: the Library tab is read-only while it's away. A 409 on every route."""
+    refused. A 409 on every route. With the database on the Mac, edits wait in the pending
+    list instead (pending.py)."""
 
 
 def _video_json(v: Video, video_id: int | None) -> dict[str, Any]:
@@ -98,6 +104,11 @@ def _video_json(v: Video, video_id: int | None) -> dict[str, Any]:
         "reason": v.reason, "compared_with": v.compared_with, "updated_at": v.updated_at,
         "added": v.mtime,
     }
+
+
+def _trash_result(video_id: int, path: str, error: str = "",
+                  queued: bool = False) -> dict[str, Any]:
+    return {"id": video_id, "path": path, "ok": not error, "error": error, "queued": queued}
 
 
 def _copy(v: Video, media: dict[str, Any] | None = None) -> core.Copy:
@@ -156,6 +167,8 @@ class Library:
             self.store = LibraryStore.for_root(self.root)
         self._thumbs = threading.BoundedSemaphore(2)   # ffmpeg runs at once, at most
         self._media = MediaCache()
+        self.pending = PendingEdits(self.db)
+        self._applying = threading.Lock()              # one apply_pending at a time
 
     # ── on their way in ──
 
@@ -282,15 +295,34 @@ class Library:
         or (with the database on the Mac) a disk holding another library, is never touched."""
         problem = self._store.disk_problem()
         if problem:
-            raise DiskAway(f"The library is read-only while its disk is away. {problem}")
+            raise DiskAway(f"That needs the library's disk, which is away. {problem}")
 
-    def _known(self, path: str) -> tuple[Video, Path]:
-        """The row and file for a root-relative path the database knows, or LibraryError."""
-        self._disk()
+    def _waits(self) -> bool:
+        """Whether an edit goes to the pending list: the disk is away, and the database, being
+        on the Mac, can hold it."""
+        return self._store.mode == "mac" and not self._store.disk_ready()
+
+    def _database(self) -> None:
+        """DiskAway unless the database can be written: one on the Mac always can."""
+        if self._store.mode != "mac":
+            self._disk()
+
+    def _row(self, path: str) -> Video:
         with self.lock:
             row = self.db.get(path)
         if row is None or row.status == "missing":
             raise LibraryError("the library doesn't know that file")
+        return row
+
+    def _target(self, row: Video) -> Target:
+        video_id = self._id(row.path)
+        assert video_id is not None   # the caller just read the row, under the lock
+        return Target(video_id, row.path, row.size)
+
+    def _known(self, path: str) -> tuple[Video, Path]:
+        """The row and file for a root-relative path the database knows, or LibraryError."""
+        self._disk()
+        row = self._row(path)
         file = self.root / row.path
         if not file.is_file():
             raise LibraryError(f"{row.path} isn't there any more")
@@ -401,7 +433,42 @@ class Library:
         except OSError as exc:
             raise LibraryError(f"couldn't open it: {exc}") from exc
 
-    def rename(self, path: str, people: str, title: str, collection: str) -> dict[str, Any]:
+    def rename(self, path: str, people: str, title: str, collection: str,
+               drop: Collection[int] = ()) -> dict[str, Any]:
+        """Rename a video, or with the disk away put the rename on the pending list (`queued`).
+        *drop*: the pending edits the request agreed to drop (PendingEdits.claim)."""
+        with self.lock:
+            if self._waits():
+                return self._queue_rename(self._row(path), people, title, collection, drop)
+            row, _ = self._known(path)
+            dropped = self.pending.claim([self._target(row).id], drop)
+            answer = self._rename(path, people, title, collection)
+            self.pending.remove(dropped)
+        return answer | {"queued": False}
+
+    def _queue_rename(self, row: Video, people: str, title: str, collection: str,
+                      drop: Collection[int]) -> dict[str, Any]:
+        people, title, collection = naming.fill_unknown(people, title, collection)
+        draft = self._draft(people, title, collection)
+        assert draft.collection is not None
+        target = self._target(row)
+        dropped = self.pending.claim([target.id], drop)
+        name = self._stem(draft, row) + PurePosixPath(row.path).suffix
+        stays = row.status == "review" or core.normalize(
+            PurePosixPath(row.path).parent.name) == core.normalize(draft.collection.text)
+        same = name == row.filename and stays       # back to the name it has: nothing to do
+        edits = [] if same else [PendingEdit("rename", [target], {
+            "people": people, "title": title, "collection": collection, "name": name})]
+        self.pending.add(edits, dropped)
+        return _video_json(row, target.id) | {"queued": not same}
+
+    @staticmethod
+    def _stem(draft: naming.Draft, row: Video) -> str:
+        """A new name's stem, keeping the video's [tags]."""
+        tags = row.name.tags
+        return draft.stem + (f" [{' '.join(tags)}]" if tags else "")
+
+    def _rename(self, path: str, people: str, title: str, collection: str) -> dict[str, Any]:
         """Give a video a new People - Title - Collection name, keeping its [tags], and move
         it into its collection's folder (an existing one, matched as the pipeline matches
         it, or a new one). Its row moves with it."""
@@ -411,8 +478,7 @@ class Library:
         self._not_busy(row)
         draft = self._draft(*naming.fill_unknown(people, title, collection))
         assert draft.collection is not None
-        tags = row.name.tags
-        stem = draft.stem + (f" [{' '.join(tags)}]" if tags else "")
+        stem = self._stem(draft, row)
         if row.status == "review":
             folder = file.parent                          # stays parked until decided
         else:
@@ -436,9 +502,20 @@ class Library:
         assert moved is not None
         return _video_json(moved, self._id(new_path))
 
-    def trash(self, path: str) -> None:
-        """Move the file to the Trash (never deleted outright) and forget its row."""
-        self._trash(path, "from the web page")
+    def trash(self, path: str, drop: Collection[int] = ()) -> bool:
+        """Move the file to the Trash (never deleted outright) and forget its row; with the
+        disk away, put that on the pending list and return True. *drop*: as for `rename`."""
+        with self.lock:
+            waits = self._waits()
+            row = self._row(path) if waits else self._known(path)[0]
+            target = self._target(row)
+            dropped = self.pending.claim([target.id], drop)
+            if waits:
+                self.pending.add([PendingEdit("trash", [target])], dropped)
+            else:
+                self._trash(path, "from the web page")
+                self.pending.remove(dropped)
+            return waits
 
     def _trash(self, path: str, note: str, *, review_ok: bool = True) -> str:
         """Trash one known file and forget its row, holding the library's lock from the check
@@ -454,18 +531,25 @@ class Library:
             self.db.log_event(row.path, "trashed", note)
             return row.path
 
-    def trash_many(self, video_ids: list[int], keep: int | None = None) -> list[dict[str, Any]]:
+    def trash_many(self, video_ids: list[int], keep: int | None = None,
+                   drop: Collection[int] = ()) -> list[dict[str, Any]]:
         """Trash each video (by id) as `trash` does, one at a time, and say what became of
         each: one that can't go (unknown, gone, being encoded, in Review, the Trash refused
         it) is reported and the rest still go. Review items are left to Review's decide.
 
         *keep* is the copy these are being trashed in favour of: nothing goes unless its file
-        is there, so a set can't lose its last copy to a row that's out of date."""
-        self._disk()
-        if keep is not None:
-            if keep in video_ids:
-                raise LibraryError("that's the copy to keep")
+        is there, so a set can't lose its last copy to a row that's out of date.
+
+        With the disk away each goes on the pending list (`queued`) and *keep* is checked when
+        it's applied. *drop*: as for `rename`, for all of them at once."""
+        if keep is not None and keep in video_ids:
+            raise LibraryError("that's the copy to keep")
+        with self.lock:
+            if self._waits():
+                return self._queue_trash_many(video_ids, keep, drop)
             self._disk()
+            dropped = self.pending.claim(video_ids, drop, keep)
+        if keep is not None:
             if not (self.root / self.resolve(video_id=keep)).is_file():
                 raise LibraryError("the copy to keep isn't there any more, so nothing was moved "
                                    "to the Trash")
@@ -476,13 +560,37 @@ class Library:
                 path = self.resolve(video_id=video_id)
                 path = self._trash(path, "from the web page (several at once)", review_ok=False)
             except LibraryError as exc:
-                results.append({"id": video_id, "path": path, "ok": False, "error": str(exc)})
+                results.append(_trash_result(video_id, path, error=str(exc)))
                 continue
             except Exception as exc:  # noqa: BLE001 — the Trash failed; it stays, the rest go on
-                results.append({"id": video_id, "path": path, "ok": False,
-                                "error": f"couldn't move it to the Trash: {exc}"})
+                results.append(_trash_result(
+                    video_id, path, error=f"couldn't move it to the Trash: {exc}"))
                 continue
-            results.append({"id": video_id, "path": path, "ok": True, "error": ""})
+            with self.lock:
+                self.pending.remove(e for e in dropped
+                                    if video_id in {t.id for t in e.videos})
+            results.append(_trash_result(video_id, path))
+        return results
+
+    def _queue_trash_many(self, video_ids: list[int], keep: int | None,
+                          drop: Collection[int]) -> list[dict[str, Any]]:
+        kept = None if keep is None else self._target(self._row(self.resolve(video_id=keep)))
+        results: list[dict[str, Any]] = []
+        targets: list[Target] = []
+        for video_id in dict.fromkeys(video_ids):
+            path = ""
+            try:
+                path = self.resolve(video_id=video_id)
+                row = self._row(path)
+                if row.status == "review":
+                    raise LibraryError(f"{row.path} is waiting in Review: decide it there")
+            except LibraryError as exc:
+                results.append(_trash_result(video_id, path, error=str(exc)))
+                continue
+            targets.append(self._target(row))
+            results.append(_trash_result(video_id, path, queued=True))
+        dropped = self.pending.claim([t.id for t in targets], drop, keep)
+        self.pending.add([PendingEdit("trash", [t], keep=kept) for t in targets], dropped)
         return results
 
     def same_as(self, stem: str, exclude_path: str | None = None) -> list[str]:
@@ -568,13 +676,13 @@ class Library:
         Duplicates view until another video joins it."""
         if len(set(video_ids)) < 2:
             raise LibraryError("pick at least two videos")
-        self._disk()
+        self._database()
         with self.lock:
             self.db.dismiss_duplicates(video_ids)
 
     def restore_duplicates(self, video_ids: list[int]) -> None:
         """Take back a "Keep all": the set is listed again."""
-        self._disk()
+        self._database()
         with self.lock:
             self.db.restore_duplicates(video_ids)
 
@@ -582,7 +690,7 @@ class Library:
         """Remember that these videos aren't parts of one, so the set isn't offered again."""
         if len(set(video_ids)) < 2:
             raise LibraryError("a set of parts has at least two videos")
-        self._disk()
+        self._database()
         with self.lock:
             self.db.dismiss_parts(video_ids)
 
@@ -733,7 +841,54 @@ class Library:
         return self._judgement(judged, [a["id"] for a in answers])
 
     def decide(self, path: str, keep: str, people: str = "", title: str = "",
-               collection: str = "") -> None:
+               collection: str = "", drop: Collection[int] = ()) -> bool:
+        """Settle a parked file (`_decide`), or with the disk away put the decision on the
+        pending list and return True. *drop*: as for `rename`."""
+        with self.lock:
+            waits = self._waits()
+            row = self._row(path) if waits else self._known(path)[0]
+            copy, stem = self._decision(row, keep, people, title, collection)
+            videos = [self._target(row)]
+            kept = None
+            if copy is not None and keep == "new":
+                videos.append(self._target(copy))     # it goes to the Trash
+            elif copy is not None and keep == "old":
+                kept = self._target(copy)
+            dropped = self.pending.claim([t.id for t in videos], drop, kept.id if kept else None)
+            if not waits:
+                self._decide(path, keep, people, title, collection)
+                self.pending.remove(dropped)
+                return False
+            if keep == "old" and kept is None:
+                raise LibraryError("the library's copy isn't there any more, so this file can't "
+                                   "go to the Trash")
+            self.pending.add([PendingEdit("decide", videos, {
+                "decision": keep, "people": people, "title": title, "collection": collection,
+                "name": f"{stem}{PurePosixPath(row.path).suffix}",
+                "copy_id": self._target(copy).id if copy else None}, kept)], dropped)
+            return True
+
+    def _decision(self, row: Video, keep: str, people: str, title: str,
+                  collection: str) -> tuple[Video | None, str]:
+        """Check a Review decision against the database: the library copy it's about (None
+        when that's gone) and the stem the parked file would get."""
+        if row.status != "review":
+            raise LibraryError("that file isn't waiting in review")
+        with self.lock:
+            copy = self.db.get(row.compared_with) if row.compared_with else None
+        if copy is not None and copy.status == "missing":
+            copy = None
+        if keep in ("new", "old"):
+            return copy, PurePosixPath(row.path).stem
+        if keep != "both":
+            raise LibraryError("keep is new, old or both")
+        draft = self._draft(people, title, collection)
+        if copy is not None and copy.name.key == core.parse_name(draft.stem).key:
+            raise LibraryError("that's still the same video as the library copy — change "
+                               "the title (or people) to keep both")
+        return copy, self._stem(draft, row)
+
+    def _decide(self, path: str, keep: str, people: str, title: str, collection: str) -> None:
         """Settle a parked file against its library copy.
 
         new   the parked file replaces the library copy (which goes to the Trash)
@@ -745,10 +900,7 @@ class Library:
         if it was parked before ever being encoded (a downgrade caught up front), encodes it
         first."""
         row, file = self._known(path)
-        if row.status != "review":
-            raise LibraryError("that file isn't waiting in review")
-        with self.lock:
-            copy = self.db.get(row.compared_with) if row.compared_with else None
+        copy, stem = self._decision(row, keep, people, title, collection)
         if keep == "old":
             if copy is None or not (self.root / copy.path).is_file():
                 raise LibraryError("the library's copy isn't there any more, so this file wasn't "
@@ -758,21 +910,10 @@ class Library:
                 self.db.remove(row.path)
                 self.db.log_event(row.path, "trashed", "review: kept the library copy")
             return
-        if keep == "new":
-            stem = file.stem
-        elif keep == "both":
-            draft = self._draft(people, title, collection)
-            if copy is not None and copy.name.key == core.parse_name(draft.stem).key:
-                raise LibraryError("that's still the same video as the library copy — change "
-                                   "the title (or people) to keep both")
-            tags = row.name.tags
-            stem = draft.stem + (f" [{' '.join(tags)}]" if tags else "")
-        else:
-            raise LibraryError("keep is new, old or both")
         dest = self.root / f"{stem}{file.suffix}"
         if dest.exists():
             raise LibraryError(f"{dest.name} is already in the library root")
-        if keep == "new" and copy is not None and copy.status != "missing":
+        if keep == "new" and copy is not None:
             old = self.root / copy.path
             if old.is_file():
                 move_to_trash(str(old))
@@ -792,6 +933,87 @@ class Library:
                 moved.status, moved.reason, moved.compared_with = "compressed", "", ""
                 self.db.upsert(moved)
             self.db.log_event(new_path, "released", f"review: kept {keep}")
+
+    # ── the pending list ──
+
+    def pending_edits(self) -> list[dict[str, Any]]:
+        with self.lock:
+            return self.pending.all_json()
+
+    def pending_state(self) -> dict[str, int]:
+        with self.lock:
+            return {"count": self.db.pending_count(), "revision": self.pending.revision}
+
+    def remove_pending(self, edit_id: int) -> None:
+        with self.lock:
+            found = [e for e in self.db.pending_edits() if e.id == edit_id]
+            if not found:
+                raise LibraryError("that edit isn't in the pending list any more")
+            self.pending.remove(found)
+
+    def apply_pending(self) -> dict[str, int]:
+        """Carry out the pending edits, in the order they were made. One that can't be done
+        stays on the list with the reason, and the rest go on. The disk going away stops it
+        with the rest untouched. Returns how many were `applied` and how many `failed`."""
+        self._disk()
+        if not self._applying.acquire(blocking=False):
+            raise LibraryError("the pending edits are already being applied")
+        applied = failed = 0
+        try:
+            with self.lock:
+                waiting = [e.id for e in self.db.pending_edits()]
+            for edit_id in waiting:
+                with self.lock:     # per edit, so the page's other requests get in between
+                    edit = next((e for e in self.db.pending_edits() if e.id == edit_id), None)
+                    if edit is None:
+                        continue    # removed meanwhile
+                    self._disk()
+                    try:
+                        self._apply(edit)
+                    except Exception as exc:  # noqa: BLE001 — it stays, the rest go on
+                        self._disk()          # not its fault when the disk has just gone
+                        self.pending.failed(edit, str(exc) or type(exc).__name__)
+                        failed += 1
+                    else:
+                        self.pending.remove([edit])
+                        applied += 1
+        finally:
+            self._applying.release()
+        return {"applied": applied, "failed": failed}
+
+    def _unchanged(self, target: Target) -> str:
+        """Where a pending edit's video is today (it may have been moved by hand), once sure
+        its file is still the one the edit was made for."""
+        with self.lock:
+            path = self.db.path_of(target.id)
+        if path is None:
+            raise LibraryError(f"{target.path} isn't in the library any more")
+        _, file = self._known(path)
+        if file.stat().st_size != target.size:
+            raise LibraryError(f"{path} has changed since this edit was made")
+        return path
+
+    def _apply(self, edit: PendingEdit) -> None:
+        paths = [self._unchanged(t) for t in edit.videos]
+        if edit.keep is not None:
+            self._unchanged(edit.keep)
+        args = edit.args
+        match edit.kind:
+            case "rename":
+                self._rename(paths[0], args["people"], args["title"], args["collection"])
+            case "trash":
+                self._trash(paths[0], "from the pending list")
+            case "decide":
+                row = self._row(paths[0])
+                copy, _ = self._decision(row, args["decision"], args["people"], args["title"],
+                                         args["collection"])
+                if (self._target(copy).id if copy else None) != args["copy_id"]:
+                    raise LibraryError("the library copy it was decided against isn't the same "
+                                       "any more: decide it again in Review")
+                self._decide(paths[0], args["decision"], args["people"], args["title"],
+                             args["collection"])
+            case _:
+                raise LibraryError(f"this clipvault doesn't know how to apply a {edit.kind}")
 
     def _draft(self, people: str, title: str, collection: str) -> naming.Draft:
         with self.lock:

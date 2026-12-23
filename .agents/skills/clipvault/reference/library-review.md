@@ -5,17 +5,17 @@
 - **⚠️ Path safety:** every action takes a root-relative path and first checks the *database*
   knows it (`_known`), so a crafted path (`../x`) can never reach a file outside the library.
   Download (`Library.file`) also refuses any path with `..` or an absolute one before that.
-- **Read-only while the disk is away** (Mac mode, or any run whose `disk_state()` isn't
-  `present`). Lists, search, filters, duplicates, parts, the Review list and a video's details
-  come from the database (a Review item's ffprobe facts are `None`: nothing on the disk is read,
-  and never a *foreign* disk's file at the same path). Thumbnails and filmstrips
-  (`_cached_image`) are looked up in the cache by the row's recorded `size` + `mtime`, since the
-  file can't be stat'ed; a preview never made answers 404 (nothing is generated away). Everything
-  that needs a file or writes one — Play/Download, Show in Finder, frames, rename, trash,
-  merge, Review decisions — and the DB-only "Keep all"/dismiss/restore calls raise `DiskAway`
-  (a `LibraryError`, so 409; `/api/library/download` and `/api/frame` map it to 409 too, their
-  other `LibraryError`s are 404): "The library is read-only while its disk is away. …" plus
-  `LibraryStore.disk_problem`.
+- **While the disk is away** (any `disk_state()` but `present`): lists, search, filters,
+  duplicates, parts, the Review list and a video's details come from the database (a Review
+  item's ffprobe facts are `None`: nothing on the disk is read, and never a *foreign* disk's
+  file at the same path). Thumbnails and filmstrips (`_cached_image`) are looked up in the cache
+  by the row's recorded `size` + `mtime`, since the file can't be stat'ed; a preview never made
+  answers 404 (nothing is generated away). What needs a file (Play/Download, Show in Finder,
+  frames, compare, merge) raises `DiskAway` (a `LibraryError`, so 409; `/api/library/download`
+  and `/api/frame` map it to 409 too, their other `LibraryError`s are 404). In Mac mode rename,
+  trash and Review decisions go on the pending list (below), and "Keep all"/dismiss/restore,
+  which only write the database, work. In disk mode the database is on the missing disk, so all
+  of them raise `DiskAway`.
 - **Identity:** a video's `id` (the `videos` row id) is its identity across the API. Every video
   answer carries it and every route that takes a `path` also takes an `id` (`Library.resolve`;
   the old page sends paths). `db.move` updates the row in place, so a rename or a hand move
@@ -56,6 +56,32 @@
   followed by a delete. Review items are refused: they go through Review's `decide`.
 - **Views** (`VIEWS`): all, duplicates, unnamed. Review items are on the Review page only.
 - It shares the download manager's connection and lock.
+
+## Pending edits (`pending.py`, `Library.apply_pending`)
+
+A Mac-mode library's rename, trash (one or many) or Review decision made with the disk away is a
+`pending_edits` row (`db.PendingEdit`); its route answers `queued: true` and the video keeps its
+name. Nothing runs by itself: `POST /api/library/pending/apply`, with the disk present, carries
+them out in the order made, through the code a direct edit uses. Each is its own try: one that
+fails stays with its reason in `error`, except when the disk went (`DiskAway` stops the run and
+blames none).
+
+- **⚠️ Never dropped silently.** A video has at most one pending edit, so another edit of it, made
+  away or directly, drops the first (`PendingEdits.claim`). The request has to name every one it
+  drops in `drop`; otherwise `WouldDrop` (409, with them in `pending`) and nothing happens.
+  Exact ids (`AUTOINCREMENT`, so never reused), not a yes: an edit added since the page asked is
+  asked about too. A new route that changes a library video must `claim` it. Deciding "new" also
+  claims the library copy it trashes. A direct edit that fails drops nothing.
+- **⚠️ The last copy.** A trash with `keep`, and deciding "old", record the copy that stays
+  (`PendingEdit.keep`). Editing that copy is refused until the edit relying on it is removed, as is
+  relying on a copy itself waiting for the Trash: together they could trash every copy.
+- **The same file.** `_unchanged` finds the video by id, so an edit follows a file moved by hand,
+  and compares the file's size with the one recorded: another file under the name (or a reused
+  row id) is never touched. A decision also needs the same library copy as when it was made.
+- `state.pending` is `{count, revision}`; the page reads `GET /api/library/pending` again when
+  either changes, so the list isn't in every event.
+- During a database conflict nothing is applied. Keeping the disk's copy loses the Mac's list, so
+  `POST /api/storage/keep` `{keep: "disk"}` needs them all in `drop`.
 
 ## Judging copies (`core.judge`)
 
