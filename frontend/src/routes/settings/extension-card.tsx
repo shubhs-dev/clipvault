@@ -49,7 +49,8 @@ export function ExtensionCard() {
         <CardTitle>Browser extension</CardTitle>
         <CardDescription>
           Clipper checks the video you're looking at against clipvault (in the library, downloaded before, in the queue)
-          with a token of its own. It can only ask; it can't add, rename or delete anything.
+          with a token of its own. It can only ask; it can't add, rename or delete anything. One token covers every
+          library you run on this Mac.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -97,7 +98,9 @@ export function ExtensionCard() {
           )}
         </div>
         {created && (
-          <p className="text-muted-foreground text-sm">A new token or Revoke stops the current one working.</p>
+          <p className="text-muted-foreground text-sm">
+            A new token or Revoke stops the current one working, for all your libraries.
+          </p>
         )}
       </CardContent>
     </Card>

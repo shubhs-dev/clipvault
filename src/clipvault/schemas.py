@@ -446,6 +446,7 @@ class Active(Model):
 
 class CheckOut(Model):
     """What clipvault knows about a page, for the browser extension (`/api/check`)."""
+    library_name: str       # the library that answers: the one running, of several
     name: str               # the name the page's title (and fields) would make; '' for none
     same_as: list[str]      # library videos with that name, but for punctuation and accents
     similar: list[str] = []     # others that could be the same video (naming.alike)
@@ -468,6 +469,7 @@ class CheckItem(Model):
 
 
 class CheckBatchOut(Model):
+    library_name: str          # as CheckOut's
     items: list[CheckItem]     # in the order asked
 
 

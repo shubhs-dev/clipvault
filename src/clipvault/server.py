@@ -623,7 +623,8 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         else:
             names = []
         same, near = lib.loose_index().find(names)
-        return {"name": name, "same_as": list(dict.fromkeys([*same_as_any(names), *same])),
+        return {"library_name": mgr.library_name, "name": name,
+                "same_as": list(dict.fromkeys([*same_as_any(names), *same])),
                 "similar": near, "on_the_way": on_the_way_as(*names), "seen": mgr.seen(url),
                 "active": mgr.active(url)}
 
@@ -664,7 +665,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
             else:
                 state, detail = "new", ""
             answers.append({"url": item.url, "state": state, "detail": detail, "name": name})
-        return {"items": answers}
+        return {"library_name": mgr.library_name, "items": answers}
 
     @app.post("/api/login", response_model=schemas.OkOut, responses=_errors(401, 429, 503))
     def login(body: LoginIn, request: Request) -> Response:
@@ -1386,7 +1387,7 @@ class ClipvaultServer:
         """What the disk meter measures: the library's disk and, when it has one, the Mac
         download folder (DiskMeter.refresh after changing it)."""
         manager = self.manager
-        folders = [(manager.library.name or str(manager.library), manager.library)]
+        folders = [(manager.library_name, manager.library)]
         if manager.folder is not None:
             folders.append(("Downloads on this Mac", manager.folder))
         return folders
