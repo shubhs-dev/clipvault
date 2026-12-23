@@ -367,3 +367,85 @@ def test_download_while_the_disk_is_away(browser, tmp_path_factory):
             assert not list(folder.glob("Ada Lovelace*.mp4"))
         finally:
             context.close()
+
+
+def test_edits_made_while_the_disk_is_away(browser, tmp_path_factory):
+    """Unplug the disk, rename, trash and decide; be warned before a pending edit is dropped;
+    plug it back in, see that nothing has run, and apply."""
+    with running_clipvault(tmp_path_factory.mktemp("e2e-pending"), "-t", "2", mac=True) as running:
+        url, root, trash = running
+        context = browser.new_context(viewport={"width": 1100, "height": 800})
+        page = context.new_page()
+        shots = os.environ.get("E2E_SCREENSHOTS")
+
+        def shot(name: str) -> None:
+            if shots:
+                page.screenshot(path=f"{shots}/{name}.png")
+
+        try:
+            log_in(page, url)
+            boat = "Bob - Boathouse Tour - Lakes [720p 10bit].mp4"
+            musician = "Unknown - Street Musician - Clips [480p].mp4"
+            parked = "Alice - Sunset Paddle - Lakes.mp4"
+            # The library is read off the disk at the first poll.
+            page.goto(f"{url}/library?q=Boathouse")
+            expect(page.get_by_role("button", name=re.compile("Boathouse Tour")).first).to_be_visible(
+                timeout=30_000)
+            away = root.with_name("library (unplugged)")
+            root.rename(away)
+            expect(page.get_by_text("The library's disk isn't connected.").first).to_be_visible(
+                timeout=15_000)
+
+            def rename_to(title: str) -> None:
+                dialog = page.get_by_role("dialog")
+                dialog.get_by_role("textbox", name="Title").fill(title)
+                button = dialog.get_by_role("button", name="Rename", exact=True)
+                expect(button).to_be_enabled()
+                button.click()
+
+            page.get_by_role("button", name=re.compile("Boathouse Tour")).first.click()
+            rename_to("First Name")
+            expect(page.get_by_role("dialog").get_by_text(
+                "Rename to Bob - First Name - Lakes [720p 10bit].mp4")).to_be_visible()
+            shot("dialog")
+            rename_to("Second Name")
+            warning = page.get_by_role("alertdialog")
+            expect(warning.get_by_text("This drops a pending edit")).to_be_visible()
+            shot("rename-warning")
+            warning.get_by_role("button", name="Keep the pending edit").click()
+            expect(warning).to_have_count(0)
+            rename_to("Second Name")
+            warning.get_by_role("button", name="Drop it and rename").click()
+            expect(page.get_by_role("dialog").get_by_text(
+                "Rename to Bob - Second Name - Lakes [720p 10bit].mp4")).to_be_visible()
+
+            page.goto(f"{url}/library?q=Street")
+            page.get_by_role("checkbox", name=f"Select {musician}").click()
+            page.get_by_role("button", name="Move selected to Trash…").click()
+            page.get_by_role("alertdialog").get_by_role("button", name="Move to Trash").click()
+            page.goto(f"{url}/review")
+            page.get_by_role("button", name="Keep only Alice - Sunset Paddle - Lakes [1080p].mp4").click()
+            page.get_by_role("alertdialog").get_by_role("button", name="Move 1 to Trash").click()
+            expect(page.get_by_text("Decision pending")).to_be_visible()
+
+            page.goto(f"{url}/library")
+            panel = page.get_by_role("region", name="Pending edits")
+            expect(panel.get_by_role("listitem")).to_have_count(3)
+            expect(panel.get_by_role("button", name="Apply")).to_be_disabled()
+            shot("away")
+            page.set_viewport_size({"width": 375, "height": 800})
+            shot("away-phone")
+            page.set_viewport_size({"width": 1100, "height": 800})
+            assert (away / "Lakes" / boat).exists() and (away / "Clips" / musician).exists()
+
+            away.rename(root)
+            expect(panel.get_by_role("button", name="Apply")).to_be_enabled(timeout=15_000)
+            time.sleep(5)                           # two polls: nothing runs by itself
+            assert (root / "Lakes" / boat).exists() and (root / "Clips" / musician).exists()
+            panel.get_by_role("button", name="Apply").click()
+            expect(page.get_by_text("Applied 3 pending edits")).to_be_visible()
+            expect(panel).to_have_count(0)
+            assert (root / "Lakes" / "Bob - Second Name - Lakes [720p 10bit].mp4").exists()
+            assert (trash / musician).is_file() and (trash / parked).is_file()
+        finally:
+            context.close()

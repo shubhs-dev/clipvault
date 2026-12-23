@@ -153,7 +153,7 @@ function SetCard({ set, onOpen }: { set: DuplicateSet; onOpen: (video: Video) =>
                       ? 'Their pictures differ: these may be different videos, not copies.'
                       : undefined
                   }
-                  onConfirm={() => trash(others, video)}
+                  onConfirm={(drop) => trash(others, drop, video)}
                 />
               ),
             }

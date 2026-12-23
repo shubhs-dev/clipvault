@@ -24,7 +24,7 @@ export function SelectionBar({ picked, onMerge, onCompare, onClear }: SelectionB
   const trashMany = useTrashMany()
   const videos = [...picked.values()]
 
-  const trash = async () => onClear(await trashMany(videos))
+  const trash = async (drop: number[]) => onClear(await trashMany(videos, drop))
 
   return (
     <div

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Video } from '@/api/models'
 import { Hint } from '@/components/hint'
+import { PendingBadge } from '@/components/pending/pending-badge'
 import { Thumbnail } from '@/components/thumbnail'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -108,12 +109,11 @@ export function VideoCard({ video: v, onOpen, selected, onSelect, onFacet, badge
             className="bg-background absolute top-3.5 left-3.5 size-5"
           />
         )}
-        {(badge || v.status === 'review') && (
-          <span className="pointer-events-none absolute top-3.5 right-3.5 flex flex-col items-end gap-1">
-            {v.status === 'review' && <Badge variant="destructive">in review</Badge>}
-            {badge}
-          </span>
-        )}
+        <span className="pointer-events-none absolute top-3.5 right-3.5 flex flex-col items-end gap-1">
+          {v.status === 'review' && <Badge variant="destructive">in review</Badge>}
+          <PendingBadge video={v} />
+          {badge}
+        </span>
       </li>
     </VideoMenu>
   )

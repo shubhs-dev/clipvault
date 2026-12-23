@@ -27,6 +27,7 @@ export type NameOut = Schemas['NameOut']
 export type Seen = Schemas['Seen']
 
 export type Video = Schemas['Video']
+export type PendingEdit = Schemas['PendingEdit']
 export type LibraryPage = Schemas['LibraryPage']
 export type ReviewItem = Schemas['ReviewItem']
 export type MediaInfo = Schemas['MediaInfo']

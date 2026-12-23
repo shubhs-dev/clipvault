@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState, type ReactElement, type ReactNode } from 'react'
+import type { PendingEdit } from '@/api/models'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -11,6 +12,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
+import { ApiError } from '@/api/client'
+import { DropWarning } from '@/components/pending/drop-warning'
 import { FieldError } from '@/components/ui/field'
 import { PRIMARY_ACTION } from '@/lib/dialog-shortcuts'
 
@@ -26,10 +29,13 @@ interface ConfirmDialogProps {
   /** The preview: exactly what will be changed, moved or removed. */
   children?: ReactNode
   confirmLabel: string
+  cancelLabel?: string
   destructive?: boolean
   /** Runs on confirm; the dialog stays open, its buttons disabled, until it settles. A
-   * failure is shown inside the dialog, which stays open to retry or cancel. */
-  onConfirm: () => Promise<unknown>
+   * failure is shown inside the dialog, which stays open to retry or cancel. One because the
+   * action would drop pending edits shows them instead, and confirming again calls it with
+   * their ids in `drop`, to pass on to the server. */
+  onConfirm: (drop: number[]) => Promise<unknown>
 }
 
 /**
@@ -44,12 +50,14 @@ export function ConfirmDialog({
   description,
   children,
   confirmLabel,
+  cancelLabel = 'Cancel',
   destructive = false,
   onConfirm,
 }: ConfirmDialogProps) {
   const [own, setOwn] = useState(false)
   const open = controlled ?? own
   const setOpen = (next: boolean) => {
+    if (next !== open) action.reset()
     setOwn(next)
     onOpenChange?.(next)
   }
@@ -58,13 +66,16 @@ export function ConfirmDialog({
     meta: { quiet: true },
     onSuccess: () => setOpen(false),
   })
+  const pending = action.error instanceof ApiError ? action.error.pending : undefined
+  // Kept while the second try runs (which clears the error), so the warning doesn't blink away.
+  const [asked, setAsked] = useState<PendingEdit[]>()
+  const dropped = pending ?? (action.isPending ? asked : undefined)
 
   return (
     <AlertDialog
       open={open}
       onOpenChange={(next) => {
         if (action.isPending) return
-        if (next) action.reset()
         setOpen(next)
       }}
     >
@@ -74,17 +85,22 @@ export function ConfirmDialog({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        {children}
-        {action.error && <FieldError>{action.error.message}</FieldError>}
+        {dropped ? <DropWarning edits={dropped} /> : children}
+        {action.error && !pending && <FieldError>{action.error.message}</FieldError>}
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={action.isPending}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={action.isPending}>
+            {dropped ? `Keep the pending ${dropped.length === 1 ? 'edit' : 'edits'}` : cancelLabel}
+          </AlertDialogCancel>
           <AlertDialogAction
             {...PRIMARY_ACTION}
-            variant={destructive ? 'destructive' : 'default'}
+            variant={destructive || dropped ? 'destructive' : 'default'}
             disabled={action.isPending}
-            onClick={() => action.mutate()}
+            onClick={() => {
+              setAsked(pending)
+              action.mutate(pending?.map((e) => e.id) ?? [])
+            }}
           >
-            {confirmLabel}
+            {dropped ? `Drop ${dropped.length === 1 ? 'it' : 'them'} and continue` : confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -7,6 +7,7 @@ import { DiskMeter } from '@/components/disk-meter'
 import { EmptyState } from '@/components/empty-state'
 import { PageBody, PageHeader } from '@/components/page-header'
 import { DiskAwayNotice } from '@/components/storage-notices'
+import { PendingPanel } from '@/components/pending/pending-panel'
 import { PageTabs } from '@/components/page-tabs'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -171,6 +172,7 @@ export function LibraryPage() {
         {/* Phones have no sidebar in view: a disk running low shows here instead. */}
         <DiskMeter className="md:hidden" onlyWarnings />
         <DiskAwayNotice page="library" />
+        <PendingPanel />
         <PageTabs
           tabs={LIBRARY_TABS.map((value) => ({ value, label: LIBRARY_TAB_LABEL[value] }))}
           value={view}

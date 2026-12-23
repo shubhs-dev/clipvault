@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { endpoints } from '@/api/endpoints'
 import { applyState } from '@/api/events'
 import type { State } from '@/api/models'
-import { copyFacts, state, storage } from '@/test/fixtures'
+import { copyFacts, pendingEdit, state, storage } from '@/test/fixtures'
 import { renderWithClient, renderWithRouter } from '@/test/render'
 import { DiskAwayNotice, StorageBanner } from './storage-notices'
 
@@ -49,7 +49,20 @@ describe('the conflict banner', () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent("This Mac's copy goes to the Trash")
     await user.click(within(dialog).getByRole('button', { name: "Keep the disk's" }))
-    expect(keep).toHaveBeenCalledWith('disk', expect.anything())
+    expect(keep).toHaveBeenCalledWith('disk', [])
+  })
+
+  it("lists the pending edits keeping the disk's copy loses, and confirms exactly those", async () => {
+    const keep = vi.spyOn(endpoints, 'keepCopy').mockResolvedValue(storage({ mode: 'mac' }))
+    vi.spyOn(endpoints.pending, 'list').mockResolvedValue([pendingEdit(4, 1), pendingEdit(5, 2)])
+    const { queryClient } = renderWithClient(<StorageBanner />)
+    await apply(queryClient, conflicted({ pending: { count: 2, revision: 9 } }))
+    await userEvent.click(screen.getByRole('button', { name: "Keep the disk's" }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(await within(dialog).findByText('This drops 2 pending edits')).toBeInTheDocument()
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(2)
+    await userEvent.click(within(dialog).getByRole('button', { name: "Keep the disk's" }))
+    expect(keep).toHaveBeenCalledWith('disk', [4, 5])
   })
 
   it('waits for the disk, and shows a pick under way', async () => {

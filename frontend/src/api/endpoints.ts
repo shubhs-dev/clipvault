@@ -5,6 +5,9 @@ import type { CopyPreference, DuplicatesQuery, LibraryQuery, MoveTo, Role, SentL
 
 const empty = { body: {} }
 
+/** The pending edits a request may drop, confirmed by the owner; left out when there are none. */
+const dropping = (drop: number[]) => (drop.length ? { drop } : {})
+
 export const endpoints = {
   me: () => unwrap(client.GET('/api/me')),
   login: (password: string) => unwrap(client.POST('/api/login', { body: { password } })),
@@ -59,7 +62,8 @@ export const endpoints = {
   /** Keep the library's database on this Mac or on its disk; resolves once it has moved. */
   setStorage: (mode: StorageMode) => unwrap(client.POST('/api/settings/storage', { body: { mode } })),
   /** Settle a conflict between the database's copies: the other goes to the Trash. */
-  keepCopy: (keep: StorageMode) => unwrap(client.POST('/api/storage/keep', { body: { keep } })),
+  keepCopy: (keep: StorageMode, drop: number[] = []) =>
+    unwrap(client.POST('/api/storage/keep', { body: { keep, ...dropping(drop) } })),
   /** Where downloads go while the library's disk is away; null clears it. */
   setDownloadFolder: (path: string | null) => unwrap(client.POST('/api/settings/download-folder', { body: { path } })),
   newExtensionToken: () => unwrap(client.POST('/api/settings/extension/token', empty)),
@@ -134,16 +138,30 @@ export const endpoints = {
   mergePlan: (ids: number[]) => unwrap(client.POST('/api/library/merge/plan', { body: { ids } })),
   queueMerge: (body: { ids: number[]; people: string; title: string; collection: string }) =>
     unwrap(client.POST('/api/library/merge', { body })),
-  rename: (id: number, fields: { people: string; title: string; collection: string }) =>
-    unwrap(client.POST('/api/library/rename', { body: { id, ...fields } })),
-  trash: (id: number) => unwrap(client.POST('/api/library/trash', { body: { id } })),
+  /** With the library's disk away these edits are `queued`: on the pending list, not done. One
+   * that would drop pending edits fails with them in the ApiError's `pending`. */
+  rename: (id: number, fields: { people: string; title: string; collection: string }, drop: number[] = []) =>
+    unwrap(client.POST('/api/library/rename', { body: { id, ...fields, ...dropping(drop) } })),
+  trash: (id: number, drop: number[] = []) =>
+    unwrap(client.POST('/api/library/trash', { body: { id, ...dropping(drop) } })),
   /** Each to the Trash, one result per id; one that can't go doesn't stop the rest. */
-  trashMany: (ids: number[], keep?: number) =>
-    unwrap(client.POST('/api/library/trash-many', { body: { ids, keep } })).then((r) => r.results),
+  trashMany: (ids: number[], keep?: number, drop: number[] = []) =>
+    unwrap(client.POST('/api/library/trash-many', { body: { ids, keep, ...dropping(drop) } })).then((r) => r.results),
+  pending: {
+    list: () => unwrap(client.GET('/api/library/pending')).then((r) => r.edits),
+    remove: (id: number) =>
+      unwrap(client.DELETE('/api/library/pending/{edit_id}', { params: { path: { edit_id: id } } })),
+    /** Carry them out; the disk has to be there. */
+    apply: () => unwrap(client.POST('/api/library/pending/apply', empty)),
+  },
   /** Run on the Mac itself: the server refuses both from any other Host. */
   open: (id: number) => unwrap(client.POST('/api/library/open', { body: { id } })),
   reveal: (id: number) => unwrap(client.POST('/api/library/reveal', { body: { id } })),
   review: () => unwrap(client.GET('/api/library/review')).then((r) => r.items),
-  decide: (id: number, keep: 'new' | 'old' | 'both', fields?: { people: string; title: string; collection: string }) =>
-    unwrap(client.POST('/api/library/decide', { body: { id, keep, ...fields } })),
+  decide: (
+    id: number,
+    keep: 'new' | 'old' | 'both',
+    fields?: { people: string; title: string; collection: string },
+    drop: number[] = [],
+  ) => unwrap(client.POST('/api/library/decide', { body: { id, keep, ...fields, ...dropping(drop) } })),
 }

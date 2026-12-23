@@ -1,16 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Download, FolderSearch, Play, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
-import { downloadUrl } from '@/api/client'
+import { ApiError, downloadUrl } from '@/api/client'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
-import type { VideoDetail } from '@/api/models'
-import { meQuery, useLibraryVideo } from '@/api/queries'
+import type { PendingEdit, VideoDetail } from '@/api/models'
+import { meQuery, useLibraryVideo, usePendingFor } from '@/api/queries'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Hint } from '@/components/hint'
 import { NamingSection } from '@/components/naming/naming-section'
 import { rememberNames } from '@/components/naming/recent'
 import { useNaming } from '@/components/naming/use-naming'
+import { toastQueued } from '@/components/pending/describe'
+import { DropWarning } from '@/components/pending/drop-warning'
+import { PendingList } from '@/components/pending/pending-list'
 import {
   ResponsiveDialog,
   ResponsiveDialogBody,
@@ -143,16 +147,23 @@ function VideoDetails({
   const { values, draft, settled } = naming
   const unchanged = draft ? `${draft.stem}${tags}` === v.filename.replace(/\.[^.]+$/, '') : true
 
+  const pending = usePendingFor(id)
   const refresh = () => queryClient.invalidateQueries({ queryKey: keys.libraryAll })
+  // The pending edits this rename would drop, while the owner is asked about them.
+  const [dropping, setDropping] = useState<PendingEdit[]>([])
   const rename = useMutation({
-    mutationFn: () => {
+    mutationFn: (drop: number[]) => {
       if (id == null) throw new Error('This video has no id yet')
-      return endpoints.rename(id, values)
+      return endpoints.rename(id, values, drop)
     },
     meta: { quiet: true },
+    onError: (error) => {
+      if (error instanceof ApiError && error.pending) setDropping(error.pending)
+    },
     onSuccess: (moved) => {
       rememberNames(draft)
-      toast.success(`Renamed: now in ${moved.folder === '.' ? 'the library root' : moved.folder}`)
+      if (moved.queued) toastQueued('Rename')
+      else toast.success(`Renamed: now in ${moved.folder === '.' ? 'the library root' : moved.folder}`)
       // The id survives a rename, so the dialog stays on this video, with its new name.
       void refresh()
     },
@@ -179,6 +190,23 @@ function VideoDetails({
       <ResponsiveDialogBody className="grid gap-4 md:grid-cols-[1fr_auto_1fr] md:gap-6">
         <div className="flex min-w-0 flex-col gap-3">
           <Thumbnail video={ref} className="w-full" />
+          {pending && (
+            <PendingList
+              edits={[pending]}
+              label="Pending edit"
+              action={(e) => (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={file.isPending}
+                  onClick={() => file.mutate(() => endpoints.pending.remove(e.id))}
+                >
+                  Remove
+                </Button>
+              )}
+            />
+          )}
           <Facts video={v} onTag={onTag} />
         </div>
 
@@ -192,7 +220,7 @@ function VideoDetails({
           className="flex min-w-0 flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault()
-            if (settled && draft?.complete && !unchanged) rename.mutate()
+            if (settled && draft?.complete && !unchanged) rename.mutate([])
           }}
         >
           <h3 className="text-sm font-medium">Rename</h3>
@@ -201,9 +229,25 @@ function VideoDetails({
             idPrefix="rename"
             preview={{ empty: 'Fill in at least one field', ext: `${tags}${extension}` }}
           />
-          {rename.error && <p className="text-destructive text-sm">{rename.error.message}</p>}
+          {rename.error && dropping.length === 0 && <p className="text-destructive text-sm">{rename.error.message}</p>}
         </form>
       </ResponsiveDialogBody>
+      <ConfirmDialog
+        open={dropping.length > 0}
+        onOpenChange={(open) => {
+          if (open) return
+          setDropping([])
+          rename.reset()
+        }}
+        title="Rename it anyway?"
+        description={`The new name is ${draft?.stem ?? ''}${tags}${extension}`}
+        confirmLabel={dropping.length === 1 ? 'Drop it and rename' : 'Drop them and rename'}
+        cancelLabel={dropping.length === 1 ? 'Keep the pending edit' : 'Keep the pending edits'}
+        destructive
+        onConfirm={(drop) => rename.mutateAsync(drop.length ? drop : dropping.map((e) => e.id))}
+      >
+        <DropWarning edits={dropping} />
+      </ConfirmDialog>
 
       <ResponsiveDialogFooter className="flex-row items-center justify-between">
         <div className="flex flex-wrap gap-2">
@@ -249,8 +293,9 @@ function VideoDetails({
               description="It leaves the library; you can put it back from the Trash."
               confirmLabel="Move to Trash"
               destructive
-              onConfirm={async () => {
-                await endpoints.trash(id)
+              onConfirm={async (drop) => {
+                const { queued } = await endpoints.trash(id, drop)
+                if (queued) toastQueued('Move to the Trash')
                 await refresh()
                 onClose()
               }}

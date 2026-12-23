@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { Video } from '@/api/models'
 import { Hint } from '@/components/hint'
+import { PendingBadge } from '@/components/pending/pending-badge'
 import { Thumbnail } from '@/components/thumbnail'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -125,7 +126,8 @@ export function VideoTable({ videos, onOpen, isSelected, onSelect, onFacet, sort
                       >
                         {v.complete ? v.title : v.filename}
                       </button>
-                    </Hint>
+                    </Hint>{' '}
+                    <PendingBadge video={v} />
                     {(v.people.length > 0 || v.collection) && (
                       <div className="text-muted-foreground text-xs md:hidden">
                         {people}

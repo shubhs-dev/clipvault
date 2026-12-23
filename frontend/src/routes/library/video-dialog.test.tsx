@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { detail, draft } from '@/test/fixtures'
+import { detail, draft, pendingEdit } from '@/test/fixtures'
 import { json, posted, record, renderWithClient, resetPosted, stubApi } from '@/test/render'
 import { VideoDialog } from './video-dialog'
 
@@ -82,6 +82,39 @@ describe('the video dialog', () => {
       fill_unknown: true,
       path: detail(7).path,
     })
+  })
+
+  it('asks before a rename drops a pending edit, and sends nothing more when told to keep it', async () => {
+    let answers = 0
+    api(true, {
+      'POST /api/name/fields': async (r) => {
+        const { title } = (await r.json()) as { title: string }
+        return json(200, draft(`Alice - ${title} - Lakes`))
+      },
+      'POST /api/library/rename': record('rename', () =>
+        ++answers < 3
+          ? json(409, { error: 'This would drop a pending edit', pending: [pendingEdit(4, 7, { kind: 'trash' })] })
+          : json(200, { ...detail(7), queued: true }),
+      ),
+    })
+    renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />)
+    const title = await screen.findByRole('textbox', { name: 'Title' })
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Sunset')
+    const save = screen.getByRole('button', { name: 'Rename' })
+    await vi.waitFor(() => expect(save).toBeEnabled())
+    await userEvent.click(save)
+    let sure = await screen.findByRole('alertdialog', { name: 'Rename it anyway?' })
+    expect(within(sure).getByText('Move to the Trash')).toBeInTheDocument()
+    await userEvent.click(within(sure).getByRole('button', { name: 'Keep the pending edit' }))
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(posted.rename).toHaveLength(1)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+    sure = await screen.findByRole('alertdialog', { name: 'Rename it anyway?' })
+    await userEvent.click(within(sure).getByRole('button', { name: 'Drop it and rename' }))
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    expect(posted.rename?.at(-1)).toMatchObject({ title: 'Sunset', drop: [4] })
   })
 
   it('shows the filename as the title, with the facts and actions beside the rename form', async () => {
