@@ -68,7 +68,9 @@ export function YtdlpCard() {
               <Item key={site} variant="outline" size="sm" role="listitem">
                 <ItemContent className="min-w-0">
                   <ItemTitle>{site}</ItemTitle>
-                  <ItemDescription className="line-clamp-none font-mono break-all whitespace-pre-wrap">{options}</ItemDescription>
+                  <ItemDescription className="line-clamp-none font-mono break-all whitespace-pre-wrap">
+                    {options}
+                  </ItemDescription>
                 </ItemContent>
                 <ItemActions>
                   <Button
