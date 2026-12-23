@@ -1120,6 +1120,59 @@ def test_keeping_the_screen_on_is_kept_over_the_api(serve, private_config):
     assert again.keep_screen_on is True
 
 
+def _check_both(client, links: list[tuple[str, str]]) -> list[tuple[dict, dict]]:
+    """What the extension's two checks say of each (url, title): (batch item, single answer)."""
+    _, made = client.post("/api/settings/extension/token")
+    ext = Client(client.server, logged_in=False)
+    bearer = {"Authorization": f"Bearer {made['token']}"}
+    _, data = ext.post("/api/check/batch",
+                       {"items": [{"url": u, "title": t} for u, t in links]}, headers=bearer)
+    return [(item, ext.get(f"/api/check?url={quote(u)}&title={quote(t)}", headers=bearer)[1])
+            for item, (u, t) in zip(data["items"], links, strict=True)]
+
+
+def test_a_name_with_nobody_in_it_is_only_possibly_the_same_video(serve, library):
+    path = "Clips/Unknown - Trailer - Clips.mp4"
+    _library_video(library, path)
+    _past_download(library, path, "Unknown - Trailer - Clips")
+    client, _ = serve()
+    (other, one), (link, same_link) = _check_both(
+        client, [("https://x/other", "Trailer"), ("https://x/e", "Trailer")])
+    assert (other["state"], other["detail"]) == ("similar", path)
+    assert (one["same_as"], one["similar"]) == ([], [path])
+    # The link itself was downloaded: that's sure, whatever the name.
+    assert (link["state"], link["detail"]) == ("library", path)
+    assert same_link["seen"][0]["present"]
+
+
+def test_a_queued_video_is_found_as_loosely_as_a_library_one(serve, library):
+    with LibraryDB.open(library) as db:
+        db.save_download(Download("https://x/q", "Bob - Tokyo's Alleys - City", status="paused"))
+        db.save_download(Download("https://x/t", "Unknown - Trailer - Clips", status="paused"))
+    client, _ = serve()
+    (same, one), (near, two), (blank, three), (new, four) = _check_both(client, [
+        ("https://x/1", "Bob - Tokyos Alleys - City"), ("https://x/2", "Tokyo's Alleys"),
+        ("https://x/3", "Trailer"), ("https://x/4", "Dave - Tokyo's Alleys - City")])
+    assert same["state"] == "on_the_way" and same["detail"] == "Bob - Tokyo's Alleys - City"
+    assert [i["name"] for i in one["on_the_way"]] == ["Bob - Tokyo's Alleys - City"]
+    assert one["similar"] == []
+    assert near["state"] == "similar"
+    assert two["on_the_way"] == []
+    assert two["similar"] == ["Bob - Tokyo's Alleys - City (on its way in)"]
+    assert blank["state"] == "similar" and three["on_the_way"] == []
+    assert new["state"] == "new" and four["similar"] == []
+
+
+def test_a_likely_copy_is_said_before_a_download_that_left(serve, library):
+    _past_download(library, "Peaks/Erin - Harbour Lights - Peaks.mp4", "Erin - Harbour Lights - Peaks")
+    kept = "Trips/Erin, Dave - Harbour Lights - Trips.mp4"
+    _library_video(library, kept)
+    client, _ = serve()
+    [(item, one)] = _check_both(client, [("https://x/e", "Harbour Lights")])
+    assert (item["state"], item["detail"]) == ("similar", kept)
+    assert one["similar"] == [kept] and not one["seen"][0]["present"]
+
+
 def test_a_video_is_found_when_its_name_is_not_quite_the_librarys(serve):
     client, manager = serve()
     path = "City Walks/Erin, Frank - Tokyo's Back Alleys - City Walks.mp4"

@@ -307,6 +307,19 @@ def test_tidied_takes_every_suggestion(fields, expected):
     ("Alice - Sunset Paddle (Part 2) - Lakes", "Alice - Sunset Paddle - Lakes", None),
     ("Alice - Sunset Paddle - Lakes", "Carol - Sunset Paddle - Lakes", None),   # nobody in common
     ("Alice - !!! - Lakes", "Alice - ??? - Lakes", None),
+    # One thing written two ways.
+    ("Alice - Fire & Ice - Lakes", "Alice - Fire and Ice - Lakes", "same"),
+    ("Alice - Ridge Walk Pt. 2 - Lakes", "Alice - Ridge Walk Part 2 - Lakes", "same"),
+    ("Alice - Day 1 - Lakes", "Alice - Day 01 - Lakes", "same"),
+    ("Alice - Ridge Walk Ep03 - Lakes", "Alice - Ridge Walk Episode 3 - Lakes", "same"),
+    ("Alice - Sunset Paddle Official Video - Lakes", "Alice - Sunset Paddle - Lakes", "near"),
+    ("Alice - Sunset Paddle (Official Music Video) - Lakes", "Alice - Sunset Paddle - Lakes", "near"),
+    # Still different videos.
+    ("Alice - Ridge Walk Pt 1 - Lakes", "Alice - Ridge Walk Part 2 - Lakes", None),
+    ("Alice - Day 1 - Lakes", "Alice - Day 10 - Lakes", None),
+    ("Alice - Lap 1.05 - Lakes", "Alice - Lap 1.5 - Lakes", None),
+    ("Alice - Full Moon Video - Lakes", "Alice - Moon - Lakes", None),
+    ("Alice - Official Video - Lakes", "Alice - Sunset Paddle - Lakes", None),
 ])
 def test_names_that_are_probably_one_video(a, b, how):
     x, y = naming.loose_name(a), naming.loose_name(b)
