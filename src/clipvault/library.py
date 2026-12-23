@@ -45,6 +45,7 @@ SETS_PER_PAGE = 20
 COMPARE_LIMIT = 12         # copies compared at once: each is an ffprobe run
 SET_SORTS = ("space", "name")
 VIEWS = ("all", "unnamed")
+SUBTITLES = {"": None, "yes": True, "no": False}    # the subtitles filter → db.search's has_sub
 
 # The Library tab's sort orders, each with the direction it starts in (True = descending).
 # "added" is the file's mtime: when it was downloaded or last encoded into the library —
@@ -208,9 +209,11 @@ class Library:
               resolution: str = "", tag: str = "", offset: int = 0,
               limit: int = PAGE_SIZE, sort: str = "name",
               desc: bool | None = None, person_has: str = "",
-              collection_has: str = "") -> dict[str, Any]:
+              collection_has: str = "", subtitles: str = "") -> dict[str, Any]:
         if view not in VIEWS:
             raise LibraryError(f"view is one of {', '.join(VIEWS)}")
+        if subtitles not in SUBTITLES:
+            raise LibraryError("subtitles is yes or no")
         with self.lock:
             # A person or collection picked from the page's lists is exactly that one, not
             # every name containing it ("Ali" mustn't show Alice); one typed and searched for
@@ -220,7 +223,7 @@ class Library:
             any_collection = self.db.search(
                 people=[p for p in (n.strip() for n in person.split(",")) if p],
                 person=person_has or None, resolution=resolution or None, tag=tag or None,
-                unnamed=view == "unnamed")
+                unnamed=view == "unnamed", has_sub=SUBTITLES[subtitles])
             in_collection = any_collection if not (collection or collection_has) else (
                 self.db.search(collection=collection or collection_has,
                                exact_collection=bool(collection)))
@@ -230,7 +233,8 @@ class Library:
                           and needle in naming.loose_key(v.filename)]
         kept = {v.path for v in in_collection}
         videos = [v for v in any_collection if v.path in kept]
-        if person or person_has or resolution or tag or needle or view == "unnamed":
+        if (person or person_has or resolution or subtitles or tag or needle
+                or view == "unnamed"):
             _count_matching(facets["collections"], Counter(
                 core.normalize(v.name.collection) for v in any_collection))
         if len(videos) != facets["library"]["videos"]:

@@ -761,12 +761,13 @@ class LibraryDB:
                resolution: str | None = None, tag: str | None = None,
                unnamed: bool = False, exact: bool = False,
                exact_collection: bool | None = None,
-               people: Sequence[str] = ()) -> list[Video]:
+               people: Sequence[str] = (), has_sub: bool | None = None) -> list[Video]:
         """Videos matching every filter given. Text filters are case-insensitive and match
         part of a value ("ali" finds Alice) — or, with `exact`, a person or collection must
         be the whole value, as when it was picked from a list (`exact_collection` decides for
         the collection alone). *people* are whole names, and a video has to have every one of
-        them; resolution matches the rung ("720" = "720p")."""
+        them; resolution matches the rung ("720" = "720p"); *has_sub* keeps the videos with
+        a subtitle track, or those without."""
         collection_exact = exact if exact_collection is None else exact_collection
         clauses = ["status != 'missing'"]
         if unnamed:
@@ -787,6 +788,9 @@ class LibraryDB:
         if resolution:
             clauses.append("resolution = ?")
             params.append(_resolution_query(resolution))
+        if has_sub is not None:
+            clauses.append("has_sub = ?")
+            params.append(int(has_sub))
         if tag:
             clauses.append(
                 "EXISTS (SELECT 1 FROM video_tags t WHERE t.video_id = videos.id "

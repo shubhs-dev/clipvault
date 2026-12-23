@@ -130,7 +130,7 @@ use the project's TypeScript 6.
   before and after and the saving, from `original_size` / `compressed_size`), with Clear. The
   pipeline's state is a badge in the page header.
 - `src/routes/library/`: the Library screen. Its whole state is the URL (`search.ts`: `view`,
-  `q`, `person`, `person_has`, `collection`, `collection_has`, `resolution`, `tag`, `sort`,
+  `q`, `person`, `person_has`, `collection`, `collection_has`, `resolution`, `subtitles`, `tag`, `sort`,
   `order`, and `video` for the open
   dialog), so a view is bookmarkable and Back steps through filters. The views (All /
   Duplicates / Badly named / Parts, `LIBRARY_TABS`) are `PageTabs` with `param="view"`.
@@ -139,7 +139,7 @@ use the project's TypeScript 6.
   is the list (its headers set the server's `sort` / `order`; the video's `added` is the file's
   mtime, what the "added" sort uses), `card-grid.tsx` the grids. `filters.tsx` (search box that reaches the URL after a pause, person/collection comboboxes that pick from the
   library's lists so the server matches exactly, or offer "Any containing …" for what was
-  typed, resolution, sort with the direction the server
+  typed, resolution, subtitles, sort with the direction the server
   reported; in a bottom drawer behind a Filters button on a phone), `index.tsx` (the list as an infinite query, a
   page at a time by the API's `offset`, a "Show more" button that presses itself when scrolled
   into view; selection), `selection-bar.tsx` (Compare with two ticked, which opens

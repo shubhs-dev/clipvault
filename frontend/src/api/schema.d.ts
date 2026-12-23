@@ -996,6 +996,7 @@ export interface paths {
          * @description A page of videos. `person` and `collection` match a whole name (picked from the
          *     lists); `person_has` and `collection_has` any name containing what was typed.
          *     `person` may be several names, separated by commas: videos with all of them.
+         *     `subtitles` is `yes` (a subtitle track in the file) or `no`.
          */
         get: operations["library_api_library_get"];
         put?: never;
@@ -8172,6 +8173,7 @@ export interface operations {
                 order?: string;
                 person_has?: string;
                 collection_has?: string;
+                subtitles?: string;
             };
             header?: never;
             path?: never;

@@ -49,7 +49,8 @@ VIDEOS: list[tuple[str, str, str, int, dict[str, Any]]] = [
     ("Peaks/Carol - Ridge Walk Part 1 - Peaks [720p].mp4", "life=ratio=0.3:seed=4", "1280x720", 8, {}),
     ("Peaks/Carol - Ridge Walk Part 2 - Peaks [720p].mp4", "life=ratio=0.3:seed=9", "1280x720", 8, {}),
     ("Peaks/Dave, Carol - Base Camp Q&A - Peaks [480p].mp4", "cellauto=rule=110:seed=5", "854x480", 11, {}),
-    ("City Walks/Erin - Night Market - City Walks [1080p HDR].mp4", "testsrc,hue=h=200", "1920x1080", 14, {}),
+    ("City Walks/Erin - Night Market - City Walks [1080p HDR].mp4", "testsrc,hue=h=200", "1920x1080", 14,
+     {"has_sub": True}),
     ("City Walks/Erin & Dave - Harbour at Dawn - City Walks [1080p].mp4", "smptebars", "1920x1080", 12, {}),
     ("Clips/Unknown - Street Musician - Clips [480p].mp4", "cellauto=rule=90:seed=3", "854x480", 16, {}),
     # Badly named (no People - Title - Collection), and the same picture as Carol's Summit.
