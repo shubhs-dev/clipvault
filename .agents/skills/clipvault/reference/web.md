@@ -70,8 +70,10 @@ downloads, and the root is listed once per batch, not per link.
 `Library.loose_index`): `same` differs only in punctuation, accents, spaces and
 spellings of one thing ("&" and "and", "Pt 02" and "Part 2"), `near` has the
 same title with a person or the collection missing or different, or a note about the
-file ("(4K)", "Official Video"). A title that only numbers a video ("Day 2") needs a person and the collection to agree, and
-nobody in common rules a match out. The checks put `same` in `same_as` (state `library`) and
+file ("(4K)", "Official Video"). A title that only numbers a video ("Day 2") needs a person to agree, and the collection too unless
+either side has none ("Clips" fills a blank); nobody in common rules a match out ("Alice" and "Alice Smith" could be one person, "Alice Jones" not). A library name with
+two parts is tried as People - Title and as Title - Collection (`two_part_names`). When the page gives
+a title but no collection, one the split found that is new to the library is left out as well. The checks put `same` in `same_as` (state `library`) and
 `near` in `similar`, and match videos on their way in the same way (`matcher`: a `near` one is in
 `similar` as "<name> (on its way in)"). A name with nobody in it ("Unknown - Trailer - Clips") fits
 any video called that, so in the checks even its exact match is only `similar`; the link still

@@ -40,7 +40,7 @@ from typing import Literal
 
 from toolboxcli._common.pathsafe import sanitize_for_path
 
-from clipvault.core import FIELD_SEP, normalize, parse_name
+from clipvault.core import FIELD_SEP, normalize, parse_name, parse_stem
 
 Role = Literal["people", "title", "collection", "skip"]
 ROLES: tuple[Role, ...] = ("people", "title", "collection", "skip")
@@ -718,39 +718,68 @@ class LooseName:
     bare_title: str     # without a note about the file ("(4K)", "Official Video")
     collection: str
     distinct: bool      # the title says enough to go by on its own ("Day 2" doesn't)
+    guessed: bool = False   # who's in it is a guess (two_part_names)
+    name_words: frozenset[frozenset[str]] = frozenset()   # each person's name, in words
 
 
 @lru_cache(maxsize=65536)
 def loose_name(stem: str) -> LooseName:
     name = parse_name(stem)
+    return _loose(name.people, name.title, name.collection)
+
+
+@lru_cache(maxsize=65536)
+def two_part_names(stem: str) -> tuple[LooseName, ...]:
+    """The ways to read a library name with two parts, which core.parse_name leaves unread: People
+    - Title or Title - Collection. Only for `alike`, where a wrong guess costs a warning."""
+    fields = parse_stem(stem).fields
+    if len(fields) != 2:
+        return ()
+    first, last = fields
+    return (_loose(tuple(split_names(first)), last, "", guessed=True), _loose((), first, last))
+
+
+def _loose(people: tuple[str, ...], title: str, video_collection: str,
+           guessed: bool = False) -> LooseName:
     blank = {loose_key(UNKNOWN), loose_key(CLIPS)}
-    bare = _BRACKETS.sub(lambda m: " " if _NOISE.fullmatch(m[1] or m[2] or " ") else m[0], name.title)
+    bare = _BRACKETS.sub(lambda m: " " if _NOISE.fullmatch(m[1] or m[2] or " ") else m[0], title)
     without_note = _OFFICIAL.sub(" ", bare)
     if loose_key(without_note):   # a title that is only the note keeps it
         bare = without_note
     words = [w for w in re.findall(r"[^\W\d_]+", normalize(bare)) if w not in _SERIAL]
-    collection = loose_key(name.collection)
+    collection = loose_key(video_collection)
+    named = [p for p in people if loose_key(p) not in ("", loose_key(UNKNOWN))]
     return LooseName(
-        frozenset(k for k in map(loose_key, name.people) if k and k != loose_key(UNKNOWN)),
-        _title_key(name.title), _title_key(bare), "" if collection in blank else collection,
+        frozenset(map(loose_key, named)),
+        _title_key(title), _title_key(bare), "" if collection in blank else collection,
         # Bytes, so a short title in a script that packs a word into a character counts too.
-        len("".join(words).encode()) >= _DISTINCT_BYTES)
+        len("".join(words).encode()) >= _DISTINCT_BYTES, guessed,
+        frozenset(frozenset(w for w in map(loose_key, re.split(r"[\s.\-]+", p)) if w)
+                  for p in named))
+
+
+def _someone_shared(a: LooseName, b: LooseName) -> bool:
+    """Whether anybody could be in both: the same name, or one name with more to it than the
+    other ("Alice" and "Alice Smith"), but not two with different surnames."""
+    return bool(a.people & b.people) or any(
+        x <= y or y <= x for x in a.name_words for y in b.name_words)
 
 
 def alike(a: LooseName, b: LooseName) -> Literal["same", "near"] | None:
     """Whether two names are the same but for punctuation, accents, spaces and
     spellings of one thing ("Pt 2", "Part 02": _title_key) (`same`), or
     have the same title and could be one video (`near`): nobody in common rules it out, and a
-    title that only numbers a video needs the collection and a person to agree. For warning
+    title that only numbers a video needs a person to agree, and the collection unless either has
+    none (a site often doesn't say). For warning
     about; what replaces a file goes by the exact key (`core.VideoName.key`)."""
     if not a.bare_title or a.bare_title != b.bare_title:
         return None
     if (a.title == b.title and a.people and a.people == b.people
             and a.collection and a.collection == b.collection):
         return "same"
-    shared = a.people & b.people
-    if a.people and b.people and not shared:
+    shared = _someone_shared(a, b)
+    if not shared and (a.guessed or b.guessed or (a.people and b.people)):
         return None
-    if shared and a.collection and a.collection == b.collection:
+    if shared and (not a.collection or not b.collection or a.collection == b.collection):
         return "near"
     return "near" if a.distinct else None
