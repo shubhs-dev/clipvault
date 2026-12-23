@@ -58,19 +58,24 @@ one replaces it for them all.
 most `CHECK_BATCH_LIMIT` = 200; the extension sends bigger pages in pieces) and answers `library_name` and one
 compact `state` per link, in order: `library` (`same_as` for the name the link's text makes,
 or an earlier download still in it, wherever clipvault moved it), a download's status (`naming` … `encoding`)
-when the link itself is on its way in, `on_the_way` (another video with the name's match key
-is), `gone` (downloaded before, no longer in the library) or `new`; the same precedence as the toolbar
+when the link itself is on its way in, `on_the_way` (another video with that
+name is), `similar` (one in the library or on its way in could be the same), `gone` (downloaded before, no
+longer in the library, and nothing similar is) or `new`; the same precedence as the toolbar
 badge. It is a POST only because 200 links don't fit a URL. Links match by `link_key` first
 (`url_key` without http/https, tracking parameters and parameter order; ⚠️ `url_key` itself marks
 partial downloads' folders, so loosening it would make those start over), then by name; `DownloadManager.known` does every link's `seen`/`active` in one pass over the
 downloads, and the root is listed once per batch, not per link.
 
 **Loose names.** Both checks and the Add form also compare names loosely (`naming.alike`, over
-`Library.loose_index`): `same` differs only in punctuation, accents and spaces, `near` has the
-same title with a person or the collection missing or different, or a bracketed note about the
-file. A title that only numbers a video ("Day 2") needs a person and the collection to agree, and
+`Library.loose_index`): `same` differs only in punctuation, accents, spaces and
+spellings of one thing ("&" and "and", "Pt 02" and "Part 2"), `near` has the
+same title with a person or the collection missing or different, or a note about the
+file ("(4K)", "Official Video"). A title that only numbers a video ("Day 2") needs a person and the collection to agree, and
 nobody in common rules a match out. The checks put `same` in `same_as` (state `library`) and
-`near` in `similar`; the Add form puts both in `similar`, since its `same_as` promises that
+`near` in `similar`, and match videos on their way in the same way (`matcher`: a `near` one is in
+`similar` as "<name> (on its way in)"). A name with nobody in it ("Unknown - Trailer - Clips") fits
+any video called that, so in the checks even its exact match is only `similar`; the link still
+settles it (`seen`). The Add form puts both in `similar`, since its `same_as` promises that
 duplicate detection will pair the files. ⚠️ That still goes by the exact key
 (`VideoName.key`): a loose match only warns, it never replaces or parks a file.
 

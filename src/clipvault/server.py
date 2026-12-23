@@ -62,7 +62,7 @@ from clipvault.backup import Keeper, storage_state
 from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager, check_limit, link_key
 from clipvault.index import Indexer
-from clipvault.library import DiskAway, Library, LibraryError
+from clipvault.library import DiskAway, Library, LibraryError, LooseIndex
 from clipvault.pending import WouldDrop
 from clipvault.status import DiskMeter, PipelineStatus
 from clipvault.store import StoreError
@@ -606,6 +606,36 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         same, near = lib.loose_index().find(names)
         return [p for p in (*same, *near) if p not in same_as]
 
+    def matcher() -> Callable[[list[str]], tuple[list[str], list[str], list[dict[str, Any]]]]:
+        """For the extension's checks: a function from a video's possible names to what they
+        match, `(same_as, similar, on_the_way)`. Made once per request, for all its links.
+        Library videos and those on their way in are matched alike, exactly and loosely. A name
+        with nobody in it ("Unknown - Trailer - Clips") says too little to be sure of, so what it
+        matches is only `similar`; so is a look-alike on its way in, which says so."""
+        index = lib.loose_index()
+        coming = in_progress()
+        coming_keys = [core.parse_name(i["name"]).key for i in coming]
+        coming_index = LooseIndex([(str(n), i["name"]) for n, i in enumerate(coming)])
+
+        def match(names: list[str]) -> tuple[list[str], list[str], list[dict[str, Any]]]:
+            named = [n for n in names if naming.loose_name(n).people]
+            unnamed = [n for n in names if n not in named]
+            same, near = index.find(names)
+            same_as = list(dict.fromkeys([*same_as_any(named), *same]))
+            similar = [p for p in dict.fromkeys([*same_as_any(unnamed), *near])
+                       if p not in same_as]
+
+            def with_key(stems: list[str]) -> set[int]:
+                keys = {k for k in (core.parse_name(s).key for s in stems) if k is not None}
+                return {n for n, k in enumerate(coming_keys) if k in keys}
+
+            same_coming, near_coming = coming_index.find(names)
+            sure = with_key(named) | {int(n) for n in same_coming}
+            maybe = (with_key(unnamed) | {int(n) for n in near_coming}) - sure
+            similar += [f"{coming[n]['name']} (on its way in)" for n in sorted(maybe)]
+            return same_as, similar, [coming[n] for n in sorted(sure)]
+        return match
+
     @app.get(CHECK_PATH, response_model=schemas.CheckOut, dependencies=[Depends(extension)],
              responses=_errors(401))
     def check(url: str = "", title: str = "", people: str = "", video_title: str = "",
@@ -622,10 +652,9 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
             name = names[0] if names else ""
         else:
             names = []
-        same, near = lib.loose_index().find(names)
-        return {"library_name": mgr.library_name, "name": name,
-                "same_as": list(dict.fromkeys([*same_as_any(names), *same])),
-                "similar": near, "on_the_way": on_the_way_as(*names), "seen": mgr.seen(url),
+        same_as, similar, on_the_way = matcher()(names)
+        return {"library_name": mgr.library_name, "name": name, "same_as": same_as,
+                "similar": similar, "on_the_way": on_the_way, "seen": mgr.seen(url),
                 "active": mgr.active(url)}
 
     @app.post(CHECK_BATCH_PATH, response_model=schemas.CheckBatchOut,
@@ -635,8 +664,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         each: matched by link first, then by the name the link's text would make."""
         vocab = mgr.vocabulary()
         known = mgr.known([i.url for i in body.items])
-        coming = [(core.parse_name(i["name"]).key, i) for i in in_progress()]
-        index = lib.loose_index()
+        match = matcher()
         answers: list[dict[str, Any]] = []
         for item in body.items:
             seen, active = known.get(link_key(item.url), ([], [])) if item.url.strip() else ([], [])
@@ -645,10 +673,7 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                 _, fields = page_fields(item.title, None, naming.PageFields("", "", ""), vocab)
                 names = stems(fields, vocab, naming.fill_download)
             name = names[0] if names else ""
-            same, near = index.find(names)
-            same_as = same_as_any(names) or same
-            keys = {k for k in (core.parse_name(n).key for n in names) if k is not None}
-            on_the_way = [i for k, i in coming if k in keys]
+            same_as, similar, on_the_way = match(names)
             present = next((s for s in seen if s["present"]), None)
             if same_as:
                 state, detail = "library", same_as[0]
@@ -658,10 +683,10 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
                 state, detail = active[0]["status"], active[0]["name"]
             elif on_the_way:
                 state, detail = "on_the_way", on_the_way[0]["name"]
+            elif similar:   # before `gone`: a likely copy says more than the one that left
+                state, detail = "similar", similar[0]
             elif seen:
                 state, detail = "gone", seen[0]["name"] or seen[0]["where"]
-            elif near:
-                state, detail = "similar", near[0]
             else:
                 state, detail = "new", ""
             answers.append({"url": item.url, "state": state, "detail": detail, "name": name})

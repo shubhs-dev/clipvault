@@ -449,22 +449,24 @@ class CheckOut(Model):
     library_name: str       # the library that answers: the one running, of several
     name: str               # the name the page's title (and fields) would make; '' for none
     same_as: list[str]      # library videos with that name, but for punctuation and accents
-    similar: list[str] = []     # others that could be the same video (naming.alike)
+    # Others that could be the same video (naming.alike): library paths, then the names of any
+    # on their way in, marked so.
+    similar: list[str] = []
     seen: list[Seen]        # earlier downloads of the link, newest first
     active: list[Active]    # downloads of the link not in the library yet
-    on_the_way: list[InProgress] = []   # any video on its way in under that name's match key
+    on_the_way: list[InProgress] = []   # any video on its way in with that name
 
 
 class CheckItem(Model):
     """One link of a listing page, for the extension's badge next to it."""
     url: str
     # library: in it, or downloaded and still in it; naming…encoding: a download of the link
-    # on its way in; on_the_way: another video with the name's match key is; gone: downloaded
-    # before, no longer in the library; similar: a library video could be the same one; new:
-    # nothing known.
+    # on its way in; on_the_way: another video with that name is; similar: a video in the
+    # library or on its way in could be the same one; gone: downloaded before, no longer in the
+    # library, and nothing similar is; new: nothing known.
     state: Literal["library", "naming", "queued", "downloading", "waiting", "encoding",
                    "on_the_way", "gone", "similar", "new"]
-    detail: str     # library, similar: a path; on its way: its name; gone: its name or where it went
+    detail: str     # library, similar: a path (or a name on its way in); on its way: its name; gone: its name or where it went
     name: str       # the name the link's text would make; '' without one
 
 

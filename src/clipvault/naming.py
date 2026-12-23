@@ -692,6 +692,21 @@ _BRACKETS = re.compile(r"\(([^()]*)\)|\[([^\[\]]*)\]")
 _SERIAL = {"day", "part", "pt", "episode", "ep", "vol", "volume", "chapter", "week", "season",
            "the", "and", "with", "clip", "video", "vlog", "live", "unknown", "untitled"}
 _DISTINCT_BYTES = 6
+# The same note without brackets counts only when it says "official … video": "full" or "live"
+# alone can be part of a title.
+_OFFICIAL = re.compile(r"\bofficial\s+(?:(?:full|u?hd|[248]k|music|lyrics?)\s+)*video\b", re.IGNORECASE)
+_SHORT_SERIAL = {"pt": "part", "ep": "episode", "vol": "volume"}
+_NUMBERED = re.compile(r"\b(day|part|pt|episode|ep|vol|volume|chapter|week|season)[\s.#]*0*(?=\d)",
+                       re.IGNORECASE)
+
+
+def _title_key(title: str) -> str:
+    """loose_key for a title, with the ways of writing one thing made one: "&" and "and",
+    "Pt. 02" and "Part 2". Other numbers keep their zeros ("1.05" isn't "1.5")."""
+    def numbered(m: re.Match[str]) -> str:
+        word = m[1].casefold()
+        return f"{_SHORT_SERIAL.get(word, word)} "
+    return loose_key(_NUMBERED.sub(numbered, title.replace("&", " and ")))
 
 
 @dataclass(frozen=True)
@@ -700,7 +715,7 @@ class LooseName:
     again."""
     people: frozenset[str]
     title: str
-    bare_title: str     # without a bracketed note about the file
+    bare_title: str     # without a note about the file ("(4K)", "Official Video")
     collection: str
     distinct: bool      # the title says enough to go by on its own ("Day 2" doesn't)
 
@@ -710,17 +725,21 @@ def loose_name(stem: str) -> LooseName:
     name = parse_name(stem)
     blank = {loose_key(UNKNOWN), loose_key(CLIPS)}
     bare = _BRACKETS.sub(lambda m: " " if _NOISE.fullmatch(m[1] or m[2] or " ") else m[0], name.title)
+    without_note = _OFFICIAL.sub(" ", bare)
+    if loose_key(without_note):   # a title that is only the note keeps it
+        bare = without_note
     words = [w for w in re.findall(r"[^\W\d_]+", normalize(bare)) if w not in _SERIAL]
     collection = loose_key(name.collection)
     return LooseName(
         frozenset(k for k in map(loose_key, name.people) if k and k != loose_key(UNKNOWN)),
-        loose_key(name.title), loose_key(bare), "" if collection in blank else collection,
+        _title_key(name.title), _title_key(bare), "" if collection in blank else collection,
         # Bytes, so a short title in a script that packs a word into a character counts too.
         len("".join(words).encode()) >= _DISTINCT_BYTES)
 
 
 def alike(a: LooseName, b: LooseName) -> Literal["same", "near"] | None:
-    """Whether two names are the same but for punctuation, accents and spaces (`same`), or
+    """Whether two names are the same but for punctuation, accents, spaces and
+    spellings of one thing ("Pt 2", "Part 02": _title_key) (`same`), or
     have the same title and could be one video (`near`): nobody in common rules it out, and a
     title that only numbers a video needs the collection and a person to agree. For warning
     about; what replaces a file goes by the exact key (`core.VideoName.key`)."""
