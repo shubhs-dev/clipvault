@@ -644,7 +644,8 @@ export interface paths {
         /**
          * Keep Copy
          * @description Settle a conflict: keep this Mac's copy of the database or the disk's. The other goes
-         *     to the Trash (backup.Keeper.resolve_conflict); this waits for it.
+         *     to the Trash (backup.Keeper.resolve_conflict); this waits for it. Keeping the disk's
+         *     loses this Mac's pending edits, so `drop` has to name them all.
          */
         post: operations["keep_copy_api_storage_keep_post"];
         delete?: never;
@@ -1381,6 +1382,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pending
+         * @description The edits made while the library's disk was away, in the order they'll be applied.
+         */
+        get: operations["pending_api_library_pending_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/pending/{edit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Pending */
+        delete: operations["remove_pending_api_library_pending__edit_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/library/pending/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Apply Pending
+         * @description Carry the pending edits out. One that can't be done stays, with why in `error`.
+         */
+        post: operations["apply_pending_api_library_pending_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1448,6 +1506,15 @@ export interface components {
         Added: {
             /** Added */
             added: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AppliedOut */
+        AppliedOut: {
+            /** Applied */
+            applied: number;
+            /** Failed */
+            failed: number;
         } & {
             [key: string]: unknown;
         };
@@ -1684,6 +1751,11 @@ export interface components {
         };
         /** DecideIn */
         DecideIn: {
+            /**
+             * Drop
+             * @default []
+             */
+            drop?: number[];
             /**
              * Path
              * @default
@@ -1952,15 +2024,31 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * EditOut
+         * @description An edit that was made, or (`queued`) put on the pending list: the disk is away.
+         */
+        EditOut: {
+            /** Ok */
+            ok: boolean;
+            /** Queued */
+            queued: boolean;
+        } & {
+            [key: string]: unknown;
+        };
         /** Empty */
         Empty: Record<string, never>;
         /**
          * ErrorOut
-         * @description Every refusal: the status code says what kind, `error` says why, for the page.
+         * @description Every refusal: the status code says what kind, `error` says why, for the page. With
+         *     `pending`, the request would drop these pending edits: send it again with their ids in
+         *     `drop` to go ahead.
          */
         ErrorOut: {
             /** Error */
             error: string;
+            /** Pending */
+            pending?: components["schemas"]["PendingEdit"][] | null;
         };
         /** ExtensionToken */
         ExtensionToken: {
@@ -2126,6 +2214,11 @@ export interface components {
         };
         /** KeepIn */
         KeepIn: {
+            /**
+             * Drop
+             * @default []
+             */
+            drop?: number[];
             /**
              * Keep
              * @enum {string}
@@ -2606,6 +2699,59 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * PendingEdit
+         * @description A library edit made while the library's disk was away, waiting to be applied.
+         */
+        PendingEdit: {
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rename" | "trash" | "decide";
+            /** At */
+            at: string;
+            /** Error */
+            error: string;
+            /** Videos */
+            videos: components["schemas"]["PendingVideo"][];
+            /** Name */
+            name: string;
+            /** Decision */
+            decision: ("new" | "old" | "both") | null;
+            /** Keep */
+            keep: string | null;
+        };
+        /** PendingOut */
+        PendingOut: {
+            /** Edits */
+            edits: components["schemas"]["PendingEdit"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * PendingState
+         * @description `revision` changes whenever the list does: read it again then.
+         */
+        PendingState: {
+            /** Count */
+            count: number;
+            /** Revision */
+            revision: number;
+        } & {
+            [key: string]: unknown;
+        };
+        /** PendingVideo */
+        PendingVideo: {
+            /** Id */
+            id: number;
+            /** Path */
+            path: string;
+            /** Filename */
+            filename: string;
+        };
         /** Pipeline */
         Pipeline: {
             /** State */
@@ -2693,6 +2839,11 @@ export interface components {
         /** RenameIn */
         RenameIn: {
             /**
+             * Drop
+             * @default []
+             */
+            drop?: number[];
+            /**
              * Path
              * @default
              */
@@ -2714,6 +2865,54 @@ export interface components {
              * @default
              */
             collection?: string;
+        };
+        /** RenamedVideo */
+        RenamedVideo: {
+            /** Id */
+            id: number | null;
+            /** Path */
+            path: string;
+            /** Filename */
+            filename: string;
+            /** Folder */
+            folder: string;
+            /** People */
+            people: string[];
+            /** Title */
+            title: string;
+            /** Collection */
+            collection: string;
+            /** Tags */
+            tags: string[];
+            /** Complete */
+            complete: boolean;
+            /** Status */
+            status: string;
+            /** Resolution */
+            resolution: string;
+            /** Height */
+            height: number;
+            /** Bit Depth */
+            bit_depth: number;
+            /** Duration */
+            duration: number;
+            /** Size */
+            size: number;
+            /** Has Sub */
+            has_sub: boolean;
+            /** Reason */
+            reason: string;
+            /** Compared With */
+            compared_with: string;
+            /** Updated At */
+            updated_at: string;
+            /** Added */
+            added: number;
+            media?: components["schemas"]["MediaInfo"] | null;
+            /** Queued */
+            queued: boolean;
+        } & {
+            [key: string]: unknown;
         };
         /** Retried */
         Retried: {
@@ -2946,6 +3145,7 @@ export interface components {
              */
             keep_screen_on?: boolean;
             storage?: components["schemas"]["Storage"] | null;
+            pending?: components["schemas"]["PendingState"] | null;
             /**
              * Hold
              * @default []
@@ -2993,8 +3193,28 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** TrashIn */
+        TrashIn: {
+            /**
+             * Drop
+             * @default []
+             */
+            drop?: number[];
+            /**
+             * Path
+             * @default
+             */
+            path?: string;
+            /** Id */
+            id?: number | null;
+        };
         /** TrashManyIn */
         TrashManyIn: {
+            /**
+             * Drop
+             * @default []
+             */
+            drop?: number[];
             /** Ids */
             ids: number[];
             /** Keep */
@@ -3023,6 +3243,8 @@ export interface components {
             ok: boolean;
             /** Error */
             error: string;
+            /** Queued */
+            queued: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -9339,7 +9561,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkOut"];
+                    "application/json": components["schemas"]["EditOut"];
                 };
             };
             /** @description Bad Request */
@@ -9627,7 +9849,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Video"];
+                    "application/json": components["schemas"]["RenamedVideo"];
                 };
             };
             /** @description Bad Request */
@@ -9713,7 +9935,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PathIn"];
+                "application/json": components["schemas"]["TrashIn"];
             };
         };
         responses: {
@@ -9723,7 +9945,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OkOut"];
+                    "application/json": components["schemas"]["EditOut"];
                 };
             };
             /** @description Bad Request */
@@ -9820,6 +10042,279 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrashManyOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    pending_api_library_pending_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    remove_pending_api_library_pending__edit_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                edit_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkOut"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Unsupported Media Type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorOut"];
+                };
+            };
+        };
+    };
+    apply_pending_api_library_pending_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Empty"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppliedOut"];
                 };
             };
             /** @description Bad Request */

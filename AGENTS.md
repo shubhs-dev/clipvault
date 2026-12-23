@@ -146,6 +146,7 @@ src/clipvault/
 ├── lanes.py       # one download lane per site: per-site speed and class, which download starts next (strict)
 ├── index.py       # thumbnails, filmstrips, content fingerprints; the background Indexer
 ├── library.py     # the Library and Review tabs' backend
+├── pending.py     # library edits waiting for the disk: what a new edit may drop, and how that's confirmed
 ├── server.py      # FastAPI + uvicorn (in a thread) + Server-Sent Events on 127.0.0.1
 ├── schemas.py     # the API's answers as Pydantic models (/openapi.json)
 ├── config.py      # the config folder (~/Library/Application Support/clipvault): password hash, hosts, speed cap

@@ -63,6 +63,7 @@ from clipvault.config import LOCAL_HOSTS
 from clipvault.downloads import DownloadManager, check_limit, link_key
 from clipvault.index import Indexer
 from clipvault.library import DiskAway, Library, LibraryError
+from clipvault.pending import WouldDrop
 from clipvault.status import DiskMeter, PipelineStatus
 from clipvault.store import StoreError
 from clipvault.update import current_version
@@ -316,7 +317,12 @@ class StorageIn(Body):
     mode: Literal["disk", "mac"]   # where the library's database goes
 
 
-class KeepIn(Body):
+class Dropping(Body):
+    """An edit that may drop pending ones: refused with them listed unless they're all here."""
+    drop: list[int] = []
+
+
+class KeepIn(Dropping):
     keep: Literal["mac", "disk"]   # which copy of the database to keep
 
 
@@ -334,7 +340,7 @@ class IdsIn(Body):
     ids: list[int]
 
 
-class TrashManyIn(Body):
+class TrashManyIn(Dropping):
     ids: list[int] = Field(min_length=1, max_length=TRASH_MANY_LIMIT)
     keep: int | None = None      # the copy these lose to: nothing goes unless it's there
 
@@ -352,7 +358,11 @@ class PathIn(Body):
     id: int | None = None
 
 
-class RenameIn(PathIn):
+class TrashIn(PathIn, Dropping):
+    pass
+
+
+class RenameIn(TrashIn):
     people: str = ""
     title: str = ""
     collection: str = ""
@@ -465,6 +475,9 @@ class _Route(APIRoute):
                 return error(HTTPStatus.BAD_REQUEST, _validation_message(exc))
             except ApiError as exc:
                 return error(exc.status, str(exc))
+            except WouldDrop as exc:
+                return JSONResponse({"error": str(exc), "pending": exc.edits},
+                                    status_code=HTTPStatus.CONFLICT)
             except LibraryError as exc:
                 return error(HTTPStatus.CONFLICT, str(exc))
             except KeyError:
@@ -940,7 +953,11 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     @api.post("/api/storage/keep", response_model=schemas.Storage, responses=_errors(409))
     def keep_copy(body: KeepIn) -> dict[str, Any]:
         """Settle a conflict: keep this Mac's copy of the database or the disk's. The other goes
-        to the Trash (backup.Keeper.resolve_conflict); this waits for it."""
+        to the Trash (backup.Keeper.resolve_conflict); this waits for it. Keeping the disk's
+        loses this Mac's pending edits, so `drop` has to name them all."""
+        if body.keep == "disk":
+            with lib.lock:
+                lib.pending.confirm(lib.db.pending_edits(), body.drop)
         try:
             keeper().resolve_conflict(body.keep)
         except TimeoutError as exc:
@@ -1188,11 +1205,16 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def review() -> dict[str, Any]:
         return {"items": lib.review_items()}
 
-    @api.post("/api/library/decide", response_model=schemas.OkOut)
+    def changed(answer: dict[str, Any]) -> dict[str, Any]:
+        """Wake the event stream: the pending list may have changed."""
+        mgr.notify()
+        return answer
+
+    @api.post("/api/library/decide", response_model=schemas.EditOut)
     def decide(body: DecideIn) -> dict[str, Any]:
-        lib.decide(lib.resolve(body.path, body.id), body.keep, body.people, body.title,
-                   body.collection)
-        return {"ok": True}
+        queued = lib.decide(lib.resolve(body.path, body.id), body.keep, body.people, body.title,
+                            body.collection, body.drop)
+        return changed({"ok": True, "queued": queued})
 
     def on_the_mac(request: Request) -> None:
         """Open and Reveal run `open` on the Mac: from a phone, the video would start playing
@@ -1214,15 +1236,15 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         lib.open(lib.resolve(body.path, body.id), reveal=True)
         return {"ok": True}
 
-    @api.post("/api/library/rename", response_model=schemas.Video)
+    @api.post("/api/library/rename", response_model=schemas.RenamedVideo)
     def rename(body: RenameIn) -> dict[str, Any]:
-        return lib.rename(lib.resolve(body.path, body.id), body.people, body.title,
-                          body.collection)
+        return changed(lib.rename(lib.resolve(body.path, body.id), body.people, body.title,
+                                  body.collection, body.drop))
 
-    @api.post("/api/library/trash", response_model=schemas.OkOut)
-    def trash(body: PathIn) -> dict[str, Any]:
-        lib.trash(lib.resolve(body.path, body.id))
-        return {"ok": True}
+    @api.post("/api/library/trash", response_model=schemas.EditOut)
+    def trash(body: TrashIn) -> dict[str, Any]:
+        queued = lib.trash(lib.resolve(body.path, body.id), body.drop)
+        return changed({"ok": True, "queued": queued})
 
     @api.post("/api/library/trash-many", response_model=schemas.TrashManyOut)
     def trash_many(body: TrashManyIn) -> dict[str, Any]:
@@ -1232,7 +1254,29 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
         in_range(*body.ids)
         if body.keep is not None:
             in_range(body.keep)
-        return {"results": lib.trash_many(body.ids, body.keep)}
+        return changed({"results": lib.trash_many(body.ids, body.keep, body.drop)})
+
+    @api.get("/api/library/pending", response_model=schemas.PendingOut)
+    def pending() -> dict[str, Any]:
+        """The edits made while the library's disk was away, in the order they'll be applied."""
+        return {"edits": lib.pending_edits()}
+
+    @api.delete("/api/library/pending/{edit_id}", response_model=schemas.OkOut)
+    def remove_pending(edit_id: int) -> dict[str, Any]:
+        in_range(edit_id)
+        lib.remove_pending(edit_id)
+        return changed({"ok": True})
+
+    @api.post("/api/library/pending/apply", response_model=schemas.AppliedOut)
+    def apply_pending(_: Empty) -> dict[str, Any]:
+        """Carry the pending edits out. One that can't be done stays, with why in `error`."""
+        if srv.keeper is not None and srv.keeper.conflict is not None:
+            raise ApiError(HTTPStatus.CONFLICT, "the database's copies disagree: keep one of "
+                           "them first")
+        try:
+            return lib.apply_pending()
+        finally:
+            mgr.notify()
 
     app.include_router(api)
 
@@ -1405,6 +1449,7 @@ class ClipvaultServer:
         state["keep_screen_on"] = self.manager.keep_screen_on
         state["storage"] = (self.keeper.snapshot() if self.keeper is not None
                             else storage_state(self.manager.store))
+        state["pending"] = self.library.pending_state()
         return state
 
     async def event_stream(self) -> AsyncIterator[bytes]:

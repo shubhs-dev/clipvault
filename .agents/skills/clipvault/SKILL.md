@@ -19,7 +19,7 @@ file for the area you're changing before you change it.
 |`reference/naming-and-parts.md`|Turning a page title into `People - Title - Collection`; finding and merging parts|
 |`reference/downloads.md`|`fetcher.py` (yt-dlp + aria2c), `downloads.py` (the queue, `move_file`, the Mac download folder while the disk is away) and `pacing.py` (how many at once, the speed cap)|
 |`reference/web.md`|`server.py` (FastAPI, Host/Origin/JSON checks, SSE, port fallback), the login (`auth.py`, `config.py`), the built app and its routes, `LibraryLock`|
-|`reference/library-review.md`|The Library and Review tabs, thumbnails and filmstrips (`index.py`), content fingerprints|
+|`reference/library-review.md`|The Library and Review tabs, edits waiting for the disk (`pending.py`), thumbnails and filmstrips (`index.py`), content fingerprints|
 
 ## The 30-second model
 
@@ -51,6 +51,8 @@ remains (`reference/db.md`).
 - **A Mac-mode library's downloads while its disk is away** go to its own download folder on the
   Mac (inside the user's home, set from the page), or wait (`HOLD_DISK_AWAY`): never to a
   disk that isn't `present`, and into the library only by the owner's "Move into library".
+- **A pending edit is never dropped silently** (`pending.py`): whatever would drop one names it in
+  the request, or is refused with it listed.
 - **A Mac-mode library touches only its own disk.** Paths to the database, lock and cache come
   from its `LibraryStore`, never `root / ...`; its files only while `disk_ready()` (gotchas §18).
 - **The page asks the server.** The app holds no naming logic; the Host/Origin/JSON checks in

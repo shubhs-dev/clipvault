@@ -27,9 +27,10 @@ import sqlite3
 import threading
 import uuid
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 from clipvault import core
 from clipvault.store import LibraryStore, StoreError
@@ -57,8 +58,8 @@ OLD_IGNORE_FILE = ".vidlib-ignore"
 # downloads.token, which tells a download's job folder from another copy's download with the
 # same id (downloads.claim_folder). 13: a download's encode in the Mac download folder while
 # the library's disk is away (encode, encode_note, and what it measured: source_height,
-# original_size, backend, fingerprint).
-SCHEMA_VERSION = 13
+# original_size, backend, fingerprint). 14: pending_edits.
+SCHEMA_VERSION = 14
 
 # Statuses a row can have. "compressed" is a known, already-compressed file that hasn't been
 # sorted yet; "missing" is a row whose file has disappeared.
@@ -207,6 +208,21 @@ CREATE TABLE IF NOT EXISTS meta (
 );
 """
 
+# Added in schema 14: library edits made while the library's disk was away, waiting for the
+# owner to apply them (pending.py). AUTOINCREMENT: the page confirms dropping one by its id, so
+# an id is never given to another.
+_PENDING_SCHEMA = """
+CREATE TABLE IF NOT EXISTS pending_edits (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind   TEXT NOT NULL,                -- PENDING_KINDS
+    videos TEXT NOT NULL,                -- JSON list of Target: what it renames, moves or trashes
+    args   TEXT NOT NULL,                -- JSON object: what was asked for (Library._apply)
+    error  TEXT NOT NULL DEFAULT '',     -- why the last try to apply it failed
+    at     TEXT NOT NULL
+);
+"""
+PENDING_KINDS = ("rename", "trash", "decide")
+
 # naming: waiting for a name (bulk paste); queued → downloading → downloaded, which in
 # the Mac download folder (while the library's disk is away) waits there until it's moved into
 # the library: imported.
@@ -248,6 +264,38 @@ class Download:
 
 
 _DOWNLOAD_COLUMNS = [f.name for f in fields(Download) if f.name != "id"]
+
+
+@dataclass(frozen=True)
+class Target:
+    """A video a pending edit is about, as it was then: the size tells its file from another
+    one that turned up under its name (or its row's id) since."""
+
+    id: int
+    path: str
+    size: int
+
+
+@dataclass
+class PendingEdit:
+    kind: str                                    # PENDING_KINDS
+    videos: list[Target]
+    args: dict[str, Any] = field(default_factory=dict)
+    keep: Target | None = None                   # the copy that has to be there for it to run
+    error: str = ""
+    at: str = ""
+    id: int | None = None
+
+    @property
+    def goes(self) -> set[int]:
+        """The videos it sends to the Trash."""
+        if self.kind == "trash":
+            return {t.id for t in self.videos}
+        if self.kind == "decide":
+            # videos: the parked file, then (deciding "new") the library copy it replaces
+            gone = {"old": self.videos[:1], "new": self.videos[1:]}
+            return {t.id for t in gone.get(self.args.get("decision", ""), [])}
+        return set()
 
 
 def is_ignored(folder: Path) -> bool:
@@ -548,6 +596,10 @@ class LibraryDB:
                     if name not in columns:
                         self.conn.execute(f"ALTER TABLE downloads ADD COLUMN {name} {kind}")
                 self.conn.execute("PRAGMA user_version = 13")
+        if version < 14:
+            with self.conn:
+                self.conn.executescript(_PENDING_SCHEMA)
+                self.conn.execute("PRAGMA user_version = 14")
         if version > SCHEMA_VERSION:
             raise RuntimeError(
                 f"{self.path.name} was written by a newer clipvault (schema {version}); "
@@ -935,6 +987,38 @@ class LibraryDB:
     def part_dismissals(self) -> list[frozenset[int]]:
         return [frozenset(json.loads(r[0]))
                 for r in self.conn.execute("SELECT video_ids FROM part_dismissals")]
+
+    # ── pending edits (schema 14, pending.py) ──
+
+    def pending_edits(self) -> list[PendingEdit]:
+        """In the order they were made, which is the order they're applied in."""
+        edits: list[PendingEdit] = []
+        for r in self.conn.execute("SELECT * FROM pending_edits ORDER BY id"):
+            args = json.loads(r["args"])
+            keep = args.pop("keep", None)
+            edits.append(PendingEdit(
+                r["kind"], [Target(**t) for t in json.loads(r["videos"])], args,
+                Target(**keep) if keep else None, r["error"], r["at"], r["id"]))
+        return edits
+
+    def pending_count(self) -> int:
+        return self.conn.execute("SELECT count(*) FROM pending_edits").fetchone()[0]
+
+    def change_pending(self, add: Sequence[PendingEdit] = (),
+                       remove: Sequence[int] = ()) -> None:
+        """Take some off the list and put others on, all or nothing."""
+        with self.conn:
+            self.conn.executemany("DELETE FROM pending_edits WHERE id = ?",
+                                  [(i,) for i in remove])
+            self.conn.executemany(
+                "INSERT INTO pending_edits (kind, videos, args, at) VALUES (?, ?, ?, ?)",
+                [(e.kind, json.dumps([asdict(t) for t in e.videos]),
+                  json.dumps(e.args | ({"keep": asdict(e.keep)} if e.keep else {})), _now())
+                 for e in add])
+
+    def pending_failed(self, edit_id: int, why: str) -> None:
+        with self.conn:
+            self.conn.execute("UPDATE pending_edits SET error = ? WHERE id = ?", (why, edit_id))
 
     def spellings(self) -> tuple[list[str], list[str]]:
         """People and collections as the library writes them, for name suggestions: the

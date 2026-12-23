@@ -205,9 +205,11 @@ def test_the_library_tab_never_touches_another_librarys_disk(tmp_path):
         row = db.get("Lakes/Alice - Day 1 - Lakes [1080p].mp4")
         assert row is not None and not lib.prepare(row)
         with pytest.raises(LibraryError, match="different library"):
-            lib.trash("Lakes/Alice - Day 1 - Lakes [1080p].mp4")
+            lib.file("Lakes/Alice - Day 1 - Lakes [1080p].mp4")
+        # Its own disk is away: an edit waits for that one, and is never applied to this one.
+        assert lib.trash("Lakes/Alice - Day 1 - Lakes [1080p].mp4") is True
         with pytest.raises(LibraryError, match="different library"):
-            lib.rename("Lakes/Alice - Day 1 - Lakes [1080p].mp4", "Bob", "Day 1", "Hills")
+            lib.apply_pending()
     assert other.read_bytes() == b"theirs"
     assert not found.cache_dir.exists()
 
