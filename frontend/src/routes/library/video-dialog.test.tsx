@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { detail, draft, pendingEdit } from '@/test/fixtures'
+import { peopleShown } from '@/test/people'
 import { json, posted, record, renderWithClient, resetPosted, stubApi } from '@/test/render'
 import { VideoDialog } from './video-dialog'
 
@@ -159,7 +160,7 @@ describe('the video dialog', () => {
 })
 
 describe("renaming, with the add form's naming", () => {
-  it("offers the × on a person the library doesn't know, taking them out of People and the Title", async () => {
+  it("offers to ignore a person the library doesn't know, taking them out of People and the Title", async () => {
     api(true, {
       'POST /api/name/fields': async (r) => {
         const body = (await r.json()) as { people: string; title: string }
@@ -176,11 +177,11 @@ describe("renaming, with the add form's naming", () => {
     })
     renderWithClient(<VideoDialog id={7} onClose={vi.fn()} onTag={vi.fn()} />)
     const people = await screen.findByLabelText('People')
-    await userEvent.type(people, ', TrailTV')
-    expect(people).toHaveValue('Alice, TrailTV')
+    await userEvent.type(people, 'TrailTV')
+    expect(peopleShown()).toBe('Alice, TrailTV')
     await userEvent.tab()
     await userEvent.click(await screen.findByRole('button', { name: 'Ignore TrailTV' }))
-    expect(people).toHaveValue('Alice')
+    expect(peopleShown()).toBe('Alice')
     await vi.waitFor(() => expect(posted.skip).toEqual([{ text: 'TrailTV', title: 'Clip 7' }]))
     expect(screen.queryByRole('button', { name: 'Ignore Alice' })).not.toBeInTheDocument()
   })

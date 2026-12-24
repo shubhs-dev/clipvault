@@ -233,7 +233,8 @@ is usually the site's name and starts out skipped. The order in the title doesn'
 first guess comes from the people and collections the library already has: a name written
 differently only in case or spacing takes the library's spelling, and one that's close
 (`Doug-Doug`, `Jose`) offers it — "did you mean DougDoug?" — without changing anything until you
-click. The People and Collection boxes autocomplete from the library too. **Add to queue** is
+click. The People and Collection boxes autocomplete from the library too. Each person is a pill: a
+comma or Enter finishes one, × takes them out, and clicking a name corrects it. **Add to queue** is
 only enabled once the name has people, a title and a collection; "Download anyway" is there for
 the odd video you'll name later.
 

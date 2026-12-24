@@ -162,6 +162,122 @@ describe('completing a name', () => {
   })
 })
 
+describe('the People field', () => {
+  const start = (people: string, answer?: Draft) => {
+    renderWithClient(<Form initial={{ people, title: 'T', collection: '' }} answer={answer} />)
+    return userEvent.setup()
+  }
+  const box = () => screen.getByLabelText('People')
+  const value = () => screen.getByTestId('people').textContent
+  const pills = () => screen.queryAllByRole('button', { name: /^Edit / }).map((b) => b.textContent)
+
+  it('shows a pill for each person, and × takes one out', async () => {
+    const user = start('Alice, Bob & Carol')
+    expect(pills()).toEqual(['Alice', 'Bob', 'Carol'])
+    await user.click(screen.getByRole('button', { name: 'Remove Bob' }))
+    expect(value()).toBe('Alice, Carol')
+    expect(box()).toHaveFocus()
+  })
+
+  it('makes a pill at a comma, at Enter and on leaving, and counts what is still being typed', async () => {
+    const user = start('')
+    await user.click(box())
+    await user.keyboard('Alice,')
+    expect(pills()).toEqual(['Alice'])
+    await user.keyboard(' Bob')
+    expect(pills()).toEqual(['Alice'])
+    expect(value()).toBe('Alice, Bob')
+    await user.keyboard('{Enter}')
+    expect(pills()).toEqual(['Alice', 'Bob'])
+    await user.keyboard('Carol')
+    await user.tab()
+    expect(pills()).toEqual(['Alice', 'Bob', 'Carol'])
+    expect(value()).toBe('Alice, Bob, Carol')
+  })
+
+  it('splits on a whole "and" or "x", never inside a name', async () => {
+    const user = start('')
+    await user.click(box())
+    await user.keyboard('Xavier and Andy x Max')
+    expect(pills()).toEqual(['Xavier', 'Andy'])
+    expect(box()).toHaveValue('Max')
+  })
+
+  it('makes a pill of every pasted name', async () => {
+    const user = start('')
+    await user.click(box())
+    await user.paste('Alice & Bob, Carol')
+    expect(pills()).toEqual(['Alice', 'Bob', 'Carol'])
+    expect(value()).toBe('Alice, Bob, Carol')
+  })
+
+  it('leaves out a person who is there already', async () => {
+    const user = start('Alice')
+    await user.click(box())
+    await user.keyboard('alice,')
+    expect(value()).toBe('Alice')
+  })
+
+  it('opens the last pill with Backspace, whole', async () => {
+    const user = start('Alice, Bob')
+    await user.click(box())
+    await user.keyboard('{Backspace}')
+    expect(pills()).toEqual(['Alice'])
+    expect(box()).toHaveValue('Bob')
+    await user.keyboard('by{Enter}')
+    expect(value()).toBe('Alice, Bobby')
+  })
+
+  it('opens a clicked pill to correct it in its place', async () => {
+    const user = start('Alcie, Bob')
+    await user.click(screen.getByRole('button', { name: 'Edit Alcie' }))
+    expect(box()).toHaveFocus()
+    expect(box()).toHaveValue('Alcie')
+    await user.clear(box())
+    await user.keyboard('Alice{Enter}')
+    expect(pills()).toEqual(['Alice', 'Bob'])
+    expect(value()).toBe('Alice, Bob')
+  })
+
+  it('keeps what was being typed when another pill is opened', async () => {
+    const user = start('Alice, Bob')
+    await user.click(box())
+    await user.keyboard('Carol')
+    await user.click(screen.getByRole('button', { name: 'Edit Alice' }))
+    expect(value()).toBe('Alice, Bob, Carol')
+    expect(box()).toHaveValue('Alice')
+  })
+
+  it('drops Unknown once somebody is named', async () => {
+    const user = start('Unknown')
+    await user.click(box())
+    await user.keyboard('Alice')
+    expect(value()).toBe('Alice')
+  })
+
+  it('leaves the people alone at Escape', async () => {
+    const user = start('Alice, Bob')
+    await user.click(box())
+    await user.keyboard('{Escape}{Escape}')
+    expect(value()).toBe('Alice, Bob')
+  })
+
+  it("wears the server's verdict on each name", () => {
+    start(
+      'Alice, Zed',
+      draft('x', {
+        people: [
+          { text: 'Alice', match: 'exact', suggestion: '' },
+          { text: 'Zed', match: 'new', suggestion: '' },
+        ],
+      }),
+    )
+    const pill = (name: string) => screen.getByRole('button', { name: `Edit ${name}` }).parentElement!
+    expect(within(pill('Zed')).getByText('new')).toBeInTheDocument()
+    expect(within(pill('Alice')).queryByText('new')).not.toBeInTheDocument()
+  })
+})
+
 describe('title pills', () => {
   it('offer to take a date, a repeated name or a skipped one out of the Title', async () => {
     const answer = draft('x', {

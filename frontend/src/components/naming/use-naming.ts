@@ -139,7 +139,7 @@ export function useNaming({ initial = EMPTY, fill, path, split, onEdit }: Naming
   }
 
   const queryClient = useQueryClient()
-  /** A person's ×: out of People and the Title now, and skipped from now on (the server's
+  /** A person ignored: out of People and the Title now, and skipped from now on (the server's
    * list, which Settings shows). */
   const ignorePerson = (name: string) => {
     const left = (shown?.draft.people ?? []).map((p) => p.text).filter((p) => p !== name)

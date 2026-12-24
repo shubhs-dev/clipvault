@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { History, X } from 'lucide-react'
+import { History } from 'lucide-react'
 import { Children, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 import { useRecentNames } from './recent'
+import { PeopleInput } from './people-input'
 import { SuggestInput } from './suggest-input'
 
 export interface NameValues {
@@ -49,15 +50,15 @@ interface NameFieldsProps {
   /** What a blank People / Collection becomes (the add form's fill-ins), shown as the
    * fields' placeholders. */
   blankAs?: { people: string; title: string; collection: string }
-  /** Offer an × on each person the library doesn't know: it takes them out and has the
-   * server skip them from now on (the add form). */
+  /** Offer to ignore each person the library doesn't know: it takes them out and has the
+   * server skip them from now on. */
   onIgnorePerson?: (name: string) => void
 }
 
 /**
- * People / Title / Collection, as every naming form shows them: People and Collection
- * complete from the library; under each, the server's verdict on the names (known, "did you
- * mean", new) and pills for known names the title gives away plus the fill-ins. Holds no
+ * People / Title / Collection, as every naming form shows them: People (a pill
+ * per person) and Collection complete from the library; with each, the server's verdict on the
+ * names (known, "did you mean", new); under each, pills for known names the title gives away plus the fill-ins. Holds no
  * naming rules: everything shown comes from the server's answer.
  */
 export function NameFields({
@@ -168,8 +169,6 @@ export function NameFields({
       </Pill>
     ))
 
-  const people = draft?.people ?? []
-
   // The names this browser saved lately, unless the title's pills, a fill-in shown or the field
   // already has them.
   const recent = useRecentNames()
@@ -216,31 +215,18 @@ export function NameFields({
           <RoleDot role="people" />
           People
         </FieldLabel>
-        <SuggestInput
+        <PeopleInput
           id={`${idPrefix}-people`}
-          kind="people"
           placeholder={blankAs?.people ?? 'Alice, Bob'}
           value={values.people}
-          onChange={(people) => onEdit({ people }, 'typed')}
+          onChange={(people, how) => onEdit({ people }, how)}
+          parts={draft?.people ?? []}
+          onAccept={(text, spelling, people) => {
+            accept('people', text, spelling)
+            onEdit({ people })
+          }}
+          onIgnore={onIgnorePerson}
         />
-        {people.length > 0 && (
-          <Chips>
-            {people.map((part, i) => (
-              <PartChip
-                role="people"
-                key={`${i}-${part.text}`}
-                part={part}
-                onAccept={(spelling) => {
-                  accept('people', part.text, spelling)
-                  onEdit({
-                    people: people.map((p) => (p === part ? spelling : p.text)).join(', '),
-                  })
-                }}
-                onIgnore={onIgnorePerson && part.match !== 'exact' ? () => onIgnorePerson(part.text) : undefined}
-              />
-            ))}
-          </Chips>
-        )}
         <Pills label="People in the title">
           {personPills}
           {recentPeople}
@@ -270,22 +256,18 @@ export function NameFields({
         </FieldLabel>
         <SuggestInput
           id={`${idPrefix}-collection`}
-          kind="collections"
           placeholder={blankAs?.collection}
           value={values.collection}
           onChange={(collection) => onEdit({ collection }, 'typed')}
         />
         {draft?.collection && (
-          <Chips>
-            <PartChip
-              role="collection"
-              part={draft.collection}
-              onAccept={(collection) => {
-                accept('collection', draft.collection!.text, collection)
-                onEdit({ collection })
-              }}
-            />
-          </Chips>
+          <CollectionChip
+            part={draft.collection}
+            onAccept={(collection) => {
+              accept('collection', draft.collection!.text, collection)
+              onEdit({ collection })
+            }}
+          />
         )}
         <Pills label="Collections in the title">
           {collectionPills}
@@ -310,58 +292,35 @@ function RoleDot({ role }: { role: keyof typeof DOT }) {
 }
 
 // Whole class names, so Tailwind sees them.
-const CHIP = {
-  people: 'bg-role-people-muted',
-  collection: 'bg-role-collection-muted',
-}
 const FOUND = {
   people: 'border-role-people bg-role-people-muted text-role-people hover:bg-role-people-muted/70',
   collection: 'border-role-collection bg-role-collection-muted text-role-collection hover:bg-role-collection-muted/70',
 }
 
-function Chips({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap gap-1.5">{children}</div>
-}
-
-/** One name as the server matched it against the library. */
-function PartChip({
-  part,
-  role,
-  onAccept,
-  onIgnore,
-}: {
-  part: NamedPart
-  role: 'people' | 'collection'
-  onAccept: (spelling: string) => void
-  /** Take this name out and skip it from now on. */
-  onIgnore?: () => void
-}) {
+/** The collection as the server matched it against the library. */
+function CollectionChip({ part, onAccept }: { part: NamedPart; onAccept: (spelling: string) => void }) {
   return (
-    <span
-      data-role={role}
-      className={cn('inline-flex min-h-6 items-center gap-1.5 rounded-md px-2 py-0.5 text-xs', CHIP[role])}
-    >
-      <span>{part.text}</span>
-      {part.match === 'new' && <Badge variant="outline">new</Badge>}
-      {part.match === 'loose' && part.suggestion && (
-        <Button type="button" variant="link" size="xs" className="h-auto p-0" onClick={() => onAccept(part.suggestion)}>
-          did you mean {part.suggestion}?
-        </Button>
-      )}
-      {onIgnore && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          className="-mr-1 size-4"
-          aria-label={`Ignore ${part.text}`}
-          title="Take out, and skip from now on"
-          onClick={onIgnore}
-        >
-          <X />
-        </Button>
-      )}
-    </span>
+    // The field stretches its children: the div takes that, so the chip stays its own size.
+    <div>
+      <span
+        data-role="collection"
+        className="inline-flex min-h-6 items-center gap-1.5 rounded-md bg-role-collection-muted px-2 py-0.5 text-xs"
+      >
+        <span>{part.text}</span>
+        {part.match === 'new' && <Badge variant="outline">new</Badge>}
+        {part.match === 'loose' && part.suggestion && (
+          <Button
+            type="button"
+            variant="link"
+            size="xs"
+            className="h-auto p-0"
+            onClick={() => onAccept(part.suggestion)}
+          >
+            did you mean {part.suggestion}?
+          </Button>
+        )}
+      </span>
+    </div>
   )
 }
 
