@@ -168,8 +168,8 @@ use the project's TypeScript 6.
   that can change it. Hidden when nothing is coming; the videos always start at the top.
 - Shared, for every screen:
   - `components/naming/`: `NameFields` (People / Title / Collection with library
-    autocomplete, the server's match chips (an × on each person the library doesn't know: out
-    of People and the Title, and skipped from then on), known-name pills applied only while the title is
+    autocomplete, the server's match on each name (a person the library doesn't know can be
+    ignored: out of People and the Title, and skipped from then on), known-name pills applied only while the title is
     the one they were worked out on (disabled in place until then), "−" pills that take
     a remembered skip, a name already in People or Collection, or a date out of the Title, the last five people and collections saved in this
     browser (`recent.ts`, localStorage; recorded from the server's verdict on each save:
@@ -177,18 +177,21 @@ use the project's TypeScript 6.
     segment chip's colour), `NamePreview` (the "Will be saved as" block:
     the whole file name in monospace with Copy (no extension unless the caller knows it: a
     download's is only known once it's downloaded), its problems under it, then `NameWarnings`: `same_as`),
-    `SegmentRoles`, `SuggestInput` (the first suggestion highlighted as you type; Tab or Enter
-    takes the highlighted one, for the person being typed). A "did you mean" clicked is
+    `SegmentRoles`, `PeopleInput` (a pill per person, wearing the server's match; a separator,
+    Enter or leaving the field makes what's typed a pill, and until then it already counts in
+    the value, which stays one text, "Alice, Bob"; clicking a pill's name or Backspace opens it
+    to correct in its place) and `SuggestInput` (Collection); in both the first suggestion is
+    highlighted as you type and Tab or Enter takes the highlighted one. A "did you mean" clicked is
     remembered by the server (`/api/name/accept`). Every form that names a video (add, rename,
     Keep both, merge) runs on `useNaming` (`use-naming.ts`) and shows it with `NamingSection`
-    (`NameFields`, the ×, and `NamePreview` unless the form places it itself), so a change to
+    (`NameFields`, ignoring a person, and `NamePreview` unless the form places it itself), so a change to
     how naming behaves reaches them all. `useNaming` holds the naming state in one reducer:
     the fields follow the page title's split (`/api/name`, which answers the fields with the
     name) or what was typed (`/api/name/fields`, with `fill_download` or `fill_unknown`, and a
     renamed video's `path` so it isn't its own duplicate). Answers are queries keyed by what
     was asked; one shows once it is for the fields as they are (`settled`, which a form waits
     for before saving), and until then the last one stays, so a click never blanks the preview
-    or brings an older answer back. A pick (pill, ×, role) is asked at once, typing once it
+    or brings an older answer back. A pick (pill, ignore, role) is asked at once, typing once it
     stops. `NamePreview` also warns of a video with the same match key on its way in
     (`on_the_way`).
   - `accents.css` + `lib/accent.ts`: the accent colour, `data-accent` on `<html>`, picked in

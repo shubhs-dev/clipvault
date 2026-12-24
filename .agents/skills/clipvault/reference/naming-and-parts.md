@@ -49,7 +49,7 @@ keeps it) and in the people Clipper reads off the page on their own (`with_named
 also won't take a skipped collection), but never a person the library knows (a creator's name
 once skipped as a channel name is still their name). Inside a title segment a remembered skip
 comes out too, with the gap tidied as a pill's (`without_skips`, in `compose`; a segment that
-would be left empty keeps it). The add form's × on a person the library doesn't know takes them
+would be left empty keeps it). Ignoring (on their pill) a person the library doesn't know takes them
 out, remembers the skip and takes the name out of the Title (`/api/settings/naming/skip` with
 `title` answers it without the name: `remove_from_title`). Settings lists them and forgets one
 (`forget-skip`), as it does an accepted spelling (`forget-spelling`).

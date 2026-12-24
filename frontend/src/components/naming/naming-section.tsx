@@ -15,8 +15,8 @@ interface NamingSectionProps {
 
 /**
  * The naming part of every form that names a video (add, rename, Keep both, merge): People /
- * Title / Collection with the server's chips and pills, the × on a person the library doesn't
- * know, and the name it makes. All of it runs on `useNaming`, so a change to how naming
+ * Title / Collection with the server's chips and pills, ignoring a person the library
+ * doesn't know, and the name it makes. All of it runs on `useNaming`, so a change to how naming
  * behaves reaches every form at once.
  */
 export function NamingSection({ naming, idPrefix, compact = false, blankAs, preview }: NamingSectionProps) {

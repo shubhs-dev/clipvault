@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Draft, DownloadRow, NameOut, Role, Seen } from '@/api/models'
+import { peopleShown } from '@/test/people'
 import { json, renderWithClient, stubApi } from '@/test/render'
 import { AddForm } from './add-form'
 
@@ -160,7 +161,7 @@ describe('AddForm', () => {
     renderWithClient(<AddForm naming={null} onDone={() => {}} />)
     await typeTitle()
     expect(segmentOrder()).toEqual(['Erin', 'TravelChannel42', 'Tokyo Alleys', 'City Walks', 'DevTube'])
-    expect(screen.getByLabelText('People')).toHaveValue('Erin')
+    expect(peopleShown()).toBe('Erin')
     expect(screen.getByLabelText('Title')).toHaveValue('TravelChannel42 - Tokyo Alleys')
     expect(screen.getByLabelText('Collection')).toHaveValue('City Walks')
     expect(screen.getByRole('button', { name: 'DevTube: skip' })).toHaveAttribute('aria-pressed', 'true')
@@ -310,7 +311,7 @@ describe('AddForm', () => {
     // Unknown fill-in before that).
     const people = await screen.findByRole('group', { name: 'People in the title' })
     await user.click(await within(people).findByRole('button', { name: 'Dave' }))
-    expect(screen.getByLabelText('People')).toHaveValue('Erin, Dave')
+    expect(peopleShown()).toBe('Erin, Dave')
     expect(title).toHaveValue('TravelChannel42 - Tokyo Alleys')
     // The title changed, so the pill is disabled at once (a second click can't put the name
     // back) and stays in place until the fresh answer, which has no Dave.
@@ -465,7 +466,7 @@ describe('AddForm', () => {
     await screen.findByRole('list', { name: 'Segments' })
     // Title from the segments; people and collection as sent.
     await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('TravelChannel42 - Tokyo Alleys'))
-    expect(screen.getByLabelText('People')).toHaveValue('Sam')
+    expect(peopleShown()).toBe('Sam')
     expect(screen.getByLabelText('Collection')).toHaveValue('Trips')
     await vi.waitFor(() =>
       expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent(
@@ -481,7 +482,7 @@ describe('AddForm', () => {
 
     // A role picked by hand: the segments drive every field again.
     await user.click(screen.getByRole('button', { name: 'TravelChannel42: skip' }))
-    await vi.waitFor(() => expect(screen.getByLabelText('People')).toHaveValue('Erin'))
+    await vi.waitFor(() => expect(peopleShown()).toBe('Erin'))
     expect(screen.getByLabelText('Collection')).toHaveValue('City Walks')
   })
 
@@ -490,11 +491,11 @@ describe('AddForm', () => {
     const sent = { seq: 1, url: 'https://devtube.example/watch/x', title: 'Whatever', named: { people: 'Sam, Dee' } }
     const user = userEvent.setup()
     renderWithClient(<AddForm naming={null} sent={sent} onDone={() => {}} />)
-    await vi.waitFor(() => expect(screen.getByLabelText('People')).toHaveValue('Sam, Dee'))
+    await vi.waitFor(() => expect(peopleShown()).toBe('Sam, Dee'))
     // Only people the library doesn't know have one.
     expect(screen.queryByRole('button', { name: /^Ignore Erin/ })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Ignore Sam' }))
-    expect(screen.getByLabelText('People')).toHaveValue('Dee')
+    expect(peopleShown()).toBe('Dee')
     await vi.waitFor(() => expect(asked.skipped).toEqual(['Sam']))
   })
 
@@ -511,7 +512,7 @@ describe('AddForm', () => {
     await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Hike with Sam'))
     await user.click(await screen.findByRole('button', { name: 'Ignore Sam' }))
     await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Hike'))
-    expect(screen.getByLabelText('People')).toHaveValue('Dee')
+    expect(peopleShown()).toBe('Dee')
     expect(asked.skipped).toEqual(['Sam'])
   })
 
@@ -521,7 +522,7 @@ describe('AddForm', () => {
     renderWithClient(<AddForm naming={null} sent={sent} onDone={() => {}} />)
     await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('Tokyo Alleys'))
     // The stand-in server's split gives Erin; the sent title wins over its own.
-    expect(screen.getByLabelText('People')).toHaveValue('Erin')
+    expect(peopleShown()).toBe('Erin')
   })
 
   it('saves a blank People as Unknown and a blank Collection as Clips, shown as placeholders', async () => {
