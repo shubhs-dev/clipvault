@@ -334,3 +334,29 @@ def test_tidied_takes_every_suggestion(fields, expected):
 def test_names_that_are_probably_one_video(a, b, how):
     x, y = naming.loose_name(a), naming.loose_name(b)
     assert naming.alike(x, y) == naming.alike(y, x) == how
+
+
+@pytest.mark.parametrize("kept, others, filled", [
+    # Each field that's Unknown, and only those.
+    ("Unknown - Day 1 - Lakes", ["Alice, Bob - Sunset - Peaks"], ("Alice, Bob", "Day 1", "Lakes")),
+    ("Alice - unknown - Lakes", ["Bob - Sunset - Peaks"], ("Alice", "Sunset", "Lakes")),
+    ("Alice - Day 1 - Unknown", ["Bob - Sunset - Peaks"], ("Alice", "Day 1", "Peaks")),
+    ("Alice, Unknown - Day 1 - Lakes", ["alice, Bob - Day 1 - Lakes"],
+     ("alice, Bob", "Day 1", "Lakes")),
+    # The catch-all collection, but never for another catch-all.
+    ("Alice - Day 1 - Clips", ["Alice - Day 1 - Lakes"], ("Alice", "Day 1", "Lakes")),
+    ("Alice - Day 1 - Clips", ["Alice - Day 1 - Unknown"], None),
+    ("Alice - Day 1 - Unknown", ["Alice - Day 1 - Clips"], None),
+    # A name with no fields takes the whole of another's, or what there is of it.
+    ("MVI_0042 [720p]", ["Alice - Day 1 - Lakes [1080p]"], ("Alice", "Day 1", "Lakes")),
+    ("MVI_0042", ["Alice - Unknown - Clips"], ("Alice", "MVI_0042", "Clips")),
+    ("MVI_0042", ["Unknown - Unknown - Unknown"], None),
+    # The first of the others that has it; an incomplete one has no fields to give.
+    ("Unknown - Day 1 - Clips", ["Odd name", "Unknown - Day 1 - Lakes", "Bob - Day 1 - Peaks"],
+     ("Bob", "Day 1", "Lakes")),
+    ("Alice - Day 1 - Lakes", ["Bob - Sunset - Peaks"], None),
+    ("Unknown - Day 1 - Lakes", ["Odd name"], None),
+    ("Alice - !!! - Lakes", ["Alice - Day 1 - Lakes"], None),       # a title, if an odd one
+])
+def test_a_kept_copys_name_is_filled_from_the_ones_discarded(kept, others, filled):
+    assert naming.filled_from(parse_name(kept), [parse_name(o) for o in others]) == filled

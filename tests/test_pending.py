@@ -435,3 +435,21 @@ def test_nothing_is_applied_while_the_databases_copies_disagree(disk):
         server.stop()
         mgr.shutdown()
         db.close()
+
+
+def test_keeping_one_under_a_new_name_asks_about_the_kept_copys_edit_first(disk, lib):
+    disk.unplug()
+    one, two = vid(lib, ONE), vid(lib, TWO)
+    name = ("Alice", "Day 1", "Hills")
+    with pytest.raises(DiskAway):
+        lib.keep_only([two], one, name)
+    assert lib.duplicates()["sets"][0]["fills"] == [None, None]
+    lib.rename(ONE, "Alice", "Dawn", "Lakes")
+    [waiting] = ids(lib)
+    disk.plug()
+    with pytest.raises(WouldDrop):
+        lib.keep_only([two], one, name)
+    assert disk.has(ONE) and disk.has(TWO)      # nothing went before it asked
+    answer = lib.keep_only([two], one, name, [waiting])
+    assert answer["renamed"] == "Alice - Day 1 - Hills [1080p].mp4"
+    assert ids(lib) == [] and not disk.has(TWO)

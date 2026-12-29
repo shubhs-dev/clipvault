@@ -40,7 +40,7 @@ from typing import Literal
 
 from toolboxcli._common.pathsafe import sanitize_for_path
 
-from clipvault.core import FIELD_SEP, normalize, parse_name, parse_stem
+from clipvault.core import FIELD_SEP, VideoName, normalize, parse_name, parse_stem
 
 Role = Literal["people", "title", "collection", "skip"]
 ROLES: tuple[Role, ...] = ("people", "title", "collection", "skip")
@@ -434,6 +434,40 @@ def fill_unknown(people: str, title: str, collection: str) -> tuple[str, str, st
     def fill(field: str) -> str:
         return field if field.strip() else UNKNOWN
     return fill(people), fill(title), fill(collection)
+
+
+def filled_from(kept: VideoName, others: list[VideoName]) -> tuple[str, str, str] | None:
+    """The kept copy's name with what it lacks taken from the copies being discarded, the first
+    that has it: a field that is Unknown or missing (a name that isn't complete has no fields),
+    and the catch-all Clips collection. None when they have nothing to add.
+
+    What they can't name either stays as it is, so an incomplete name keeps its text as
+    the title when no other copy has one."""
+    def known(name: str) -> bool:
+        # Not loose_key: "!!!" is a title, though nothing is left of it there.
+        return normalize(name) not in ("", normalize(UNKNOWN))
+
+    def real(collection: str) -> bool:
+        return known(collection) and normalize(collection) != normalize(CLIPS)
+
+    complete = [o for o in others if o.complete]
+    people, title, collection = list(kept.people), kept.title, kept.collection
+    if not people or not all(map(known, people)):
+        named: list[str] = []
+        for o in complete:
+            named = named or [p for p in o.people if known(p)]
+        if named:
+            people = list({normalize(p): p for p in [*filter(known, people), *named]}.values())
+    if not kept.complete or not known(title):
+        title = next((o.title for o in complete if known(o.title)), title)
+    if not real(collection):
+        collection = (next((o.collection for o in complete if real(o.collection)), "")
+                      or collection or next((o.collection for o in complete), ""))
+    if (tuple(people), title, collection) == (kept.people, kept.title, kept.collection):
+        return None
+    if not kept.complete and not (any(map(known, people)) or real(collection)):
+        return None     # nothing real gained: Unknown and Clips are no better than it is
+    return fill_unknown(", ".join(people), title, collection)
 
 
 def with_named(people: str, title: str, collection: str, named_people: str, named_title: str,

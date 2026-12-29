@@ -86,6 +86,8 @@ class TrashManyOut(Model):
     """One result per id asked (each id once, in the order asked)."""
 
     results: list[TrashResult]
+    renamed: str | None = None      # the kept copy's new file name, when `rename` was asked for
+    rename_error: str = ""          # why it kept its name, the others being in the Trash
 
 
 # ── state (GET /api/state, and every /api/events message) ────────────
@@ -635,11 +637,21 @@ class Judgement(Model):
     best: list[list[Fact]]       # for each copy, in their order, the facts it's best on
 
 
+class NameFill(Model):
+    """The name a copy could have if it's kept: what it lacks (Unknown, missing, Clips) taken
+    from the copies that go. The fields go back in trash-many's `rename`."""
+    people: str
+    title: str
+    collection: str
+    filename: str
+
+
 class CompareOut(Model):
     """Library videos to judge side by side (GET /api/library/compare)."""
     videos: list[Video]          # in the order asked, with their ffprobe facts
     same_picture: bool | None    # their content fingerprints agree; None: can't tell
     judgement: Judgement
+    fills: list[NameFill | None]     # for each copy, in their order; None: nothing to add
 
 
 class DuplicateSet(Model):
@@ -649,6 +661,7 @@ class DuplicateSet(Model):
     videos: list[Video]
     judgement: Judgement         # from the database's facts alone; /compare adds ffprobe's
     frees: int                   # bytes freed by keeping the suggested copy, else the largest
+    fills: list[NameFill | None]     # for each copy, in their order; None: nothing to add
 
 
 class DuplicatesOut(Model):

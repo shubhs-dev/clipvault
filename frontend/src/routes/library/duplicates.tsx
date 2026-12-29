@@ -97,7 +97,7 @@ function SetCard({ set, onOpen }: { set: DuplicateSet; onOpen: (video: Video) =>
     queryFn: () => endpoints.compare(set.ids),
     enabled: near && set.ids.length <= COMPARE_LIMIT,
   })
-  const { videos, judgement }: Pick<DuplicateSet, 'videos' | 'judgement'> = probed.data ?? set
+  const { videos, judgement, fills }: Pick<DuplicateSet, 'videos' | 'judgement' | 'fills'> = probed.data ?? set
   const head = videos.find((v) => v.complete) ?? videos[0]
   const kept = videos.find((v) => v.id !== null && v.id === judgement.suggested)
   const frees = kept ? videos.reduce((sum, v) => sum + v.size, 0) - kept.size : set.frees
@@ -153,7 +153,8 @@ function SetCard({ set, onOpen }: { set: DuplicateSet; onOpen: (video: Video) =>
                       ? 'Their pictures differ: these may be different videos, not copies.'
                       : undefined
                   }
-                  onConfirm={(drop) => trash(others, drop, video)}
+                  fill={fills[i]}
+                  onConfirm={(drop, fill) => trash(others, drop, video, fill)}
                 />
               ),
             }

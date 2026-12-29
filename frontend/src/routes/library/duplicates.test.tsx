@@ -18,6 +18,7 @@ const three: DuplicateSet = {
   why_text: 'same name',
   videos: copies,
   frees: 3_000_000,
+  fills: [null, null, null],
   judgement: { suggested: 1, why: 'Higher resolution', best: [['resolution'], [], []] },
 }
 const differing: DuplicateSet = {
@@ -25,6 +26,7 @@ const differing: DuplicateSet = {
   why: 'name, different picture',
   why_text: 'same name, but the pictures differ',
   frees: 0,
+  fills: [null, null],
   videos: [video(8, { title: 'Ridge', filename: 'eight.mp4' }), video(9, { title: 'Ridge', filename: 'nine.mp4' })],
   judgement: { suggested: null, why: 'Their pictures differ: they may be different videos', best: [[], []] },
 }
@@ -107,6 +109,39 @@ describe('the Duplicates view', () => {
     expect(await screen.findByText('Moved 2 videos to the Trash')).toBeInTheDocument()
   })
 
+  it("offers to complete the kept copy's name, ticked, and leaves it alone when unticked", async () => {
+    const fill = { people: 'Alice', title: 'Day 1', collection: 'Lakes', filename: 'Alice - Day 1 - Lakes.mp4' }
+    sets = [{ ...three, fills: [fill, null, null] }]
+    trashed = () =>
+      json(200, {
+        results: [2, 3].map((id) => ({ id, path: `${id}`, ok: true, error: '', queued: false })),
+        renamed: fill.filename,
+        rename_error: '',
+      })
+    view()
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep only one.mp4…' }))
+    const box = await screen.findByRole('checkbox', { name: 'Complete its name from the other 2' })
+    expect(box).toBeChecked()
+    expect(screen.getByText(fill.filename)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Move 2 to Trash' }))
+    const { filename: _, ...rename } = fill
+    await waitFor(() => expect(posted.trash).toEqual([{ ids: [2, 3], keep: 1, rename }]))
+    expect(await screen.findByText(`Kept as ${fill.filename}`)).toBeInTheDocument()
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: 'Keep only one.mp4…' }))
+    await userEvent.click(await screen.findByRole('checkbox'))
+    await userEvent.click(screen.getByRole('button', { name: 'Move 2 to Trash' }))
+    await waitFor(() => expect(posted.trash?.at(-1)).toEqual({ ids: [2, 3], keep: 1 }))
+  })
+
+  it('has nothing to tick when the others add nothing', async () => {
+    view()
+    await userEvent.click(await screen.findByRole('button', { name: 'Keep only one.mp4…' }))
+    await screen.findByRole('alertdialog')
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  })
+
   it('says which files stayed and why, and keeps the dialog open when none went', async () => {
     trashed = () =>
       json(200, {
@@ -157,6 +192,7 @@ describe('the Duplicates view', () => {
         return json(200, {
           videos: probed,
           same_picture: true,
+          fills: [null, null],
           judgement: { suggested: 2, why: 'Higher frame rate', best: [[], ['frame_rate']] },
         })
       },

@@ -765,6 +765,55 @@ def test_duplicate_sets_suggest_a_copy_and_the_space_it_frees(client, duplicates
         assert client("POST", "/api/library/duplicates/dismiss", {"ids": ids})[0] >= 400
 
 
+def test_the_kept_copy_takes_the_name_it_lacks_from_the_one_trashed(client, library, duplicates,
+                                                                    own_trash):
+    summit = _duplicates(client, "?q=odd")["sets"][0]
+    ids = _ids(client)
+    odd, named = ids["Odd name.mp4"], ids[SUMMIT]
+    fill = dict(zip(summit["ids"], summit["fills"], strict=True))
+    assert fill[named] is None
+    assert fill[odd] == {"people": "Carol", "title": "Summit", "collection": "Peaks",
+                         "filename": "Carol - Summit - Peaks.mp4"}
+    _, compared = client("GET", f"/api/library/compare?id={odd}&id={named}")
+    assert compared["fills"] == [fill[odd], None]
+    name = {k: fill[odd][k] for k in ("people", "title", "collection")}
+    # Nothing goes for a name that can't be, or without saying which copy it's for.
+    for body in ({"keep": odd, "rename": name | {"people": ""}}, {"rename": name}):
+        assert client("POST", "/api/library/trash-many", {"ids": [named], **body})[0] in (400, 409)
+    assert (library / SUMMIT).exists() and not own_trash.exists()
+    status, data = client("POST", "/api/library/trash-many",
+                          {"ids": [named], "keep": odd, "rename": name})
+    assert status == 200 and data["results"][0]["ok"]
+    assert (data["renamed"], data["rename_error"]) == ("Carol - Summit - Peaks.mp4", "")
+    assert (library / "Peaks/Carol - Summit - Peaks.mp4").read_bytes() == b"x" * 100
+    assert (own_trash / SUMMIT.split("/")[1]).exists()
+    _, video = client("GET", f"/api/library/video?id={odd}")
+    assert video["path"] == "Peaks/Carol - Summit - Peaks.mp4"
+
+
+def test_the_kept_copy_keeps_its_name_when_it_cant_be_given_the_new_one(client, library,
+                                                                        duplicates):
+    ids = _ids(client)
+    odd, named = ids["Odd name.mp4"], ids[SUMMIT]
+    name = {"people": "Carol", "title": "Summit", "collection": "Peaks"}
+    # Not every other copy went.
+    _, data = client("POST", "/api/library/trash-many",
+                     {"ids": [named, 123456], "keep": odd, "rename": name})
+    assert data["renamed"] is None and "not every" in data["rename_error"]
+    # Something else has the name.
+    (library / "Peaks/Carol - Summit - Peaks.mp4").write_bytes(b"another")
+    _, data = client("POST", "/api/library/trash-many",
+                     {"ids": [ids[DAY_1_720]], "keep": odd, "rename": name})
+    assert data["results"][0]["ok"] and data["renamed"] is None
+    assert "already exists" in data["rename_error"]
+    # A name the disk can't hold is only found out at the end.
+    _, data = client("POST", "/api/library/trash-many",
+                     {"ids": [ids[DAY_1]], "keep": odd, "rename": name | {"title": "x" * 400}})
+    assert data["results"][0]["ok"] and data["renamed"] is None and data["rename_error"]
+    assert (library / "Odd name.mp4").exists()
+    assert (library / "Peaks/Carol - Summit - Peaks.mp4").read_bytes() == b"another"
+
+
 def test_the_copy_preference_changes_the_suggestion_and_is_kept(client, duplicates):
     ids = _ids(client)
     assert client("GET", "/api/state")[1]["copy_preference"] == "quality"

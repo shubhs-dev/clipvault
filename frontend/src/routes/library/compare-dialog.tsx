@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { endpoints } from '@/api/endpoints'
 import { keys } from '@/api/keys'
-import type { Video } from '@/api/models'
+import type { NameFill, Video } from '@/api/models'
 import { CopyCompare } from '@/components/copies/copy-compare'
 import { KeepOnly } from '@/components/copies/keep-only'
 import { useTrashMany } from '@/components/copies/use-trash-many'
@@ -43,9 +43,9 @@ export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialog
   const pair = useQuery({ queryKey: keys.compare([a, b]), queryFn: () => endpoints.compare([a, b]) })
   const [first, second] = pair.data?.videos ?? []
 
-  const trash = async (video: Video, keep: Video, drop: number[]) => {
+  const trash = async (video: Video, keep: Video, drop: number[], fill?: NameFill) => {
     if (video.id == null) throw new Error('This video has no id yet')
-    await trashMany([video], drop, keep)
+    await trashMany([video], drop, keep, fill)
     onTrashed(video.id)
     onClose()
   }
@@ -68,12 +68,26 @@ export function CompareDialog({ ids: [a, b], onClose, onTrashed }: CompareDialog
                 {
                   label: 'First',
                   video: first,
-                  action: <KeepOnly keep={first} trash={[second]} onConfirm={(drop) => trash(second, first, drop)} />,
+                  action: (
+                    <KeepOnly
+                      keep={first}
+                      trash={[second]}
+                      fill={pair.data?.fills[0]}
+                      onConfirm={(drop, fill) => trash(second, first, drop, fill)}
+                    />
+                  ),
                 },
                 {
                   label: 'Second',
                   video: second,
-                  action: <KeepOnly keep={second} trash={[first]} onConfirm={(drop) => trash(first, second, drop)} />,
+                  action: (
+                    <KeepOnly
+                      keep={second}
+                      trash={[first]}
+                      fill={pair.data?.fills[1]}
+                      onConfirm={(drop, fill) => trash(first, second, drop, fill)}
+                    />
+                  ),
                 },
               ]}
               judgement={pair.data?.judgement ?? null}

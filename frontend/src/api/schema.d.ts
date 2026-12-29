@@ -1395,7 +1395,8 @@ export interface paths {
          * Trash Many
          * @description Move several videos to the Trash (never deleted), each as /api/library/trash
          *     would; one that can't go is reported in its result and the others still go. With
-         *     `keep` (the copy they lose to), a 409 and nothing goes when its file isn't there.
+         *     `keep` (the copy they lose to), a 409 and nothing goes when its file isn't there; with
+         *     `rename` too, that copy then gets the name.
          */
         post: operations["trash_many_api_library_trash_many_post"];
         delete?: never;
@@ -1684,6 +1685,8 @@ export interface components {
             /** Same Picture */
             same_picture: boolean | null;
             judgement: components["schemas"]["Judgement"];
+            /** Fills */
+            fills: (components["schemas"]["NameFill"] | null)[];
         } & {
             [key: string]: unknown;
         };
@@ -2026,6 +2029,8 @@ export interface components {
             judgement: components["schemas"]["Judgement"];
             /** Frees */
             frees: number;
+            /** Fills */
+            fills: (components["schemas"]["NameFill"] | null)[];
         } & {
             [key: string]: unknown;
         };
@@ -2266,6 +2271,15 @@ export interface components {
             /** On */
             on: boolean;
         };
+        /** KeptName */
+        KeptName: {
+            /** People */
+            people: string;
+            /** Title */
+            title: string;
+            /** Collection */
+            collection: string;
+        };
         /** LibraryPage */
         LibraryPage: {
             /** Total */
@@ -2472,6 +2486,23 @@ export interface components {
              * @enum {string}
              */
             to: "top" | "up" | "down" | "bottom";
+        };
+        /**
+         * NameFill
+         * @description The name a copy could have if it's kept: what it lacks (Unknown, missing, Clips) taken
+         *     from the copies that go. The fields go back in trash-many's `rename`.
+         */
+        NameFill: {
+            /** People */
+            people: string;
+            /** Title */
+            title: string;
+            /** Collection */
+            collection: string;
+            /** Filename */
+            filename: string;
+        } & {
+            [key: string]: unknown;
         };
         /** NameIn */
         NameIn: {
@@ -3263,6 +3294,7 @@ export interface components {
             ids: number[];
             /** Keep */
             keep?: number | null;
+            rename?: components["schemas"]["KeptName"] | null;
         };
         /**
          * TrashManyOut
@@ -3271,6 +3303,13 @@ export interface components {
         TrashManyOut: {
             /** Results */
             results: components["schemas"]["TrashResult"][];
+            /** Renamed */
+            renamed?: string | null;
+            /**
+             * Rename Error
+             * @default
+             */
+            rename_error?: string;
         } & {
             [key: string]: unknown;
         };
