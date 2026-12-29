@@ -14,6 +14,7 @@ export const keys = {
   libraryAll: ['library'] as const,
   library: (query: object) => ['library', 'list', query] as const,
   libraryVideo: (id: number) => ['library', 'video', id] as const,
+  libraryMedia: (id: number) => ['library', 'media', id] as const,
   parts: ['library', 'parts'] as const,
   compare: (ids: number[]) => ['library', 'compare', ids] as const,
   duplicates: (query: object) => ['library', 'duplicates', query] as const,

@@ -1167,6 +1167,11 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def video(path: str = "", video_id: VideoId = None) -> dict[str, Any]:
         return lib.video(lib.resolve(path, video_id))
 
+    @api.get("/api/library/media", response_model=schemas.MediaOut)
+    def media(path: str = "", video_id: VideoId = None) -> dict[str, Any]:
+        """A video's codec, bitrates, frame rate and audio, read from its file."""
+        return {"media": lib.media(lib.resolve(path, video_id))}
+
     def image(path: str, video_id: int | None, strip: bool) -> Response:
         try:
             target = lib.resolve(path, video_id)

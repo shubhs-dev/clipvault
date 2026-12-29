@@ -589,6 +589,10 @@ class Video(Model):
     media: MediaInfo | None = None
 
 
+class MediaOut(Model):
+    media: MediaInfo | None     # None: the disk is away, or ffprobe can't read the file
+
+
 class RenamedVideo(Video):
     queued: bool        # the rename is on the pending list (the disk is away): still the old name
 
@@ -619,6 +623,7 @@ class LibraryPage(Model):
 
 
 class VideoDetail(Video):
+    link: str           # what it was downloaded from; '' when clipvault didn't download it
     # A parked (review) video only: the library copy it was compared with.
     library_copy: Video | None = None
 

@@ -27,6 +27,11 @@
   file with HTTP Range (`FileResponse`, `inline`), so a browser plays what it can and seeks;
   HEVC in MKV mostly won't play, and is saved instead. The page learns which from `/api/me`'s
   `local` and hides Show in Finder off the Mac. This only *chooses*; it's behind the login.
+- **Video details** (`/api/library/video`) carry `link`, what the video was downloaded from: the
+  latest imported `downloads` row at its path, cleared rows included (`db.link_of`); '' for a
+  file clipvault didn't download, and for a merged one. ffprobe's facts are `/api/library/media`,
+  asked for apart so the dialog never waits for the disk. In the dialog a person, the collection,
+  the resolution and a tag set that filter and close it, as in the list.
 - **Filters:** a person or collection picked from the page's lists matches *exactly*
   (`person`, `collection`; `db.search` with `people`/`exact_collection`): picking "Ali"
   mustn't show Alice. Typed and searched for as it stands (the combobox's first item, "Any

@@ -1,4 +1,4 @@
-import type { AudioTrack, Fact, Video } from '@/api/models'
+import type { AudioTrack, Fact, MediaInfo, Video } from '@/api/models'
 import { humanBitrate, humanDuration, humanSize } from '@/lib/format'
 
 export interface FactRow {
@@ -24,15 +24,13 @@ export function factRows(copies: Video[]): FactRow[] {
     { label: 'Length', fact: 'length', values: of((v) => (v.duration ? humanDuration(v.duration) : 'unknown')) },
     { label: 'Size', fact: 'size', values: of((v) => (v.size ? humanSize(v.size) : 'unknown')) },
     { label: 'Bit depth', fact: 'bit_depth', values: of((v) => `${v.bit_depth}-bit`) },
-    { label: 'Frame rate', fact: 'frame_rate', values: media((m) => (m.fps ? `${Number(m.fps.toFixed(2))} fps` : '')) },
+    { label: 'Frame rate', fact: 'frame_rate', values: media(fpsText) },
     {
       label: 'Video bitrate',
       fact: 'video_bitrate',
-      values: media((m) =>
-        m.video_bitrate ? `${humanBitrate(m.video_bitrate)}${m.video_bitrate_estimated ? ' (est.)' : ''}` : '',
-      ),
+      values: media(videoBitrateText),
     },
-    { label: 'Codec', values: media((m) => [m.video_codec, m.video_profile].filter(Boolean).join(' ')) },
+    { label: 'Codec', values: media(codecText) },
     { label: 'Audio', fact: 'audio', values: media((m) => audioText(m.audio)) },
     { label: 'Subtitles', fact: 'subtitles', values: of((v) => (v.has_sub ? 'yes' : 'no')) },
     { label: 'Folder', values: of((v) => (v.folder === '.' ? 'library root' : v.folder)) },
@@ -49,6 +47,25 @@ const ALWAYS: readonly (Fact | undefined)[] = ['resolution', 'length', 'size']
 /** The rows worth reading first: resolution, length and size, then whatever differs. */
 export const mainRows = (rows: FactRow[]): FactRow[] =>
   rows.filter((row) => ALWAYS.includes(row.fact) || (!row.detail && new Set(row.values).size > 1))
+
+const fpsText = (m: MediaInfo) => (m.fps ? `${Number(m.fps.toFixed(2))} fps` : '')
+const codecText = (m: MediaInfo) => [m.video_codec, m.video_profile].filter(Boolean).join(' ')
+const videoBitrateText = (m: MediaInfo) =>
+  m.video_bitrate ? `${humanBitrate(m.video_bitrate)}${m.video_bitrate_estimated ? ' (est.)' : ''}` : ''
+
+/** One video's facts from ffprobe, worded as beside compared copies. The overall bitrate stands
+ * in where the video's own isn't known. */
+export function mediaFacts(m: MediaInfo): [label: string, value: string][] {
+  return [
+    ['Frame rate', fpsText(m)],
+    m.video_bitrate
+      ? ['Video bitrate', videoBitrateText(m)]
+      : ['Overall bitrate', m.bitrate ? humanBitrate(m.bitrate) : ''],
+    ['Codec', codecText(m)],
+    ['Container', m.container],
+    ['Audio', audioText(m.audio)],
+  ]
+}
 
 /** "AAC stereo 128 kb/s (eng)"; a layout ffprobe doesn't name is a channel count. */
 function trackText(t: AudioTrack): string {

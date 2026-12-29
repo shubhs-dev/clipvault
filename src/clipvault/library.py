@@ -1107,16 +1107,23 @@ class Library:
             if found is None or found.status == "missing":
                 raise LibraryError("the library doesn't know that file")
             row = found
+        with self.lock:
+            link = {"link": self.db.link_of(row.path)}
         if row.status != "review":
-            return _video_json(row, self._id(row.path))
+            return _video_json(row, self._id(row.path)) | link
         # A parked video is shown against its library copy, so both get the ffprobe facts.
-        info = self._with_media(row, self._id(row.path))
+        info = self._with_media(row, self._id(row.path)) | link
         if row.compared_with:
             with self.lock:
                 other = self.db.get(row.compared_with)
             info["library_copy"] = (self._with_media(other, self._id(other.path))
                                     if other else None)
         return info
+
+    def media(self, path: str) -> dict[str, Any] | None:
+        """What ffprobe reads from a video's file, None as in `_with_media`. Apart from `video`,
+        so its answer never waits for the disk."""
+        return self._with_media(self._row(path), None)["media"]
 
 
 def _same_file(a: Path, b: Path) -> bool:

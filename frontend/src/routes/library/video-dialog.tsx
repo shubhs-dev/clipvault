@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Download, FolderSearch, Play, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { ApiError, downloadUrl } from '@/api/client'
@@ -8,6 +8,7 @@ import { keys } from '@/api/keys'
 import type { PendingEdit, VideoDetail } from '@/api/models'
 import { meQuery, useLibraryVideo, usePendingFor } from '@/api/queries'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { mediaFacts } from '@/components/copies/facts'
 import { Hint } from '@/components/hint'
 import { NamingSection } from '@/components/naming/naming-section'
 import { rememberNames } from '@/components/naming/recent'
@@ -34,24 +35,26 @@ import { Spinner } from '@/components/ui/spinner'
 import { useIsPhone } from '@/hooks/use-phone'
 import { humanDuration, humanSize } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { FacetButton } from './facet-button'
+import { RESOLUTIONS, type FilterPatch } from './search'
 
 interface VideoDialogProps {
   id: number
   onClose: () => void
-  /** Show only videos with this tag (closes the dialog). */
-  onTag: (tag: string) => void
+  /** Filter the library by a person, collection, resolution or tag (closes the dialog). */
+  onFacet: (patch: FilterPatch) => void
 }
 
 /** One video: a preview and its facts, Open (on the Mac) or Download (anywhere else), Trash,
  * and Rename with the same name form as a download. Open from the URL's `video` param. */
-export function VideoDialog({ id, onClose, onTag }: VideoDialogProps) {
+export function VideoDialog({ id, onClose, onFacet }: VideoDialogProps) {
   const video = useLibraryVideo(id)
 
   return (
     <ResponsiveDialog onOpenChange={(open) => !open && onClose()}>
       <ResponsiveDialogContent className="sm:max-w-4xl">
         {video.data ? (
-          <VideoDetails video={video.data} onClose={onClose} onTag={onTag} />
+          <VideoDetails video={video.data} onClose={onClose} onFacet={onFacet} />
         ) : (
           <>
             <ResponsiveDialogHeader>
@@ -76,22 +79,83 @@ export function VideoDialog({ id, onClose, onTag }: VideoDialogProps) {
 }
 
 /** Facts that need the full row; the rest sit two to a row. */
-const WIDE = new Set(['Folder', 'Title', 'In review'])
+const WIDE = new Set(['Folder', 'Title', 'Link', 'Audio', 'In review'])
 
-function Facts({ video: v, onTag }: { video: VideoDetail; onTag: (tag: string) => void }) {
-  const facts: [string, string][] = [
+function Facts({ video: v, onFacet }: { video: VideoDetail; onFacet: (patch: FilterPatch) => void }) {
+  // Read from the file, so it comes after the rest, and not at all with the disk away.
+  const probed = useQuery({
+    queryKey: keys.libraryMedia(v.id ?? 0),
+    queryFn: () => endpoints.media(v.id!),
+    enabled: v.id != null && !v.media,
+    meta: { quiet: true },
+  })
+  const media = v.media ?? probed.data
+  const resolution = (RESOLUTIONS as readonly string[]).includes(v.resolution) ? (
+    <FacetButton
+      label={v.resolution}
+      title={`Show ${v.resolution} videos`}
+      filter={{ resolution: v.resolution }}
+      onClick={() => onFacet({ resolution: v.resolution })}
+    />
+  ) : (
+    v.resolution
+  )
+  const picture = [v.bit_depth > 8 ? `${v.bit_depth}-bit` : '', v.has_sub ? 'subtitles' : ''].filter(Boolean)
+  const facts: [string, ReactNode][] = [
     ['Folder', v.folder === '.' ? 'library root' : v.folder],
-    ['People', v.people.join(', ')],
+    [
+      'People',
+      v.people.length > 0 &&
+        v.people.map((person, i) => (
+          <Fragment key={person}>
+            {i > 0 && ', '}
+            <FacetButton
+              label={person}
+              title={`Show ${person}'s videos`}
+              filter={{ person }}
+              onClick={() => onFacet({ person })}
+            />
+          </Fragment>
+        )),
+    ],
     ['Title', v.title],
-    ['Collection', v.collection],
+    [
+      'Collection',
+      v.collection && (
+        <FacetButton
+          label={v.collection}
+          title={`Show the ${v.collection} collection`}
+          filter={{ collection: v.collection }}
+          onClick={() => onFacet({ collection: v.collection })}
+        />
+      ),
+    ],
     [
       'Video',
-      [v.resolution, v.bit_depth > 8 ? `${v.bit_depth}-bit` : '', v.has_sub ? 'subtitles' : '']
-        .filter(Boolean)
-        .join(' · '),
+      (v.resolution || picture.length > 0) && (
+        <>
+          {resolution}
+          {v.resolution && picture.length > 0 && ' · '}
+          {picture.join(' · ')}
+        </>
+      ),
     ],
     ['Length', v.duration ? humanDuration(v.duration) : ''],
     ['Size', v.size ? humanSize(v.size) : ''],
+    ...(media ? mediaFacts(media) : []),
+    [
+      'Link',
+      /^https?:\/\//i.test(v.link) && (
+        <a
+          href={v.link}
+          target="_blank"
+          rel="noreferrer"
+          className="focus-visible:ring-ring/50 rounded-sm break-all underline underline-offset-2 outline-none focus-visible:ring-2"
+        >
+          {v.link}
+        </a>
+      ),
+    ],
     ['In review', v.status === 'review' ? `${v.reason}: compared with ${v.compared_with}` : ''],
   ]
   return (
@@ -101,7 +165,8 @@ function Facts({ video: v, onTag }: { video: VideoDetail; onTag: (tag: string) =
         .map(([label, value]) => (
           <div key={label} className={cn('min-w-0', WIDE.has(label) && 'col-span-2')}>
             <dt className="text-muted-foreground text-xs">{label}</dt>
-            <dd className="break-words">{value}</dd>
+            {/* pre-line: several audio tracks are a line each. */}
+            <dd className="break-words whitespace-pre-line">{value}</dd>
           </div>
         ))}
       {v.tags.length > 0 && (
@@ -110,7 +175,7 @@ function Facts({ video: v, onTag }: { video: VideoDetail; onTag: (tag: string) =
           <dd className="flex flex-wrap gap-1">
             {v.tags.map((tag) => (
               <Hint key={tag} label={`Show videos tagged ${tag}`}>
-                <Badge variant="outline" render={<button type="button" onClick={() => onTag(tag)} />}>
+                <Badge variant="outline" render={<button type="button" onClick={() => onFacet({ tag })} />}>
                   {tag}
                 </Badge>
               </Hint>
@@ -125,11 +190,11 @@ function Facts({ video: v, onTag }: { video: VideoDetail; onTag: (tag: string) =
 function VideoDetails({
   video: v,
   onClose,
-  onTag,
+  onFacet,
 }: {
   video: VideoDetail
   onClose: () => void
-  onTag: (tag: string) => void
+  onFacet: (patch: FilterPatch) => void
 }) {
   const queryClient = useQueryClient()
   const me = useQuery(meQuery)
@@ -207,7 +272,7 @@ function VideoDetails({
               )}
             />
           )}
-          <Facts video={v} onTag={onTag} />
+          <Facts video={v} onFacet={onFacet} />
         </div>
 
         <Separator className="md:hidden" />

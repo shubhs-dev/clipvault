@@ -858,6 +858,14 @@ class LibraryDB:
                 "UPDATE downloads SET library_path = ? "
                 "WHERE library_path = ? AND status = 'imported'", (new_path, old_path))
 
+    def link_of(self, path: str) -> str:
+        """The link the video at *path* was downloaded from, off the list (cleared) or not;
+        the latest when it was downloaded again, '' when clipvault didn't download it."""
+        row = self.conn.execute(
+            "SELECT url FROM downloads WHERE library_path = ? AND status = 'imported' "
+            "ORDER BY id DESC LIMIT 1", (path,)).fetchone()
+        return row[0] if row else ""
+
     def merged_into(self, path: str) -> str:
         """The name of the file *path* was merged into, as a part; '' if it wasn't."""
         row = self.conn.execute(
