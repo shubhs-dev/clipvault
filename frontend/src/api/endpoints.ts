@@ -129,6 +129,9 @@ export const endpoints = {
   /** Videos on their way in (the queue's, then the root's for the pipeline). */
   inProgress: () => unwrap(client.GET('/api/library/in-progress')).then((r) => r.items),
   video: (id: number) => unwrap(client.GET('/api/library/video', { params: { query: { id } } })),
+  /** What ffprobe reads from the file: slower than `video`, which doesn't touch the disk for it. */
+  media: (id: number) =>
+    unwrap(client.GET('/api/library/media', { params: { query: { id } } })).then((r) => r.media ?? null),
   parts: () => unwrap(client.GET('/api/library/parts')).then((r) => r.groups),
   /** Two or more library videos side by side, with what ffprobe reads from each, and which to keep. */
   compare: (ids: number[]) => unwrap(client.GET('/api/library/compare', { params: { query: { id: ids } } })),

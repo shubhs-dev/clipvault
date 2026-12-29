@@ -11,7 +11,7 @@ import pytest
 from conftest import needs, session_cookie
 
 from clipvault import config, core
-from clipvault.db import LibraryDB, Video
+from clipvault.db import Download, LibraryDB, Video
 from clipvault.downloads import DownloadManager
 from clipvault.server import ClipvaultServer
 from clipvault.status import PipelineStatus
@@ -685,6 +685,39 @@ def test_the_api_schema_is_typed(client):
     assert rename["409"]["content"]["application/json"]["schema"]["$ref"].endswith("/ErrorOut")
     assert {"Video", "LibraryPage", "Pipeline", "MergePlan", "Me"} <= set(
         schema["components"]["schemas"])
+
+
+def test_a_video_says_where_it_was_downloaded_from(client, library):
+    links = {"https://example.com/first": DAY_1, "https://example.com/again": DAY_1,
+             "https://example.com/other": "Odd name.mp4"}
+    with LibraryDB.open(library) as db:
+        for url, path in links.items():
+            db.save_download(Download(url=url, status="imported", library_path=path, cleared=1))
+        db.save_download(Download(url="https://example.com/failed", status="failed",
+                                  library_path=DAY_1))
+    ids = _ids(client)
+    _, video = client("GET", f"/api/library/video?id={ids[DAY_1]}")
+    assert video["link"] == "https://example.com/again"       # the latest, cleared or not
+    summit = ids["Peaks/Carol - Summit - Peaks [720p Restored].mp4"]
+    assert client("GET", f"/api/library/video?id={summit}")[1]["link"] == ""
+    # It follows the video through a rename.
+    status, _ = client("POST", "/api/library/rename", {
+        "id": ids[DAY_1], "people": "Alice", "title": "Renamed", "collection": "Lakes"})
+    assert status == 200
+    _, video = client("GET", f"/api/library/video?id={ids[DAY_1]}")
+    assert video["title"] == "Renamed" and video["link"] == "https://example.com/again"
+
+
+@needs("ffmpeg", "ffprobe")
+def test_a_videos_media_facts_are_read_on_their_own(client, library, make_video):
+    make_video(library / LAKE)
+    ids = _ids(client)
+    status, data = client("GET", f"/api/library/media?id={ids[LAKE]}")
+    assert status == 200 and data["media"]["video_codec"] == "H.264"
+    assert client("GET", f"/api/library/media?id={ids['Odd name.mp4']}")[1] == {"media": None}
+    assert client("GET", "/api/library/media?id=99999")[0] >= 400
+    # The details themselves never wait for ffprobe.
+    assert not client("GET", f"/api/library/video?id={ids[LAKE]}")[1].get("media")
 
 
 def test_any_two_library_videos_can_be_compared(client, library):

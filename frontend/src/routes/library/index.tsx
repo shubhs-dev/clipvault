@@ -216,7 +216,17 @@ export function LibraryPage() {
             key={search.video}
             id={search.video}
             onClose={() => void navigate({ search: (prev) => ({ ...prev, video: undefined }) })}
-            onTag={(tag) => void navigate({ search: (prev) => ({ ...prev, tag, video: undefined }) })}
+            onFacet={(patch) =>
+              void navigate({
+                // Duplicates and Parts take no filters: from there the click goes to the list.
+                search: (prev) => ({
+                  ...prev,
+                  ...patch,
+                  view: isList(prev.view) ? prev.view : undefined,
+                  video: undefined,
+                }),
+              })
+            }
           />
         )}
         {compare && <CompareDialog ids={compare} onClose={() => setCompare(null)} onTrashed={(id) => unpick([id])} />}

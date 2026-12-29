@@ -37,7 +37,11 @@ export function video(id: number, over: Partial<Video> = {}): Video {
   }
 }
 
-export const detail = (id: number, over: Partial<VideoDetail> = {}): VideoDetail => ({ ...video(id), ...over })
+export const detail = (id: number, over: Partial<VideoDetail> = {}): VideoDetail => ({
+  ...video(id),
+  link: '',
+  ...over,
+})
 
 export const libraryVideo = (id: number, over: Partial<Video> = {}): Video => ({ ...video(id), ...over })
 
