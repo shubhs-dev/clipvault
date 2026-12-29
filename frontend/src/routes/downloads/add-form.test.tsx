@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Draft, DownloadRow, NameOut, Role, Seen } from '@/api/models'
-import { peopleShown } from '@/test/people'
+import { collectionShown, peopleShown } from '@/test/people'
 import { json, renderWithClient, stubApi } from '@/test/render'
 import { AddForm } from './add-form'
 
@@ -163,7 +163,7 @@ describe('AddForm', () => {
     expect(segmentOrder()).toEqual(['Erin', 'TravelChannel42', 'Tokyo Alleys', 'City Walks', 'DevTube'])
     expect(peopleShown()).toBe('Erin')
     expect(screen.getByLabelText('Title')).toHaveValue('TravelChannel42 - Tokyo Alleys')
-    expect(screen.getByLabelText('Collection')).toHaveValue('City Walks')
+    expect(collectionShown()).toBe('City Walks')
     expect(screen.getByRole('button', { name: 'DevTube: skip' })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -183,7 +183,7 @@ describe('AddForm', () => {
 
     await user.click(screen.getByRole('button', { name: 'Tokyo Alleys: collection' }))
     await vi.waitFor(() => expect(asked.name.at(-1)).toEqual(['skip', 'people', 'collection', 'title', 'skip']))
-    await vi.waitFor(() => expect(screen.getByLabelText('Collection')).toHaveValue('Tokyo Alleys'))
+    await vi.waitFor(() => expect(collectionShown()).toBe('Tokyo Alleys'))
   })
 
   it('queues the link with the name and the roles the server answered', async () => {
@@ -467,7 +467,7 @@ describe('AddForm', () => {
     // Title from the segments; people and collection as sent.
     await vi.waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('TravelChannel42 - Tokyo Alleys'))
     expect(peopleShown()).toBe('Sam')
-    expect(screen.getByLabelText('Collection')).toHaveValue('Trips')
+    expect(collectionShown()).toBe('Trips')
     await vi.waitFor(() =>
       expect(screen.getByRole('region', { name: 'Will be saved as' })).toHaveTextContent(
         /Sam - TravelChannel42 - Tokyo Alleys - Trips$/,
@@ -483,7 +483,7 @@ describe('AddForm', () => {
     // A role picked by hand: the segments drive every field again.
     await user.click(screen.getByRole('button', { name: 'TravelChannel42: skip' }))
     await vi.waitFor(() => expect(peopleShown()).toBe('Erin'))
-    expect(screen.getByLabelText('Collection')).toHaveValue('City Walks')
+    expect(collectionShown()).toBe('City Walks')
   })
 
   it('takes a person out with their ×, and has the server skip them from now on', async () => {
