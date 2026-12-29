@@ -128,6 +128,14 @@ them. "Keep all" stores the set in `duplicate_dismissals`, whatever put it toget
 `/api/library/trash-many` with `keep`: ⚠️ nothing goes unless that copy's file is on the disk, so a
 row that's out of date can't cost a set its last copy.
 
+- **The kept copy's name.** Each copy in a set, and in `/compare`, comes with a fill
+  (`naming.filled_from`): the name it could have if it's the one kept, with its Unknown or missing
+  fields and the Clips collection taken from the others. "Keep only this" offers it, ticked, and
+  sends it as trash-many's `rename` (`Library.keep_only`). ⚠️ The rename comes after the Trash,
+  since a discarded copy may hold that name, and only when every other copy went; what would
+  refuse it for sure (a bad name, a pending edit it would drop) is checked before anything goes.
+  No fills with the disk away: a pending trash relies on the kept copy staying as it is. Review has
+  none either: a parked file is there for having the same name.
 - `core.content_groups` compares every pair of about the same length: seconds on thousands of
   videos. `LibraryDB` keeps its answer while the ids, fingerprints and lengths are the same, and
   `duplicate_rows` reads the rows in one transaction so the comparing runs outside the library's

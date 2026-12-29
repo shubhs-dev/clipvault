@@ -150,9 +150,14 @@ export const endpoints = {
     unwrap(client.POST('/api/library/rename', { body: { id, ...fields, ...dropping(drop) } })),
   trash: (id: number, drop: number[] = []) =>
     unwrap(client.POST('/api/library/trash', { body: { id, ...dropping(drop) } })),
-  /** Each to the Trash, one result per id; one that can't go doesn't stop the rest. */
-  trashMany: (ids: number[], keep?: number, drop: number[] = []) =>
-    unwrap(client.POST('/api/library/trash-many', { body: { ids, keep, ...dropping(drop) } })).then((r) => r.results),
+  /** Each to the Trash, one result per id; one that can't go doesn't stop the rest. Once all
+   * have gone, `keep` is given the name in `rename`. */
+  trashMany: (
+    ids: number[],
+    keep?: number,
+    drop: number[] = [],
+    rename?: { people: string; title: string; collection: string },
+  ) => unwrap(client.POST('/api/library/trash-many', { body: { ids, keep, rename, ...dropping(drop) } })),
   pending: {
     list: () => unwrap(client.GET('/api/library/pending')).then((r) => r.edits),
     remove: (id: number) =>

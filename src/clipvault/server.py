@@ -346,9 +346,16 @@ class IdsIn(Body):
     ids: list[int]
 
 
+class KeptName(Body):
+    people: str
+    title: str
+    collection: str
+
+
 class TrashManyIn(Dropping):
     ids: list[int] = Field(min_length=1, max_length=TRASH_MANY_LIMIT)
     keep: int | None = None      # the copy these lose to: nothing goes unless it's there
+    rename: KeptName | None = None      # what to call that copy once they've gone
 
 
 class MergeIn(IdsIn, Dropping):
@@ -1328,10 +1335,17 @@ def create_app(srv: ClipvaultServer) -> FastAPI:
     def trash_many(body: TrashManyIn) -> dict[str, Any]:
         """Move several videos to the Trash (never deleted), each as /api/library/trash
         would; one that can't go is reported in its result and the others still go. With
-        `keep` (the copy they lose to), a 409 and nothing goes when its file isn't there."""
+        `keep` (the copy they lose to), a 409 and nothing goes when its file isn't there; with
+        `rename` too, that copy then gets the name."""
         in_range(*body.ids)
         if body.keep is not None:
             in_range(body.keep)
+        if body.rename is not None:
+            if body.keep is None:
+                raise ApiError(HTTPStatus.BAD_REQUEST, "rename is for the copy to keep")
+            name = body.rename
+            return changed(lib.keep_only(body.ids, body.keep,
+                                         (name.people, name.title, name.collection), body.drop))
         return changed({"results": lib.trash_many(body.ids, body.keep, body.drop)})
 
     @api.get("/api/library/pending", response_model=schemas.PendingOut)

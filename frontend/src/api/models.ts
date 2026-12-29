@@ -39,6 +39,8 @@ export type CompareOut = Schemas['CompareOut']
 /** Which of several copies to keep, and what each is best at (the server's `core.judge`). */
 export type Judgement = Schemas['Judgement']
 export type Fact = Judgement['best'][number][number]
+/** The name a copy could have if it's kept, filled in from the ones that go. */
+export type NameFill = Schemas['NameFill']
 export type DuplicateSet = Schemas['DuplicateSet']
 export type DuplicatesOut = Schemas['DuplicatesOut']
 export type DuplicatesQuery = NonNullable<operations['duplicates_api_library_duplicates_get']['parameters']['query']>

@@ -576,6 +576,51 @@ class Library:
             results.append(_trash_result(video_id, path))
         return results
 
+    def keep_only(self, video_ids: list[int], keep: int, fields: tuple[str, str, str],
+                  drop: Collection[int] = ()) -> dict[str, Any]:
+        """`trash_many` in favour of *keep*, then give *keep* the name in *fields* (what
+        `_fills` offered). In that order, since a discarded copy may hold the name; and only
+        when every one of them went. Answers their `results`, the new file name (`renamed`)
+        and why there is none (`rename_error`): by then the copies are in the Trash."""
+        if self._waits():
+            raise DiskAway("The kept copy can't be renamed while the library's disk is away: "
+                           "untick that, or wait for the disk.")
+        self._draft(*fields)        # a name that can't be is refused before anything goes
+        with self.lock:
+            self.pending.claim([*video_ids, keep], drop)     # so is dropping an edit unasked
+        results = self.trash_many(video_ids, keep, drop)
+        renamed, error = None, ""
+        if not all(r["ok"] for r in results):
+            error = "not every other copy went to the Trash"
+        else:
+            try:
+                renamed = self.rename(self.resolve(video_id=keep), *fields, drop)["filename"]
+            except (LibraryError, OSError) as exc:
+                error = str(exc)
+        return {"results": results, "renamed": renamed, "rename_error": error}
+
+    def _fills(self, videos: list[Video]) -> list[dict[str, Any] | None]:
+        """For each of these copies, the name it could have if it's the one kept
+        (`naming.filled_from` the rest) and the file name that makes, or None. None with the
+        disk away too: an edit waiting to trash the others relies on the kept copy's name."""
+        if not self._store.disk_ready():
+            return [None] * len(videos)
+        fills: list[dict[str, Any] | None] = []
+        for n, v in enumerate(videos):
+            fields = naming.filled_from(v.name, [o.name for o in videos[:n] + videos[n + 1:]])
+            fill = None
+            if fields is not None:
+                try:
+                    name = self._stem(self._draft(*fields), v) + PurePosixPath(v.path).suffix
+                except LibraryError:        # a name that can't be used is no offer
+                    name = v.filename
+                if name != v.filename:
+                    people, title, collection = fields
+                    fill = {"people": people, "title": title, "collection": collection,
+                            "filename": name}
+            fills.append(fill)
+        return fills
+
     def _queue_trash_many(self, video_ids: list[int], keep: int | None,
                           drop: Collection[int]) -> list[dict[str, Any]]:
         kept = None if keep is None else self._target(self._row(self.resolve(video_id=keep)))
@@ -667,8 +712,12 @@ class Library:
             })
         if sort == "space":
             sets.sort(key=lambda s: -s["frees"])     # stable: by title within the same space
+        page = sets[offset:offset + limit]
+        by_id = {rows.ids[v.path]: v for _, videos in found for v in videos}
+        for s in page:
+            s["fills"] = self._fills([by_id[i] for i in s["ids"]])
         return {"total": len(sets), "frees": sum(s["frees"] for s in sets), "offset": offset,
-                "sort": sort, "sets": sets[offset:offset + limit]}
+                "sort": sort, "sets": page}
 
     @staticmethod
     def _judgement(judged: core.Judgement, ids: Sequence[int | None]) -> dict[str, Any]:
@@ -1096,7 +1145,8 @@ class Library:
                  for n, a in enumerate(rows) for b in rows[n + 1:]]
         same = False if False in pairs else None if None in pairs else True
         answers = [self._with_media(row, self._id(row.path)) for row in rows]
-        return {"videos": answers, "same_picture": same, "judgement": self._judge(rows, answers)}
+        return {"videos": answers, "same_picture": same,
+                "judgement": self._judge(rows, answers), "fills": self._fills(rows)}
 
     def video(self, path: str) -> dict[str, Any]:
         if self._store.disk_ready():

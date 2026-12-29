@@ -30,6 +30,7 @@ function setup(same: boolean | null = true) {
           { ...second, media: null },
         ],
         same_picture: same,
+        fills: [null, null],
         judgement: { suggested: 1, why: 'Higher resolution', best: [['resolution'], []] },
       }),
     'POST /api/library/trash-many': record('trash', () =>
