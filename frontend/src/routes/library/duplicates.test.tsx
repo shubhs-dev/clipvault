@@ -122,6 +122,7 @@ describe('the Duplicates view', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Keep only one.mp4…' }))
     const box = await screen.findByRole('checkbox', { name: 'Complete its name from the other 2' })
     expect(box).toBeChecked()
+    expect(screen.getByText(/The one you keep is then renamed/)).toBeInTheDocument()
     expect(screen.getByText(fill.filename)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Move 2 to Trash' }))
     const { filename: _, ...rename } = fill
@@ -131,6 +132,7 @@ describe('the Duplicates view', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'Keep only one.mp4…' }))
     await userEvent.click(await screen.findByRole('checkbox'))
+    expect(screen.getByText(/The one you keep stays where it is/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Move 2 to Trash' }))
     await waitFor(() => expect(posted.trash?.at(-1)).toEqual({ ids: [2, 3], keep: 1 }))
   })

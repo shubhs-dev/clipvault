@@ -45,7 +45,7 @@ export function KeepOnly({
         </Button>
       }
       title={`Keep this one and trash ${others}?`}
-      description={`${trash.length === 1 ? 'It goes' : 'They go'} to the Mac's Trash, not deleted. ${kept}`}
+      description={`${trash.length === 1 ? 'It goes' : 'They go'} to the Mac's Trash, not deleted. ${fill && rename ? 'The one you keep is then renamed.' : kept}`}
       confirmLabel={trash.length === 1 ? 'Move 1 to Trash' : `Move ${trash.length} to Trash`}
       destructive
       onConfirm={(drop) => onConfirm(drop, (rename && fill) || undefined)}
