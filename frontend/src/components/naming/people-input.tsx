@@ -1,11 +1,7 @@
-import { Ban, X } from 'lucide-react'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { NamedPart } from '@/api/models'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import {
   Combobox,
-  ComboboxChip,
   ComboboxChips,
   ComboboxChipsInput,
   ComboboxContent,
@@ -15,6 +11,8 @@ import {
 } from '@/components/ui/combobox'
 import { isSubmitShortcut } from '@/lib/shortcut'
 import { cn } from '@/lib/utils'
+import { NameChip } from './name-chip'
+import { useLeave } from './use-leave'
 import { useSuggestions } from './use-suggestions'
 
 // Between two people: what the server splits a People field on.
@@ -71,8 +69,6 @@ interface PeopleInputProps {
 export function PeopleInput({ id, value, onChange, parts, onAccept, onIgnore, placeholder }: PeopleInputProps) {
   const [state, setState] = useState<Editing & { value: string }>()
   const [wantsOpen, setOpen] = useState(false)
-  // Left by pressing something else, with the press not over yet.
-  const [leaving, setLeaving] = useState(false)
   const [highlighted, setHighlighted] = useState<string>()
   const input = useRef<HTMLInputElement>(null)
   const anchor = useComboboxAnchor()
@@ -101,24 +97,7 @@ export function PeopleInput({ id, value, onChange, parts, onAccept, onIgnore, pl
   const commit = () => {
     if (text.trim() || after.length > 0) update(committed(editing), 'picked')
   }
-  // Leaving by a press waits for its click: a pill is wider than its text, so the row could
-  // wrap and move the button from under the pointer.
-  const left = useEffectEvent(() => {
-    setLeaving(false)
-    if (document.activeElement !== input.current) commit()
-  })
-  useEffect(() => {
-    if (!leaving) return
-    let timer: ReturnType<typeof setTimeout>
-    const released = () => {
-      timer = setTimeout(left)
-    }
-    window.addEventListener('mouseup', released)
-    return () => {
-      window.removeEventListener('mouseup', released)
-      clearTimeout(timer)
-    }
-  }, [leaving])
+  const onBlur = useLeave(input, commit)
   const pick = (name: string) => update(committed({ ...editing, text: name }), 'picked')
   const remove = (index: number) =>
     update(
@@ -142,84 +121,28 @@ export function PeopleInput({ id, value, onChange, parts, onAccept, onIgnore, pl
   const chip = (name: string, index: number) => {
     const part = parts.find((p) => same(p.text, name))
     return (
-      <ComboboxChip
+      <NameChip
         // The same name can be there twice (typed so before): the place tells them apart.
         key={`${index}-${name}`}
-        aria-label={name}
-        data-role="people"
-        showRemove={false}
-        className="h-auto min-h-6 max-w-full flex-wrap justify-start gap-x-1.5 gap-y-0 bg-role-people-muted pr-0.5 dark:bg-role-people-muted"
-        onKeyDown={(event) => {
-          // The chip's own keys (arrows, Backspace) aren't for the buttons in it.
-          if (event.target !== event.currentTarget) event.preventBaseUIHandler()
-          else if (event.key === 'Enter') {
-            event.preventBaseUIHandler()
-            event.preventDefault()
-            edit(index)
-          }
+        name={name}
+        role="people"
+        part={part}
+        onEdit={() => edit(index)}
+        onRemove={() => {
+          remove(index)
+          input.current?.focus()
         }}
-      >
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={`Edit ${name}`}
-          title="Edit"
-          className="min-w-0 cursor-text truncate"
-          onClick={() => edit(index)}
-        >
-          {name}
-        </button>
-        {part?.match === 'new' && <Badge variant="outline">new</Badge>}
-        {part?.match === 'loose' && part.suggestion && (
-          <Button
-            type="button"
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => {
-              const swap = (n: string, i: number) => (i === index ? part.suggestion : n)
-              const next = committed({
-                before: before.map(swap),
-                text,
-                after: after.map((n, i) => swap(n, before.length + i)),
-              })
-              onAccept(part.text, part.suggestion, joined(next))
-            }}
-          >
-            did you mean {part.suggestion}?
-          </Button>
-        )}
-        <span className="flex items-center">
-          {onIgnore && part && part.match !== 'exact' && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="size-5"
-              aria-label={`Ignore ${name}`}
-              title="Take out, and skip from now on"
-              onClick={() => onIgnore(part.text)}
-            >
-              <Ban />
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            tabIndex={-1}
-            className="size-5"
-            aria-label={`Remove ${name}`}
-            title="Remove"
-            onClick={() => {
-              remove(index)
-              input.current?.focus()
-            }}
-          >
-            <X />
-          </Button>
-        </span>
-      </ComboboxChip>
+        onAccept={({ text: typed, suggestion }) => {
+          const swap = (n: string, i: number) => (i === index ? suggestion : n)
+          const next = committed({
+            before: before.map(swap),
+            text,
+            after: after.map((n, i) => swap(n, before.length + i)),
+          })
+          onAccept(typed, suggestion, joined(next))
+        }}
+        onIgnore={onIgnore && ((ignored) => onIgnore(ignored.text))}
+      />
     )
   }
 
@@ -275,10 +198,7 @@ export function PeopleInput({ id, value, onChange, parts, onAccept, onIgnore, pl
           placeholder={pills.length > 0 ? '' : placeholder}
           autoComplete="off"
           spellCheck={false}
-          onBlur={() => {
-            if (document.querySelector(':active')) setLeaving(true)
-            else commit()
-          }}
+          onBlur={onBlur}
           onKeyDown={(event) => {
             // ⌘/Ctrl+Enter is the form's shortcut (the page listens for it), whatever the list
             // shows: the combobox mustn't take it to pick the highlighted suggestion.

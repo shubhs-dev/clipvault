@@ -58,6 +58,9 @@ out, remembers the skip and takes the name out of the Title (`/api/settings/nami
 
 - Segments are listed people → title → collection → skipped (the name's order), each role's in
   title order; roles are still sent indexed by title position.
+- People and Collection hold their names as pills (`name-chip.tsx`), with the server's verdict
+  ("new", "did you mean") on the pill. Collection is one name, so nothing typed in it splits it;
+  going into the field opens its pill as text. A form always has the text typed so far, pill or not.
 - **Pills** (`find_in_title`): whole-word runs of the title that are a known person or collection
   (exact or loose), longest first; the *first* mention of a person and the *last* of a
   collection, each with the title it leaves (`_without` tidies the gap: a dangling

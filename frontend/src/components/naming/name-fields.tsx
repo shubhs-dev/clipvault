@@ -3,16 +3,15 @@ import { History } from 'lucide-react'
 import { Children, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { endpoints } from '@/api/endpoints'
-import type { Draft, NamedPart } from '@/api/models'
-import { Badge } from '@/components/ui/badge'
+import type { Draft } from '@/api/models'
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
+import { CollectionInput } from './collection-input'
 import { useRecentNames } from './recent'
 import { PeopleInput } from './people-input'
-import { SuggestInput } from './suggest-input'
 
 export interface NameValues {
   people: string
@@ -56,9 +55,9 @@ interface NameFieldsProps {
 }
 
 /**
- * People / Title / Collection, as every naming form shows them: People (a pill
- * per person) and Collection complete from the library; with each, the server's verdict on the
- * names (known, "did you mean", new); under each, pills for known names the title gives away plus the fill-ins. Holds no
+ * People / Title / Collection, as every naming form shows them: People and Collection hold their
+ * names as pills, each with the server's verdict on it (known, "did you mean", new), and
+ * complete from the library; under each field, pills for known names the title gives away plus the fill-ins. Holds no
  * naming rules: everything shown comes from the server's answer.
  */
 export function NameFields({
@@ -254,21 +253,17 @@ export function NameFields({
           <RoleDot role="collection" />
           Collection
         </FieldLabel>
-        <SuggestInput
+        <CollectionInput
           id={`${idPrefix}-collection`}
           placeholder={blankAs?.collection}
           value={values.collection}
-          onChange={(collection) => onEdit({ collection }, 'typed')}
+          onChange={(collection, how) => onEdit({ collection }, how)}
+          part={draft?.collection}
+          onAccept={(text, spelling) => {
+            accept('collection', text, spelling)
+            onEdit({ collection: spelling })
+          }}
         />
-        {draft?.collection && (
-          <CollectionChip
-            part={draft.collection}
-            onAccept={(collection) => {
-              accept('collection', draft.collection!.text, collection)
-              onEdit({ collection })
-            }}
-          />
-        )}
         <Pills label="Collections in the title">
           {collectionPills}
           {recentCollections}
@@ -295,33 +290,6 @@ function RoleDot({ role }: { role: keyof typeof DOT }) {
 const FOUND = {
   people: 'border-role-people bg-role-people-muted text-role-people hover:bg-role-people-muted/70',
   collection: 'border-role-collection bg-role-collection-muted text-role-collection hover:bg-role-collection-muted/70',
-}
-
-/** The collection as the server matched it against the library. */
-function CollectionChip({ part, onAccept }: { part: NamedPart; onAccept: (spelling: string) => void }) {
-  return (
-    // The field stretches its children: the div takes that, so the chip stays its own size.
-    <div>
-      <span
-        data-role="collection"
-        className="inline-flex min-h-6 items-center gap-1.5 rounded-md bg-role-collection-muted px-2 py-0.5 text-xs"
-      >
-        <span>{part.text}</span>
-        {part.match === 'new' && <Badge variant="outline">new</Badge>}
-        {part.match === 'loose' && part.suggestion && (
-          <Button
-            type="button"
-            variant="link"
-            size="xs"
-            className="h-auto p-0"
-            onClick={() => onAccept(part.suggestion)}
-          >
-            did you mean {part.suggestion}?
-          </Button>
-        )}
-      </span>
-    </div>
-  )
 }
 
 function Pills({ children, label }: { children: ReactNode; label: string }) {

@@ -278,6 +278,71 @@ describe('the People field', () => {
   })
 })
 
+describe('the Collection field', () => {
+  const start = (collection: string, answer?: Draft) => {
+    renderWithClient(<Form initial={{ people: 'Alice', title: 'T', collection }} answer={answer} />)
+    return userEvent.setup()
+  }
+  const box = () => screen.getByLabelText('Collection')
+  const value = () => screen.getByTestId('collection').textContent
+  const pill = () => screen.queryByRole('button', { name: /^Edit (?!Alice)/ })?.textContent
+
+  it("is one pill, a comma or an and in it, wearing the server's verdict", () => {
+    start(
+      'Lakes, Hills and Peaks',
+      draft('x', {
+        collection: { text: 'Lakes, Hills and Peaks', match: 'new', suggestion: '' },
+      }),
+    )
+    expect(pill()).toBe('Lakes, Hills and Peaks')
+    expect(within(screen.getByLabelText('Lakes, Hills and Peaks')).getByText('new')).toBeInTheDocument()
+  })
+
+  it("doesn't put the verdict on an earlier text on this one", () => {
+    start('Lakes', draft('x', { collection: { text: 'Lake', match: 'new', suggestion: '' } }))
+    expect(screen.queryByText('new')).not.toBeInTheDocument()
+  })
+
+  it('counts what is typed at once, and makes it a pill at Enter or on leaving', async () => {
+    const user = start('')
+    await user.click(box())
+    await user.keyboard('Lakes')
+    expect(value()).toBe('Lakes')
+    expect(pill()).toBeUndefined()
+    await user.keyboard('{Enter}')
+    expect(pill()).toBe('Lakes')
+    expect(box()).toHaveFocus()
+    await user.keyboard('Peaks')
+    expect(value()).toBe('Peaks')
+    await user.tab()
+    expect(pill()).toBe('Peaks')
+  })
+
+  it('opens the pill to correct it, by a click on it or by going into the field', async () => {
+    const user = start('Laks')
+    await user.click(screen.getByRole('button', { name: 'Edit Laks' }))
+    expect(box()).toHaveFocus()
+    expect(box()).toHaveValue('Laks')
+    await user.clear(box())
+    await user.keyboard('Lakes{Enter}{Backspace}')
+    expect(box()).toHaveValue('Lakes')
+    await user.tab()
+    await user.click(box())
+    expect(box()).toHaveValue('Lakes')
+  })
+
+  it('is emptied by ×, never by Escape', async () => {
+    const user = start('Lakes')
+    await user.click(box())
+    await user.keyboard('{Escape}{Escape}')
+    expect(value()).toBe('Lakes')
+    await user.tab()
+    await user.click(screen.getByRole('button', { name: 'Remove Lakes' }))
+    expect(value()).toBe('')
+    expect(box()).toHaveFocus()
+  })
+})
+
 describe('title pills', () => {
   it('offer to take a date, a repeated name or a skipped one out of the Title', async () => {
     const answer = draft('x', {
